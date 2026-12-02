@@ -1,0 +1,102 @@
+"""
+<summary>
+Testes unitários para o motor de telemetria (core/telemetry.py).
+Valida a classificação automática de diferentes categorias de falha e a persistência
+de métricas consolidadas em arquivo JSON (.harness/run_log.json).
+</summary>
+"""
+
+import json
+from pathlib import Path
+from core.models import AttemptRecord, RunConfig, TaskResult
+from core.telemetry import TelemetryStore, classify_failure
+
+
+def test_classify_failure_categories() -> None:
+    """
+    <summary>
+    Garante que classify_failure identifique corretamente aprovação de primeira,
+    recuperação após retentativa, timeout, sintaxe, contexto ausente e falha de asserção.
+    </summary>
+    """
+    assert classify_failure([AttemptRecord(attempt=1, passed=True)]) == ""
+
+    assert (
+        classify_failure(
+            [
+                AttemptRecord(attempt=1, passed=False, stage_failed="acceptance", error_output="AssertionError"),
+                AttemptRecord(attempt=2, passed=True),
+            ]
+        )
+        == "RECOVERED_AFTER_RETRY"
+    )
+
+    assert (
+        classify_failure(
+            [AttemptRecord(attempt=1, passed=False, stage_failed="verify_suite", error_output="TIMEOUT: Comando excedeu 60s")]
+        )
+        == "TIMEOUT_EXCEEDED"
+    )
+
+    assert (
+        classify_failure(
+            [AttemptRecord(attempt=1, passed=False, stage_failed="fast_check", error_output="SyntaxError: invalid syntax")]
+        )
+        == "SYNTAX_OR_BUILD_ERROR"
+    )
+
+    assert (
+        classify_failure(
+            [AttemptRecord(attempt=1, passed=False, stage_failed="acceptance", error_output="ImportError: cannot import name X")]
+        )
+        == "MISSING_CONTEXT_OR_DEPENDENCY"
+    )
+
+    assert (
+        classify_failure(
+            [AttemptRecord(attempt=1, passed=False, stage_failed="acceptance", error_output="AssertionError: 1 != 2")]
+        )
+        == "TEST_ASSERTION_FAILURE"
+    )
+
+
+def test_telemetry_store_saves_aggregated_report(tmp_path: Path) -> None:
+    """
+    <summary>
+    Valida a gravação em disco do JSON de telemetria com cálculo correto de taxa de sucesso
+    e aprovação na primeira tentativa.
+    </summary>
+    <param name="tmp_path">Diretório temporário fornecido pela fixture do pytest.</param>
+    """
+    store = TelemetryStore(tmp_path)
+    config = RunConfig(max_retries=2)
+    results = [
+        TaskResult(
+            task_id="T01",
+            title="Tarefa 1",
+            status="PASSED",
+            attempts=[AttemptRecord(attempt=1, passed=True, duration_sec=1.5)],
+        ),
+        TaskResult(
+            task_id="T02",
+            title="Tarefa 2",
+            status="FAILED",
+            attempts=[
+                AttemptRecord(attempt=1, passed=False, stage_failed="acceptance", error_output="AssertionError"),
+                AttemptRecord(attempt=2, passed=False, stage_failed="acceptance", error_output="AssertionError"),
+            ],
+            diagnosis="TEST_ASSERTION_FAILURE",
+        ),
+    ]
+
+    saved_path = store.save_run(config, results)
+    assert saved_path.exists()
+
+    data = json.loads(saved_path.read_text(encoding="utf-8"))
+    assert data["summary"]["total_tasks"] == 2
+    assert data["summary"]["passed_tasks"] == 1
+    assert data["summary"]["failed_tasks"] == 1
+    assert data["summary"]["first_try_passed"] == 1
+    assert data["summary"]["total_attempts"] == 3
+    assert data["summary"]["success_rate"] == 0.5
+    assert data["results"][1]["diagnosis"] == "TEST_ASSERTION_FAILURE"

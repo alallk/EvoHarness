@@ -1,0 +1,104 @@
+"""
+<summary>
+Modelos de dados canônicos do núcleo do EvoHarness.
+Define estruturas imutáveis/mutáveis de tarefas, configuração de execução,
+registros de tentativas e resultados consolidados para telemetria.
+</summary>
+"""
+
+from dataclasses import dataclass, field
+
+
+@dataclass
+class Task:
+    """
+    <summary>
+    Representa uma unidade atômica de trabalho a ser executada pelo agente.
+    Desacopla o motor de execução da fonte original (CLI, YAML ou Spec Kit).
+    </summary>
+    <param name="id">Identificador único da tarefa (ex: T01).</param>
+    <param name="title">Título resumido da tarefa para logs e commits.</param>
+    <param name="objective">Descrição detalhada do que deve ser implementado ou corrigido.</param>
+    <param name="context_files">Caminhos relativos dos arquivos essenciais para o contexto inicial.</param>
+    <param name="acceptance_cmd">Comando shell determinístico que valida a conclusão da tarefa.</param>
+    <param name="constraints">Lista de restrições técnicas específicas desta tarefa.</param>
+    """
+
+    id: str
+    title: str
+    objective: str
+    context_files: list[str] = field(default_factory=list)
+    acceptance_cmd: str = ""
+    constraints: list[str] = field(default_factory=list)
+
+
+@dataclass
+class RunConfig:
+    """
+    <summary>
+    Configuração operacional da execução do orquestrador em um repositório alvo.
+    </summary>
+    <param name="agent_cmd">Template de comando CLI para invocar o agente (deve conter {prompt}).</param>
+    <param name="fast_check">Comando rápido de verificação sintática/compilação após cada tentativa.</param>
+    <param name="verify_suite">Suíte de testes padrão caso a tarefa não defina acceptance_cmd próprio.</param>
+    <param name="rules_files">Arquivos de convenção/constituição injetados em todas as tarefas.</param>
+    <param name="max_retries">Número máximo de tentativas por tarefa antes de abortar.</param>
+    <param name="max_log_lines">Limite de linhas mantidas ao sanitizar saídas de erro.</param>
+    <param name="max_context_chars">Orçamento máximo de caracteres permitidos no prompt montado.</param>
+    <param name="timeout_sec">Tempo limite em segundos para comandos shell e execução do agente.</param>
+    <param name="auto_commit">Indica se deve criar checkpoint Git automaticamente ao passar.</param>
+    <param name="rollback_on_fail">Indica se deve reverter alterações não commitadas após falha total.</param>
+    """
+
+    agent_cmd: str = 'opencode run "{prompt}"'
+    fast_check: str = ""
+    verify_suite: str = ""
+    rules_files: list[str] = field(default_factory=list)
+    max_retries: int = 3
+    max_log_lines: int = 60
+    max_context_chars: int = 32000
+    timeout_sec: int = 180
+    auto_commit: bool = True
+    rollback_on_fail: bool = True
+
+
+@dataclass
+class AttemptRecord:
+    """
+    <summary>
+    Registra o resultado individual de uma tentativa de execução de tarefa.
+    </summary>
+    <param name="attempt">Número sequencial da tentativa (base 1).</param>
+    <param name="passed">Indica se a tentativa passou em todas as etapas de verificação.</param>
+    <param name="stage_failed">Etapa onde ocorreu a falha (agent, fast_check, acceptance, verify_suite).</param>
+    <param name="error_output">Saída de erro sanitizada capturada na falha.</param>
+    <param name="duration_sec">Duração total da tentativa em segundos.</param>
+    <param name="diff">Patch Git gerado durante a tentativa.</param>
+    """
+
+    attempt: int
+    passed: bool
+    stage_failed: str = ""
+    error_output: str = ""
+    duration_sec: float = 0.0
+    diff: str = ""
+
+
+@dataclass
+class TaskResult:
+    """
+    <summary>
+    Consolida o histórico de tentativas e o diagnóstico final de uma tarefa.
+    </summary>
+    <param name="task_id">Identificador da tarefa executada.</param>
+    <param name="title">Título da tarefa executada.</param>
+    <param name="status">Estado final (PASSED, FAILED, SKIPPED).</param>
+    <param name="attempts">Lista ordenada das tentativas realizadas.</param>
+    <param name="diagnosis">Classificação automática da causa de atrito ou falha.</param>
+    """
+
+    task_id: str
+    title: str
+    status: str
+    attempts: list[AttemptRecord] = field(default_factory=list)
+    diagnosis: str = ""

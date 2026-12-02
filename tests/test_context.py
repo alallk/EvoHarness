@@ -1,0 +1,72 @@
+"""
+<summary>
+Testes unitários para o construtor de contexto (core/context.py).
+Valida a leitura de regras, inclusão de arquivos de contexto, respeito ao orçamento
+máximo de caracteres e injeção limpa de feedback de erro de tentativas anteriores.
+</summary>
+"""
+
+from pathlib import Path
+from core.context import ContextBuilder
+from core.models import RunConfig, Task
+
+
+def test_context_builder_injects_rules_files_and_error(tmp_path: Path) -> None:
+    """
+    <summary>
+    Verifica se o prompt gerado inclui regras do repositório, conteúdo dos arquivos
+    existentes, indicação de arquivos novos e o erro da tentativa anterior.
+    </summary>
+    <param name="tmp_path">Diretório temporário fornecido pela fixture do pytest.</param>
+    """
+    rules_file = tmp_path / "AGENTS.md"
+    rules_file.write_text("Sempre usar tipagem estrita.", encoding="utf-8")
+
+    target_file = tmp_path / "src" / "calc.py"
+    target_file.parent.mkdir(parents=True)
+    target_file.write_text("def soma(a: int, b: int) -> int:\n    return a + b\n", encoding="utf-8")
+
+    config = RunConfig(rules_files=["AGENTS.md"], max_context_chars=16000)
+    task = Task(
+        id="T05",
+        title="Adicionar subtração",
+        objective="Criar função subtrai(a, b) em src/calc.py",
+        context_files=["src/calc.py", "tests/test_calc.py"],
+        constraints=["Não alterar a função soma"],
+    )
+
+    builder = ContextBuilder(tmp_path)
+    prompt = builder.build(task, config, previous_error="AssertionError: subtrai não encontrada")
+
+    assert "Sempre usar tipagem estrita." in prompt
+    assert "[T05] Adicionar subtração" in prompt
+    assert "def soma(a: int, b: int) -> int:" in prompt
+    assert "[Arquivo ainda não existe — será criado se necessário]" in prompt
+    assert "Não alterar a função soma" in prompt
+    assert "AssertionError: subtrai não encontrada" in prompt
+
+
+def test_context_builder_respects_budget_truncation(tmp_path: Path) -> None:
+    """
+    <summary>
+    Garante que arquivos maiores que o orçamento configurado sejam truncados
+    sem estourar a janela de contexto de modelos locais.
+    </summary>
+    <param name="tmp_path">Diretório temporário fornecido pela fixture do pytest.</param>
+    """
+    big_file = tmp_path / "giant.txt"
+    big_file.write_text("A" * 10000, encoding="utf-8")
+
+    config = RunConfig(max_context_chars=2500)
+    task = Task(
+        id="T06",
+        title="Ler arquivo grande",
+        objective="Processar giant.txt",
+        context_files=["giant.txt"],
+    )
+
+    builder = ContextBuilder(tmp_path)
+    prompt = builder.build(task, config)
+
+    assert "[conteúdo truncado pelo orçamento de contexto]" in prompt
+    assert len(prompt) < 3500

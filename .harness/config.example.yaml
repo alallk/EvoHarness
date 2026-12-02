@@ -1,0 +1,53 @@
+# ==============================================================================
+# EvoHarness — Arquivo de Configuração de Referência (.harness/config.yaml)
+# Copie este arquivo para <seu-repositorio>/.harness/config.yaml e ajuste
+# os comandos de build/teste conforme a stack do projeto.
+# ==============================================================================
+
+# Template de invocação do agente CLI (suporta {prompt_file} ou {prompt}).
+# Exemplos:
+#   OpenCode (local/Ollama): 'opencode run "{prompt_file}"'
+#   Claude Code:             'claude -p "$(cat {prompt_file})"'
+#   Codex CLI:               'codex exec "{prompt_file}"'
+agent_cmd: 'opencode run "{prompt_file}"'
+
+# Verificação rápida de sintaxe/compilação antes de rodar testes completos.
+# Exemplos por stack:
+#   Python: 'python -m py_compile src/*.py' ou 'ruff check .'
+#   .NET:   'dotnet build --no-restore'
+#   Node:   'npx tsc --noEmit'
+fast_check: ""
+
+# Suíte de verificação global executada após o acceptance_cmd de cada tarefa.
+# Exemplos:
+#   Python: 'pytest -q'
+#   .NET:   'dotnet test --no-build'
+#   Node:   'npm test'
+verify_suite: "pytest -q"
+
+# Número máximo de tentativas (1 execução inicial + N-1 retentativas com log de erro).
+max_retries: 3
+
+# Orçamento máximo de caracteres enviados no prompt para o modelo.
+# Recomendação para GPU 8GB VRAM (ex.: RTX 5070): 12000 a 16000 chars.
+# Recomendação para modelos frontier / contexto amplo: 32000 a 64000 chars.
+max_context_chars: 14000
+
+# Limite máximo de linhas preservadas ao sanitizar logs de falha (cabeçalho + cauda).
+max_log_lines: 120
+
+# Tempo limite máximo (em segundos) por chamada individual de agente ou teste.
+timeout_sec: 180
+
+# Cria commit Git local automaticamente a cada tarefa aprovada.
+auto_commit: true
+
+# Reverte alterações não commitadas (git reset --hard HEAD && git clean -fd)
+# caso a tarefa esgote todas as tentativas sem passar na verificação.
+rollback_on_fail: true
+
+# Arquivos de regras arquiteturais injetados automaticamente em todas as tarefas.
+rules_files:
+  - "AGENTS.md"
+  - "CLAUDE.md"
+  - "constitution.md"
