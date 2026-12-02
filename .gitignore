@@ -1,32 +1,34 @@
-# Python
+# Byte-compiled / optimized / DLL files
 __pycache__/
 *.py[cod]
 *$py.class
-*.egg-info/
-.Python
-build/
-dist/
 
-# Ambientes virtuais
+# Virtual environments
 .venv/
 venv/
 env/
+ENV/
 
-# Testes e cobertura
+# Distribution / packaging
+build/
+dist/
+*.egg-info/
+.eggs/
+
+# Pytest / Coverage
 .pytest_cache/
 .coverage
 htmlcov/
 
-# IDEs e editores
-.vscode/
-.idea/
-*.swp
-*.swo
+# EvoHarness runtime telemetry & local config (keep config.example.yaml tracked)
+.harness/*
+!.harness/config.example.yaml
 
-# Sistema operacional
+# Temporary prompt files
+evoharness_prompt_*.md
+
+# IDEs & OS
+.idea/
+.vscode/
 .DS_Store
 Thumbs.db
-
-# Artefatos locais de execução do EvoHarness
-.harness/run_log.json
-.harness/improvements.md

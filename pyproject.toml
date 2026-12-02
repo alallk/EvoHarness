@@ -1,3 +1,48 @@
+[build-system]
+requires = ["setuptools>=68.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "evoharness"
+version = "0.1.0"
+description = "Orquestrador agnóstico, determinístico e auto-evolutivo para engenharia de software assistida por agentes CLI."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+authors = [
+    { name = "Aristótenes Vilar Filho" }
+]
+keywords = ["ai-agents", "harness", "spec-kit", "opencode", "automation", "tdd"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Build Tools",
+    "Topic :: Software Development :: Testing",
+]
+dependencies = [
+    "PyYAML>=6.0.1",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest>=8.0.0",
+]
+
+[project.scripts]
+evoharness = "harness:main"
+
+[tool.setuptools]
+py-modules = ["harness"]
+
+[tool.setuptools.packages.find]
+include = ["core*", "adapters*"]
+
 [tool.pytest.ini_options]
-pythonpath = ["."]
 testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
