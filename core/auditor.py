@@ -34,7 +34,7 @@ class HarnessAuditor:
     ):
         self.repo_path = Path(repo_path)
         self.log_path = self.repo_path / log_rel_path
-        prompts_dir = Path(__file__).resolve().parent.parent / "prompts"
+        prompts_dir = Path(__file__).resolve().parent / "assets" / "prompts"
         self.audit_template_path = Path(audit_template_path) if audit_template_path else (prompts_dir / "audit.md")
         self.worker_template_path = Path(worker_template_path) if worker_template_path else (prompts_dir / "worker.md")
 

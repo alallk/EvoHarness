@@ -16,16 +16,12 @@ EvoHarness/
 │   ├── context.py              # ContextBuilder com orçamento de caracteres e injeção de regras/erros
 │   ├── loop.py                 # OrchestratorLoop: ciclo atômico, retentativa, checkpoint e rollback
 │   ├── telemetry.py            # TelemetryStore e classificação heurística de falhas
+│   ├── assets/                 # Skill, configuração de referência e templates de prompt
 │   └── auditor.py              # HarnessAuditor: diagnóstico offline e assistido por LLM
 ├── adapters/
 │   ├── runner.py               # AgentRunner: execução headless via {prompt_file} ou {prompt}
 │   ├── verifier.py             # Verifier: comandos de validação, sanitização de logs e Git ops
 │   └── source.py               # Adaptadores de entrada: CLI (--task), YAML (--tasks-file) e Spec Kit (--speckit)
-├── prompts/
-│   ├── worker.md               # Template de execução do agente trabalhador
-│   └── audit.md                # Template de diagnóstico empírico do auditor
-├── .harness/
-│   └── config.example.yaml     # Perfil de configuração de referência
 └── tests/                      # Suíte completa de testes unitários e de integração (pytest)
 ```
 
@@ -41,10 +37,10 @@ EvoHarness/
 
 ## Configuração do Repositório Alvo
 
-1. Crie `.harness/config.yaml` na raiz do repositório onde o agente irá atuar (use `.harness/config.example.yaml` como base):
+1. Crie `.harness/config.yaml` na raiz do repositório onde o agente irá atuar (use `core/assets/config.example.yaml` como base):
 
 ```yaml
-agent_cmd: 'opencode run "{prompt_file}"'
+agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 fast_check: "python -m py_compile src/*.py"
 verify_suite: "pytest -q"
 max_retries: 3
@@ -140,7 +136,7 @@ python C:\estudo\ia\EvoHarness\harness.py audit --repo C:\Speckit\meu-projeto
 # Modo assistido por LLM (análise profunda dos diffs e logs)
 python C:\estudo\ia\EvoHarness\harness.py audit `
   --repo C:\Speckit\meu-projeto `
-  --agent-cmd 'opencode run "{prompt_file}"'
+  --agent-cmd 'opencode run --standalone < "{prompt_file}"'
 ```
 
 ---

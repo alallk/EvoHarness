@@ -1,0 +1,104 @@
+---
+name: evoharness-orchestrator
+description: Orchestrate autonomous, deterministic, Git-integrated software engineering tasks using EvoHarness (`evoharness run` and `evoharness audit`). Use whenever the user asks to execute Spec Kit tasks (`tasks.md`), run an automated coding backlog (`backlog.yaml`), execute an isolated coding task with deterministic verification and automatic rollback, audit `.harness/run_log.json` telemetry, or integrate EvoHarness into OpenCode, Claude Code, Codex, or repository `AGENTS.md` / `CLAUDE.md` rules.
+---
+
+# EvoHarness Orchestrator
+
+Execute atomic software engineering tasks with deterministic validation, bounded context budgets, automatic Git checkpoints, clean rollbacks on failure, and empirical self-evolution via telemetry auditing.
+
+## When to Use
+
+- Executing pending tasks (`- [ ]`) from a GitHub Spec Kit `tasks.md` file (`--speckit`).
+- Running an automated batch of tasks defined in a YAML backlog (`--tasks-file`).
+- Executing a single isolated task with a mandatory verification command (`--task` + `--verify`).
+- Auditing past agent runs (`.harness/run_log.json`) to generate `.harness/improvements.md` and refine `AGENTS.md`, `CLAUDE.md`, or `constitution.md`.
+- Configuring a target repository with `.harness/config.yaml` and `AGENTS.md` governance rules for OpenCode, Claude Code, or Codex CLI.
+
+## Prerequisites & Repository Setup
+
+Before running `evoharness` inside a target repository, ensure:
+
+1. The repository has Git initialized with at least one commit.
+2. `.harness/` is listed in `.gitignore` so telemetry files never dirty the working tree during automatic checkpoints and rollbacks.
+3. `.harness/config.yaml` exists in the repository root with calibrated limits:
+
+```yaml
+agent_cmd: 'opencode run --standalone < "{prompt_file}"'
+fast_check: "python -m py_compile src/*.py"
+verify_suite: "pytest -q"
+max_retries: 3
+max_context_chars: 14000
+max_log_lines: 120
+timeout_sec: 180
+auto_commit: true
+rollback_on_fail: true
+rules_files:
+  - "AGENTS.md"
+  - "CLAUDE.md"
+  - "constitution.md"
+```
+
+Set `max_context_chars` to `12000`-`16000` when running local models on 8 GB VRAM GPUs (e.g., Ollama on RTX 5070), or `32000`-`64000` for larger frontier context windows.
+
+## Core Execution Workflow
+
+### 1. Select the Task Source
+
+- **GitHub Spec Kit (`tasks.md`):**
+  ```bash
+  evoharness run --speckit specs/<feature>/tasks.md --verify "<test_command>"
+  ```
+- **Single Isolated Task (`--task`):**
+  ```bash
+  evoharness run --task "<objective>" --context "<file1,file2>" --verify "<test_command>"
+  ```
+- **Custom YAML Backlog (`backlog.yaml`):**
+  ```bash
+  evoharness run --tasks-file backlog.yaml
+  ```
+
+### 2. Verify Atomic Guarantees
+
+During `evoharness run`, enforce the following lifecycle for every task:
+
+- **Context Budget:** Inject project rule files (`rules_files`), target files, and sanitized previous error logs within `max_context_chars`.
+- **Deterministic Validation:** Run `fast_check`, task-specific `acceptance_cmd` / `--verify`, and global `verify_suite`.
+- **Checkpoint on Pass:** Automatically stage and commit approved changes (`feat(harness): [ID] Title`).
+- **Rollback on Exhausted Retries:** Execute `git reset --hard HEAD` and `git clean -fd` if all `max_retries` fail, leaving the repository clean for subsequent tasks.
+
+### 3. Audit & Evolve Rules (`evoharness audit`)
+
+After any execution batch, analyze `.harness/run_log.json` to close the self-improvement loop:
+
+- **Offline Heuristic Audit (instant, zero tokens):**
+  ```bash
+  evoharness audit
+  ```
+- **Deep LLM-Assisted Audit:**
+  ```bash
+  evoharness audit --agent-cmd 'opencode run --standalone < "{prompt_file}"'
+  ```
+
+Read `.harness/improvements.md` and update the target repository's `AGENTS.md`, `CLAUDE.md`, or `constitution.md` to eliminate recurring failure categories (`MISSING_CONTEXT_OR_DEPENDENCY`, `SYNTAX_OR_BUILD_ERROR`, `TIMEOUT_EXCEEDED`, `TEST_ASSERTION_FAILURE`).
+
+## Integrating Inside Interactive Agents (`AGENTS.md`)
+
+When embedding EvoHarness governance inside a repository's `AGENTS.md` or `CLAUDE.md` so interactive agents (OpenCode, Claude Code, Codex) delegate risky multi-file tasks safely, add:
+
+```markdown
+## Autonomous Execution & Verification (EvoHarness)
+
+When executing Spec Kit tasks (`tasks.md`), YAML backlogs, or multi-file changes requiring atomic rollback:
+1. Delegate execution to the global `evoharness` CLI:
+   - Spec Kit: `evoharness run --speckit <path/to/tasks.md> --verify "<test_command>"`
+   - Single task: `evoharness run --task "<objective>" --verify "<test_command>"`
+2. Run `evoharness audit` after execution and review `.harness/improvements.md` whenever failures occur, updating project rules before retrying.
+3. Keep `.harness/run_log.json` and `.harness/improvements.md` gitignored.
+```
+
+## Gotchas
+
+- **Do not generate `backlog.yaml` unnecessarily:** If the repository already uses Spec Kit (`tasks.md`), pass `--speckit` directly. Use `--task` for one-off tasks, and reserve `backlog.yaml` for custom multi-task batches without Spec Kit that need per-task `acceptance_cmd` commands.
+- **Windows `cmd.exe` nested quotes:** Avoid complex nested double-quoted inline scripts inside `acceptance_cmd` on Windows; prefer invoking a test runner (`pytest -q`, `dotnet test`) or a dedicated verification script file.
+- **Python bytecode caching in sub-second retries:** Pass `-B` (`python -B ...`) when invoking short Python verification scripts in rapid retry loops so stale `.pyc` timestamps do not mask updated files.

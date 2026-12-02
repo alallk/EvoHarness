@@ -6,10 +6,10 @@
 
 # Template de invocação do agente CLI (suporta {prompt_file} ou {prompt}).
 # Exemplos:
-#   OpenCode (local/Ollama): 'opencode run "{prompt_file}"'
-#   Claude Code:             'claude -p "$(cat {prompt_file})"'
-#   Codex CLI:               'codex exec "{prompt_file}"'
-agent_cmd: 'opencode run "{prompt_file}"'
+#   OpenCode (local/Ollama): 'opencode run --standalone < "{prompt_file}"'
+#   Claude Code:             'claude -p --permission-mode acceptEdits < "{prompt_file}"'
+#   Codex CLI:               'codex --ask-for-approval never exec --ephemeral --sandbox workspace-write - < "{prompt_file}"'
+agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 
 # Verificação rápida de sintaxe/compilação antes de rodar testes completos.
 # Exemplos por stack:

@@ -23,7 +23,7 @@ class ContextBuilder:
 
     def __init__(self, repo_path: Path, template_path: Path | None = None):
         self.repo_path = Path(repo_path)
-        default_template = Path(__file__).resolve().parent.parent / "prompts" / "worker.md"
+        default_template = Path(__file__).resolve().parent / "assets" / "prompts" / "worker.md"
         self.template_path = Path(template_path) if template_path else default_template
 
     def _read_repo_file(self, relative_path: str) -> str | None:

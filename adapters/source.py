@@ -83,7 +83,8 @@ def from_speckit(feature_dir: Path, default_verify_cmd: str = "") -> list[Task]:
     <returns>Lista de objetos Task prontos para execução isolada.</returns>
     """
     base = Path(feature_dir)
-    tasks_md = base / "tasks.md"
+    tasks_md = base if base.is_file() else base / "tasks.md"
+    base = tasks_md.parent
     if not tasks_md.exists():
         raise FileNotFoundError(f"Arquivo tasks.md não encontrado em: {base}")
 

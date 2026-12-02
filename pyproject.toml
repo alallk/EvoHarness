@@ -38,9 +38,13 @@ evoharness = "harness:main"
 
 [tool.setuptools]
 py-modules = ["harness"]
+include-package-data = true
 
 [tool.setuptools.packages.find]
 include = ["core*", "adapters*"]
+
+[tool.setuptools.package-data]
+core = ["assets/skills/evoharness-orchestrator/SKILL.md", "assets/config.example.yaml", "assets/prompts/*.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -20,9 +20,8 @@ dist/
 .coverage
 htmlcov/
 
-# EvoHarness runtime telemetry & local config (keep config.example.yaml tracked)
+# EvoHarness runtime telemetry & local config
 .harness/*
-!.harness/config.example.yaml
 
 # Temporary prompt files
 evoharness_prompt_*.md

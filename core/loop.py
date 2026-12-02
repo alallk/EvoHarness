@@ -66,10 +66,12 @@ class OrchestratorLoop:
         stages: list[tuple[str, str]] = []
         if self.config.fast_check.strip():
             stages.append(("fast_check", self.config.fast_check.strip()))
-        if task.acceptance_cmd.strip():
-            stages.append(("acceptance", task.acceptance_cmd.strip()))
-        if self.config.verify_suite.strip():
-            stages.append(("verify_suite", self.config.verify_suite.strip()))
+        acceptance_cmd = task.acceptance_cmd.strip()
+        verify_suite = self.config.verify_suite.strip()
+        if acceptance_cmd:
+            stages.append(("acceptance", acceptance_cmd))
+        if verify_suite and verify_suite != acceptance_cmd:
+            stages.append(("verify_suite", verify_suite))
 
         for stage_name, cmd in stages:
             check = self.verifier.run_command(cmd)
