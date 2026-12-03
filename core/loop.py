@@ -46,6 +46,7 @@ class OrchestratorLoop:
         telemetry_store: TelemetryStore | None = None,
         *,
         progress: Callable[[str], None] | None = None,
+        on_task_passed: Callable[[Task], None] | None = None,
     ):
         self.repo_path = Path(repo_path)
         self.config = config
@@ -63,6 +64,7 @@ class OrchestratorLoop:
         self.context_builder = context_builder or ContextBuilder(repo_path=self.repo_path)
         self.telemetry_store = telemetry_store or TelemetryStore(repo_path=self.repo_path)
         self.progress = progress
+        self.on_task_passed = on_task_passed
 
     def _report(self, message: str) -> None:
         if self.progress is not None:
@@ -95,32 +97,39 @@ class OrchestratorLoop:
             done.set()
             reporter.join()
 
-    def _run_validation_stages(self, task: Task) -> tuple[bool, str, str]:
+    def _run_validation_stages(
+        self, task: Task, *, preflight: bool = False,
+    ) -> tuple[bool, str, str, dict[str, float]]:
         """
         <summary>
         Executa os comandos determinísticos de validação configurados em ordem crescente de custo:
         1) fast_check global, 2) acceptance_cmd específico da tarefa, 3) verify_suite global.
         </summary>
         <param name="task">Tarefa atual em validação.</param>
-        <returns>Tupla (passou, etapa_que_falhou, saida_de_erro_sanitizada).</returns>
+        <returns>Resultado, etapa da falha, saída sanitizada e duração de cada etapa.</returns>
         """
         stages: list[tuple[str, str]] = []
-        if self.config.fast_check.strip():
-            stages.append(("fast_check", self.config.fast_check.strip()))
         acceptance_cmd = task.acceptance_cmd.strip()
         verify_suite = self.config.verify_suite.strip()
-        if acceptance_cmd:
+        if preflight:
+            stages.append(("acceptance", acceptance_cmd))
+        if self.config.fast_check.strip():
+            stages.append(("fast_check", self.config.fast_check.strip()))
+        if acceptance_cmd and not preflight:
             stages.append(("acceptance", acceptance_cmd))
         if verify_suite and verify_suite != acceptance_cmd:
             stages.append(("verify_suite", verify_suite))
 
+        durations = {}
         for stage_name, cmd in stages:
-            with self._report_stage(f"Validando ({stage_name})"):
+            label = "Validação inicial" if preflight else "Validando"
+            with self._report_stage(f"{label} ({stage_name})"):
                 check = self.verifier.run_command(cmd)
+            durations[stage_name] = check.duration_sec
             if not check.passed:
-                return False, stage_name, check.output
+                return False, stage_name, check.output, durations
 
-        return True, "", ""
+        return True, "", "", durations
 
     def execute_task(self, task: Task) -> TaskResult:
         """
@@ -131,12 +140,25 @@ class OrchestratorLoop:
         <returns>Objeto TaskResult consolidando tentativas, status final e diagnóstico.</returns>
         """
         attempts: list[AttemptRecord] = []
+        preflight_durations = {}
+        preflight_passed = False
+        initial_error = ""
+        if task.acceptance_cmd.strip():
+            preflight_passed, stage, error, preflight_durations = self._run_validation_stages(
+                task, preflight=True,
+            )
+            if preflight_passed:
+                self._report("O código existente passou na validação. Agente dispensado.")
+            else:
+                initial_error = f"Validação inicial ({stage}):\n{error}"
         max_restarts = max(0, self.config.max_restarts) if self.config.rollback_on_fail else 0
         for restart in range(max_restarts + 1):
             if restart:
                 self._report(f"Recomeço {restart}/{max_restarts}: iniciando a tarefa do zero")
 
-            if self._attempt_round(task, attempts, restart):
+            if preflight_passed or self._attempt_round(task, attempts, restart, initial_error):
+                if self.on_task_passed is not None:
+                    self.on_task_passed(task)
                 if self.config.auto_commit:
                     self._report("Criando checkpoint Git")
                     self.verifier.checkpoint(f"feat(harness): [{task.id}] {task.title}")
@@ -145,8 +167,9 @@ class OrchestratorLoop:
                     title=task.title,
                     status="PASSED",
                     attempts=attempts,
-                    diagnosis=classify_failure(attempts),
+                    diagnosis="" if preflight_passed else classify_failure(attempts),
                     restarts=restart,
+                    preflight_durations_sec=preflight_durations,
                 )
 
             if self.config.rollback_on_fail:
@@ -161,11 +184,12 @@ class OrchestratorLoop:
             attempts=attempts,
             diagnosis=classify_failure(attempts),
             restarts=max_restarts,
+            preflight_durations_sec=preflight_durations,
         )
 
-    def _attempt_round(self, task: Task, attempts: list[AttemptRecord], restart: int) -> bool:
-        previous_error = ""
-
+    def _attempt_round(
+        self, task: Task, attempts: list[AttemptRecord], restart: int, previous_error: str,
+    ) -> bool:
         max_attempts = max(1, self.config.max_retries)
         for attempt_num in range(1, max_attempts + 1):
             attempt_start = time.perf_counter()
@@ -173,54 +197,42 @@ class OrchestratorLoop:
             prompt = self.context_builder.build(task, self.config, previous_error=previous_error)
             with self._report_stage(f"Executando agente (limite: {self.config.timeout_sec}s)"):
                 agent_res = self.runner.run(prompt)
+            if agent_res.reported_model:
+                self._report(f"Modelo reportado pelo agente: {agent_res.reported_model}")
             diff_snapshot = self.verifier.get_diff()
 
-            if not agent_res.success:
+            timed_out = not agent_res.success and agent_res.exit_code == 124
+            if timed_out and task.acceptance_cmd.strip():
+                self._report("O agente atingiu o timeout. Verificando o trabalho produzido.")
+                passed, failed_stage, error_out, durations = self._run_validation_stages(task, preflight=True)
+            elif not agent_res.success:
                 reason = agent_res.output.partition("\n")[0] if agent_res.exit_code == 124 else f"código {agent_res.exit_code}"
                 self._report(f"Tentativa {attempt_num}/{max_attempts} falhou no agente ({reason}).")
-                sanitized_agent_err = self.verifier.sanitize_output(agent_res.output)
-                elapsed = round(time.perf_counter() - attempt_start, 3)
-                attempts.append(
-                    AttemptRecord(
-                        attempt=len(attempts) + 1,
-                        restart=restart,
-                        passed=False,
-                        stage_failed="agent",
-                        error_output=sanitized_agent_err,
-                        duration_sec=elapsed,
-                        diff=diff_snapshot,
-                    )
+                passed, failed_stage, error_out, durations = (
+                    False, "agent", self.verifier.sanitize_output(agent_res.output), {},
                 )
-                previous_error = sanitized_agent_err
-                continue
-
-            passed, failed_stage, error_out = self._run_validation_stages(task)
-            elapsed = round(time.perf_counter() - attempt_start, 3)
-
-            if passed:
-                attempts.append(
-                    AttemptRecord(
-                        attempt=len(attempts) + 1,
-                        restart=restart,
-                        passed=True,
-                        duration_sec=elapsed,
-                        diff=diff_snapshot,
-                    )
-                )
-                return True
+            else:
+                passed, failed_stage, error_out, durations = self._run_validation_stages(task)
 
             attempts.append(
                 AttemptRecord(
                     attempt=len(attempts) + 1,
                     restart=restart,
-                    passed=False,
+                    passed=passed,
                     stage_failed=failed_stage,
                     error_output=error_out,
-                    duration_sec=elapsed,
+                    duration_sec=round(time.perf_counter() - attempt_start, 3),
                     diff=diff_snapshot,
+                    reported_model=agent_res.reported_model,
+                    agent_duration_sec=agent_res.duration_sec,
+                    validation_durations_sec=durations,
+                    agent_exit_code=agent_res.exit_code,
                 )
             )
-            self._report(f"Tentativa {attempt_num}/{max_attempts} falhou na validação ({failed_stage}).")
+            if passed:
+                return True
+            if failed_stage != "agent":
+                self._report(f"Tentativa {attempt_num}/{max_attempts} falhou na validação ({failed_stage}).")
             previous_error = error_out
 
         return False

@@ -6,6 +6,8 @@ e audit, verificando exit codes, commits automáticos, telemetria e melhorias ge
 </summary>
 """
 
+import json
+import os
 import subprocess
 import sys
 from pathlib import Path
@@ -143,6 +145,90 @@ def test_cli_speckit_without_path_uses_project_resolver(tmp_path, capsys):
     tasks.unlink()
     assert main(["run", "--repo", str(tmp_path), "--speckit"]) == 1
     assert str(tasks) in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("verify_exit", [0, 1])
+def test_speckit_batch_updates_only_approved_task_without_commit(tmp_path, verify_exit):
+    tasks = tmp_path / "tasks.md"
+    original = (
+        b"# Checklist\r\n- [ ] Revisar\r\n"
+        b"#### T-001: Servidor\r\n- [ ] Iniciar\r\n- [ ] Testar\r\n"
+        b"#### T-002: Cliente\r\n- [ ] Criar"
+    )
+    tasks.write_bytes(original)
+    (tmp_path / "agent.py").write_text("pass\n", encoding="utf-8")
+    (tmp_path / "verify.py").write_text(f"raise SystemExit({verify_exit})\n", encoding="utf-8")
+
+    assert main([
+        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--batch-size", "1",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--verify", f'"{sys.executable}" verify.py',
+        "--max-retries", "1", "--no-commit", "--no-rollback",
+    ]) == verify_exit
+    expected = original if verify_exit else original.replace(
+        b"- [ ] Iniciar\r\n- [ ] Testar", b"- [x] Iniciar\r\n- [x] Testar"
+    )
+    assert tasks.read_bytes() == expected
+
+
+def test_speckit_recovers_after_agent_timeout_and_logs_stage_timings(tmp_path):
+    repo = _setup_repo(tmp_path)
+    tasks = repo / "tasks.md"
+    tasks.write_text("- [ ] T001 Criar resultado\n", encoding="utf-8")
+    (repo / "verify.py").write_text(
+        "from pathlib import Path\n"
+        "assert Path('result').exists(), 'resultado ausente'\n",
+        encoding="utf-8",
+    )
+    (repo / "agent.py").write_text(
+        "from pathlib import Path\nimport sys, time\n"
+        "assert 'resultado ausente' in Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "Path('result').touch()\ntime.sleep(10)\n",
+        encoding="utf-8",
+    )
+    args = [
+        "run", "--repo", str(repo), "--speckit", "tasks.md", "--batch-size", "1",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--verify", f'"{sys.executable}" verify.py',
+        "--timeout", "2", "--max-retries", "1", "--no-commit", "--no-rollback",
+    ]
+
+    assert main(args) == 0
+    assert tasks.read_text(encoding="utf-8").startswith("- [x]")
+    log_path = repo / ".harness/run_log.json"
+    result = json.loads(log_path.read_text(encoding="utf-8"))["results"][0]
+    attempt = result["attempts"][0]
+    assert attempt["agent_exit_code"] == 124
+    assert attempt["agent_duration_sec"] > 0
+    assert attempt["validation_durations_sec"]["acceptance"] >= 0
+
+    tasks.write_text("- [ ] T001 Criar resultado\n", encoding="utf-8")
+    assert main(args) == 0
+    result = json.loads(log_path.read_text(encoding="utf-8"))["results"][0]
+    assert result["attempts"] == []
+    assert result["preflight_durations_sec"]["acceptance"] >= 0
+    assert tasks.read_text(encoding="utf-8").startswith("- [x]")
+
+
+def test_cli_keeps_running_when_agent_output_cannot_be_encoded(tmp_path):
+    (tmp_path / "agent.py").write_text(
+        "import sys\nsys.stdout.buffer.write(bytes.fromhex('e286920a'))\n",
+        encoding="utf-8",
+    )
+    cli = Path(__file__).resolve().parents[1] / "harness.py"
+    result = subprocess.run(
+        [
+            sys.executable, str(cli), "run", "--repo", str(tmp_path), "--task", "Teste",
+            "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+            "--no-commit", "--no-rollback",
+        ],
+        capture_output=True, encoding="ascii",
+        env={**os.environ, "PYTHONIOENCODING": "ascii:strict"},
+        timeout=15,
+    )
+    assert result.returncode == 0, result.stderr
+    assert r"\u2192" in result.stdout
+    assert (tmp_path / ".harness/run_log.json").exists()
 
 
 def test_speckit_batch_preview_selects_prerequisites_before_dependents(tmp_path, capsys):

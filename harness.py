@@ -8,13 +8,14 @@ com .harness/config.yaml do repositório alvo e parâmetros explícitos de linha
 
 import argparse
 import sys
+from io import TextIOWrapper
 from pathlib import Path
 from typing import Any
 import yaml
 
 from adapters.runner import AgentRunner
 from adapters.source import from_cli, from_speckit, from_yaml, resolve_speckit_tasks, speckit_tasks_file
-from adapters.speckit_batch import plan_speckit_batch
+from adapters.speckit_batch import mark_speckit_task_complete, plan_speckit_batch
 from core.auditor import HarnessAuditor
 from core.installer import HARNESS_DIR, init_repository
 from core.loop import OrchestratorLoop
@@ -165,7 +166,15 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 0
 
     config = _build_run_config(args, repo)
-    loop = OrchestratorLoop(repo, config, progress=lambda message: print(f"[EvoHarness] {message}", flush=True))
+    def complete_speckit_task(task):
+        mark_speckit_task_complete(speckit_path, task.id)
+        print(f"[EvoHarness] [{task.id}] marcada como concluída em {speckit_path}.", flush=True)
+
+    loop = OrchestratorLoop(
+        repo, config,
+        progress=lambda message: print(f"[EvoHarness] {message}", flush=True),
+        on_task_passed=complete_speckit_task if args.batch_size is not None else None,
+    )
     results = loop.run_all(tasks, stop_on_failure=args.batch_size is not None)
 
     passed = sum(1 for r in results if r.status == "PASSED")
@@ -292,6 +301,10 @@ def main(argv: list[str] | None = None) -> int:
     <param name="argv">Lista opcional de argumentos CLI (padrão: sys.argv[1:]).</param>
     <returns>Código de saída inteiro.</returns>
     """
+    for stream in (sys.stdout, sys.stderr):
+        if isinstance(stream, TextIOWrapper) and stream.errors == "strict":
+            stream.reconfigure(errors="backslashreplace")
+
     parser = build_parser()
     args = parser.parse_args(argv)
 

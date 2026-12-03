@@ -1,6 +1,7 @@
 """Seleciona lotes de tarefas do Spec Kit em ordem de dependências."""
 
 import re
+from tempfile import NamedTemporaryFile
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -21,13 +22,14 @@ _FILE = re.compile(r"`([^`]+\.[a-zA-Z0-9]+)`")
 class _Entry:
     title: str
     checks: list[tuple[bool, str]] = field(default_factory=list)
+    check_lines: list[int] = field(default_factory=list)
 
 
 def _read_entries(lines: list[str]) -> dict[str, _Entry]:
     grouped = any(_HEADING.match(line) for line in lines)
     entries: dict[str, _Entry] = {}
     current = None
-    for line in lines:
+    for index, line in enumerate(lines):
         heading = _HEADING.match(line)
         if line.lstrip().startswith("#"):
             current = None
@@ -44,6 +46,7 @@ def _read_entries(lines: list[str]) -> dict[str, _Entry]:
         if grouped:
             if current is not None:
                 current.checks.append((done, description))
+                current.check_lines.append(index)
             continue
         flat = _FLAT_TASK.match(description)
         if flat:
@@ -52,8 +55,34 @@ def _read_entries(lines: list[str]) -> dict[str, _Entry]:
             task_id = f"Tarefa-{len(entries) + 1}"
         if task_id in entries:
             raise ValueError(f"Tarefa duplicada no Spec Kit: {task_id}")
-        entries[task_id] = _Entry(description, [(done, description)])
+        entries[task_id] = _Entry(description, [(done, description)], [index])
     return entries
+
+
+def mark_speckit_task_complete(path: Path, task_id: str) -> None:
+    """Marca os itens da tarefa preservando a codificação e as quebras de linha."""
+    original = path.read_bytes()
+    lines = original.decode("utf-8-sig").splitlines(keepends=True)
+    entries = _read_entries([line.rstrip("\r\n") for line in lines])
+    entry = entries.get(task_id)
+    if entry is None or not entry.check_lines:
+        raise ValueError(f"Checklist da tarefa {task_id} não encontrado em {path}.")
+    for index, (done, _) in zip(entry.check_lines, entry.checks):
+        if not done:
+            lines[index] = lines[index].replace("[ ]", "[x]", 1)
+    encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
+    updated = "".join(lines).encode(encoding)
+    if updated == original:
+        return
+    with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
+        temporary_path = Path(temporary.name)
+    try:
+        temporary_path.write_bytes(updated)
+        if path.read_bytes() != original:
+            raise ValueError(f"{path} mudou durante a atualização da tarefa {task_id}.")
+        temporary_path.replace(path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
 
 
 def _expand_references(text: str, known: set[str]) -> set[str]:

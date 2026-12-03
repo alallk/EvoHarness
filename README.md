@@ -137,6 +137,10 @@ tasks:
 
 ## Auditoria e Auto-Evolução (`audit`)
 
+Quando uma tarefa tem aceite explícito (`--verify` ou `acceptance_cmd`), o EvoHarness verifica o código existente antes de chamar o agente. Se a aprovação falhar, a primeira tentativa recebe a saída da verificação. Após timeout do agente, o EvoHarness executa novamente as verificações sobre o trabalho produzido e pode aprovar a tarefa se todos os comandos passarem.
+
+O log separa os tempos da validação inicial, do agente e de cada etapa de validação. Uma tarefa aprovada na validação inicial registra zero tentativas do agente.
+
 Cada execução grava telemetria detalhada em `<repo>/.harness/run_log.json`, classificando falhas em categorias determinísticas:
 - `MISSING_CONTEXT_OR_DEPENDENCY`
 - `SYNTAX_OR_BUILD_ERROR`

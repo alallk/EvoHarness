@@ -85,6 +85,10 @@ class AttemptRecord:
     duration_sec: float = 0.0
     diff: str = ""
     restart: int = 0
+    reported_model: str = ""
+    agent_duration_sec: float = 0.0
+    validation_durations_sec: dict[str, float] = field(default_factory=dict)
+    agent_exit_code: int | None = None
 
 
 @dataclass
@@ -106,3 +110,4 @@ class TaskResult:
     attempts: list[AttemptRecord] = field(default_factory=list)
     diagnosis: str = ""
     restarts: int = 0
+    preflight_durations_sec: dict[str, float] = field(default_factory=dict)

@@ -6,6 +6,7 @@ injeção de prompt via arquivo temporário ({prompt_file}) ou argumento inline 
 </summary>
 """
 
+import re
 import subprocess
 import tempfile
 import time
@@ -14,6 +15,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from adapters.process import run_shell
+
+
+_OPENCODE_COMMAND = re.compile(r'^(?:"[^"]*[\\/])?opencode(?:\.(?:exe|cmd|bat))?"?\s+run\b', re.IGNORECASE)
+_OPENCODE_MODEL = re.compile(r"^>\s+[\w.-]+\s+·\s+(\S+)\s*$")
 
 
 @dataclass
@@ -32,6 +37,7 @@ class AgentResult:
     exit_code: int
     output: str
     duration_sec: float
+    reported_model: str = ""
 
 
 class AgentRunner:
@@ -85,6 +91,18 @@ class AgentRunner:
         """
         start_time = time.perf_counter()
         tmp_path: Path | None = None
+        reported_model = ""
+        is_opencode = bool(_OPENCODE_COMMAND.match(self.command_template.strip()))
+
+        def handle_output(line: str) -> None:
+            nonlocal reported_model
+            if is_opencode and not reported_model:
+                plain_line = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", line)
+                match = _OPENCODE_MODEL.fullmatch(plain_line.strip())
+                if match:
+                    reported_model = match.group(1)
+            if self.on_output is not None:
+                self.on_output(line)
 
         try:
             with tempfile.NamedTemporaryFile(
@@ -98,13 +116,14 @@ class AgentRunner:
                 tmp_path = Path(tmp_file.name)
 
             cmd = self._build_command(prompt, tmp_path)
-            proc = run_shell(cmd, self.repo_path, self.timeout_sec, self.on_output)
+            proc = run_shell(cmd, self.repo_path, self.timeout_sec, handle_output)
             elapsed = round(time.perf_counter() - start_time, 3)
             return AgentResult(
                 success=(proc.returncode == 0),
                 exit_code=proc.returncode,
                 output=proc.stdout.strip(),
                 duration_sec=elapsed,
+                reported_model=reported_model,
             )
         except subprocess.TimeoutExpired as exc:
             elapsed = round(time.perf_counter() - start_time, 3)
@@ -114,6 +133,7 @@ class AgentRunner:
                 exit_code=124,
                 output=f"{message}\n{exc.output or ''}".rstrip(),
                 duration_sec=elapsed,
+                reported_model=reported_model,
             )
         finally:
             if tmp_path and tmp_path.exists():

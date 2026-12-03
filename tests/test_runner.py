@@ -6,11 +6,31 @@ a limpeza automática de arquivos temporários e o tratamento de falhas ou templ
 </summary>
 """
 
+import subprocess
 import sys
 import time
 from pathlib import Path
 import pytest
 from adapters.runner import AgentRunner
+
+
+@pytest.mark.parametrize("timed_out", [False, True])
+def test_runner_captures_model_from_opencode_banner(tmp_path, monkeypatch, timed_out):
+    banner = "\x1b[36m> build · qwen3.5-dev\x1b[0m"
+
+    def run_shell(command, cwd, timeout, on_line):
+        on_line(banner)
+        if timed_out:
+            raise subprocess.TimeoutExpired(command, timeout, output=banner)
+        return subprocess.CompletedProcess(command, 0, stdout=banner)
+
+    monkeypatch.setattr("adapters.runner.run_shell", run_shell)
+    runner = AgentRunner(tmp_path, 'opencode run --standalone < "{prompt_file}"')
+
+    result = runner.run("Teste")
+
+    assert result.reported_model == "qwen3.5-dev"
+    assert result.success is not timed_out
 
 
 def test_runner_with_prompt_file_and_cleanup(tmp_path: Path) -> None:
