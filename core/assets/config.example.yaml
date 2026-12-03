@@ -23,10 +23,12 @@ fast_check: ""
 #   Python: 'pytest -q'
 #   .NET:   'dotnet test --no-build'
 #   Node:   'npm test'
-verify_suite: "pytest -q"
+verify_suite: ""
 
-# Número máximo de tentativas (1 execução inicial + N-1 retentativas com log de erro).
-max_retries: 3
+# Tentativas por rodada (1 tentativa inicial + retentativas com log de erro).
+max_retries: 9
+# Recomeços adicionais por tarefa, com rollback antes de cada recomeço.
+max_restarts: 3
 
 # Orçamento máximo de caracteres enviados no prompt para o modelo.
 # Recomendação para GPU 8GB VRAM (ex.: RTX 5070): 12000 a 16000 chars.
@@ -48,6 +50,7 @@ rollback_on_fail: true
 
 # Arquivos de regras arquiteturais injetados automaticamente em todas as tarefas.
 rules_files:
+  - ".specify/memory/constitution.md"
   - "AGENTS.md"
   - "CLAUDE.md"
   - "constitution.md"

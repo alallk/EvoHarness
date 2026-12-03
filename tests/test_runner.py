@@ -7,6 +7,7 @@ a limpeza automática de arquivos temporários e o tratamento de falhas ou templ
 """
 
 import sys
+import time
 from pathlib import Path
 import pytest
 from adapters.runner import AgentRunner
@@ -72,3 +73,58 @@ def test_runner_rejects_template_without_placeholder(tmp_path: Path) -> None:
     runner = AgentRunner(tmp_path, "opencode run sem-placeholder")
     with pytest.raises(ValueError):
         runner.run("qualquer coisa")
+
+
+def test_runner_reports_stdout_before_process_exits(tmp_path):
+    script = tmp_path / "agent.py"
+    script.write_text(
+        "import time\n"
+        "from pathlib import Path\n"
+        "print('pronto', flush=True)\n"
+        "while not Path('received').exists():\n"
+        "    time.sleep(0.01)\n"
+        "print('finalizado', flush=True)\n",
+        encoding="utf-8",
+    )
+    received = []
+
+    def on_output(line):
+        received.append(line)
+        if line == "pronto":
+            (tmp_path / "received").touch()
+
+    command = f'"{sys.executable}" "{script}" "{{prompt_file}}"'
+    result = AgentRunner(tmp_path, command, timeout_sec=5, on_output=on_output).run("Teste")
+
+    assert result.success
+    assert received == ["pronto", "finalizado"]
+
+
+def test_runner_timeout_ends_shell_and_child_and_preserves_partial_output(tmp_path):
+    child = tmp_path / "child.py"
+    child.write_text(
+        "import time\n"
+        "from pathlib import Path\n"
+        "print('filho iniciou', flush=True)\n"
+        "time.sleep(3)\n"
+        "Path('child-survived').touch()\n",
+        encoding="utf-8",
+    )
+    parent = tmp_path / "parent.py"
+    parent.write_text(
+        "import subprocess, sys\n"
+        "subprocess.run([sys.executable, 'child.py'], check=True)\n",
+        encoding="utf-8",
+    )
+    command = f'"{sys.executable}" "{parent}" "{{prompt_file}}"'
+    output = []
+    start = time.monotonic()
+    result = AgentRunner(tmp_path, command, timeout_sec=1, on_output=output.append).run("Teste")
+
+    assert result.exit_code == 124
+    assert result.duration_sec < 3
+    assert "TIMEOUT" in result.output
+    assert "filho iniciou" in result.output
+    assert "filho iniciou" in output
+    time.sleep(max(0, start + 3.5 - time.monotonic()))
+    assert not (tmp_path / "child-survived").exists()

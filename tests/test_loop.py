@@ -11,6 +11,12 @@ import json
 import subprocess
 import sys
 from pathlib import Path
+from threading import Event
+
+import pytest
+
+from adapters.runner import AgentResult
+from core import loop as loop_module
 from core.loop import OrchestratorLoop
 from core.models import RunConfig, Task
 
@@ -31,6 +37,73 @@ def _init_git_repo(tmp_path: Path) -> Path:
     subprocess.run(["git", "add", "-A"], cwd=tmp_path, check=True)
     subprocess.run(["git", "commit", "-m", "init"], cwd=tmp_path, check=True, capture_output=True)
     return tmp_path
+
+
+def test_progress_reports_long_stage_and_stops_at_completion(tmp_path, monkeypatch):
+    monkeypatch.setattr(loop_module, "PROGRESS_INTERVAL_SEC", 0.01)
+    heartbeat = Event()
+    messages = []
+
+    def report(message):
+        messages.append(message)
+        if "em andamento" in message:
+            heartbeat.set()
+
+    loop = OrchestratorLoop(tmp_path, RunConfig(), progress=report)
+
+    with loop._report_stage("Executando agente"):
+        assert heartbeat.wait(timeout=2)
+
+    assert messages[0] == "Executando agente"
+    assert messages[1].startswith("Executando agente (em andamento")
+
+
+@pytest.mark.parametrize(
+    ("rollback", "succeeds", "expected_rounds"),
+    [
+        (True, True, [0, 0, 1]),
+        (True, False, [0, 0, 1, 1, 2, 2]),
+        (False, False, [0, 0]),
+    ],
+)
+def test_restarts_restore_git_and_clear_previous_error(tmp_path, rollback, succeeds, expected_rounds):
+    repo = _init_git_repo(tmp_path)
+    tracked = repo / "README.md"
+    untracked = repo / "artifact.txt"
+    calls = []
+    messages = []
+    config = RunConfig(max_retries=2, max_restarts=2, rollback_on_fail=rollback, auto_commit=False)
+    loop = OrchestratorLoop(repo, config, progress=messages.append)
+
+    def run_agent(prompt):
+        calls.append((tracked.read_text(encoding="utf-8"), untracked.exists(), prompt))
+        tracked.write_text("rascunho", encoding="utf-8")
+        untracked.touch()
+        success = succeeds and len(calls) == 3
+        return AgentResult(success, 0 if success else 1, "falha da tentativa", 0.01)
+
+    loop.runner.run = run_agent
+    task = Task(id="T01", title="Simular correção", objective="Alterar o README")
+
+    result = loop.run_all([task])[0]
+
+    assert result.status == ("PASSED" if succeeds else "FAILED")
+    assert result.restarts == max(expected_rounds)
+    assert [attempt.restart for attempt in result.attempts] == expected_rounds
+    assert [attempt.attempt for attempt in result.attempts] == list(range(1, len(calls) + 1))
+    for index, (content, exists, prompt) in enumerate(calls):
+        if index % 2 == 0:
+            assert content == "# Target Repo\n"
+            assert not exists
+            assert "falha da tentativa" not in prompt
+        else:
+            assert content == "rascunho"
+            assert exists
+            assert "falha da tentativa" in prompt
+    assert untracked.exists() == (succeeds or not rollback)
+    assert sum("Recomeço" in message for message in messages) == result.restarts
+    telemetry = json.loads((repo / ".harness/run_log.json").read_text(encoding="utf-8"))
+    assert telemetry["results"][0]["restarts"] == result.restarts
 
 
 def test_orchestrator_loop_retries_with_error_feedback_and_commits(tmp_path: Path) -> None:
@@ -67,6 +140,7 @@ def test_orchestrator_loop_retries_with_error_feedback_and_commits(tmp_path: Pat
     config = RunConfig(
         agent_cmd=f'"{sys.executable}" -B fake_agent.py "{{prompt_file}}"',
         max_retries=2,
+        max_restarts=0,
         auto_commit=True,
         rollback_on_fail=True,
     )

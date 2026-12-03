@@ -7,9 +7,13 @@ diretório padrão de cada agente e inicializa .harness/config.yaml e .gitignore
 </summary>
 """
 
+import json
+import re
 import shutil
 from dataclasses import dataclass, field
 from pathlib import Path
+
+from core.validation_defaults import detect_verify_suite
 
 
 HARNESS_DIR = ".harness"
@@ -44,6 +48,8 @@ class InitResult:
     installed_skills: list[Path] = field(default_factory=list)
     config_created: bool = False
     gitignore_updated: bool = False
+    verify_suite: str | None = None
+    validation_notice: str | None = None
 
 
 def detect_agents(repo: Path) -> list[str]:
@@ -135,37 +141,36 @@ def _install_skills(repo: Path, skill_source: Path, target_agents: list[str], fo
     return sorted(installed_paths)
 
 
-def _ensure_config(repo: Path, assets_root: Path, primary_agent: str, force: bool) -> bool:
-    harness_dir = repo / HARNESS_DIR
-    harness_dir.mkdir(parents=True, exist_ok=True)
-    target_config = harness_dir / "config.yaml"
-
-    if not target_config.exists() or force:
-        primary_cmd = AGENT_PROFILES[primary_agent]["agent_cmd"]
-        example_config = assets_root / "config.example.yaml"
-        if example_config.exists():
-            raw_cfg = example_config.read_text(encoding="utf-8")
-            default_cmd = AGENT_PROFILES["opencode"]["agent_cmd"]
-            raw_cfg = raw_cfg.replace(f"agent_cmd: '{default_cmd}'", f"agent_cmd: '{primary_cmd}'", 1)
-            target_config.write_text(raw_cfg, encoding="utf-8")
-        else:
-            target_config.write_text(
-                f"agent_cmd: '{primary_cmd}'\n"
-                "verify_suite: \"pytest -q\"\n"
-                "max_retries: 3\n"
-                "max_context_chars: 14000\n"
-                "auto_commit: true\n"
-                "rollback_on_fail: true\n",
-                encoding="utf-8",
-            )
-        return True
-    return False
+def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_suite: str) -> None:
+    example = assets_root / "config.example.yaml"
+    if example.is_file():
+        config = example.read_text(encoding="utf-8")
+    else:
+        config = (
+            "agent_cmd: ''\n"
+            "verify_suite: ''\n"
+            "max_retries: 9\n"
+            "max_restarts: 3\n"
+            "max_context_chars: 14000\n"
+            "auto_commit: true\n"
+            "rollback_on_fail: true\n"
+        )
+    values = {"agent_cmd": AGENT_PROFILES[primary_agent]["agent_cmd"], "verify_suite": verify_suite}
+    for key, value in values.items():
+        entry = f"{key}: {json.dumps(value, ensure_ascii=False)}"
+        config, count = re.subn(rf"^{key}:.*$", lambda _: entry, config, count=1, flags=re.MULTILINE)
+        if not count:
+            config = f"{config.rstrip()}\n{entry}\n"
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(config, encoding="utf-8")
 
 
 def init_repository(
     repo: Path,
     agent: str = "auto",
     force: bool = False,
+    *,
+    verify_suite: str | None = None,
 ) -> InitResult:
     """
     <summary>
@@ -175,6 +180,7 @@ def init_repository(
     <param name="repo">Caminho raiz do repositório alvo.</param>
     <param name="agent">Agente alvo ('auto', 'opencode', 'claude', 'codex' ou 'all').</param>
     <param name="force">Sobrescreve SKILL.md e config.yaml existentes quando True.</param>
+    <param name="verify_suite">Comando explícito que substitui a detecção automática.</param>
     <returns>Objeto InitResult detalhando os arquivos criados e agentes configurados.</returns>
     """
     repo = repo.resolve()
@@ -188,7 +194,15 @@ def init_repository(
 
     target_agents = _select_agents(repo, agent)
     result = InitResult(repo=repo, detected_agents=target_agents)
+    target_config = repo / HARNESS_DIR / "config.yaml"
+    if force or not target_config.exists():
+        if verify_suite is None:
+            verify_suite, result.validation_notice = detect_verify_suite(repo)
+        _write_config(target_config, assets_root, target_agents[0], verify_suite)
+        result.verify_suite = verify_suite
+        result.config_created = True
+    elif verify_suite is not None:
+        result.validation_notice = "Configuração existente preservada. Edite o YAML ou use --force para recriá-lo."
     result.installed_skills = _install_skills(repo, skill_source, target_agents, force)
-    result.config_created = _ensure_config(repo, assets_root, target_agents[0], force)
     result.gitignore_updated = _ensure_gitignore(repo)
     return result

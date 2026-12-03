@@ -1,3 +1,4 @@
+import os
 from pathlib import Path
 
 import pytest
@@ -101,8 +102,9 @@ def test_init_generates_defaults_when_example_config_is_absent(tmp_path, monkeyp
     config = yaml.safe_load((repo / CONFIG_PATH).read_text(encoding="utf-8"))
     assert config == {
         "agent_cmd": 'codex --ask-for-approval never exec --ephemeral --sandbox workspace-write - < "{prompt_file}"',
-        "verify_suite": "pytest -q",
-        "max_retries": 3,
+        "verify_suite": "",
+        "max_retries": 9,
+        "max_restarts": 3,
         "max_context_chars": 14000,
         "auto_commit": True,
         "rollback_on_fail": True,
@@ -136,3 +138,76 @@ def test_cli_init_rejects_missing_target(tmp_path, capsys):
     assert main(["init", "--repo", str(repo)]) == 1
     assert "Repositório alvo não encontrado" in capsys.readouterr().err
     assert not repo.exists()
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ({"package.json": '{"scripts": {"test": "jest", "verify": "node --check index.js"}}'},
+         "npm run verify"),
+        ({"package.json": '{"scripts": {"test": "jest"}}'}, "npm run test"),
+        ({"app/My Solution.sln": "", "app/tests/Tests.csproj": ""},
+         'dotnet test "app/My Solution.sln"' if os.name == "nt" else "dotnet test 'app/My Solution.sln'"),
+        ({"pom.xml": "", "mvnw.cmd": "", "mvnw": ""}, "mvnw.cmd test" if os.name == "nt" else "./mvnw test"),
+        ({"build.gradle.kts": "", "gradlew.bat": "", "gradlew": ""},
+         "gradlew.bat test" if os.name == "nt" else "./gradlew test"),
+        ({"Cargo.toml": ""}, "cargo test --workspace"),
+        ({"go.mod": ""}, "go test ./..."),
+        ({"pyproject.toml": ""}, "python -m pytest -q"),
+    ],
+)
+def test_init_detects_verify_suite(tmp_path, files, expected):
+    for filename, content in files.items():
+        path = tmp_path / filename
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+    result = installer.init_repository(tmp_path, agent="codex")
+
+    config = yaml.safe_load((tmp_path / CONFIG_PATH).read_text(encoding="utf-8"))
+    assert config["verify_suite"] == result.verify_suite == expected
+    assert result.validation_notice is None
+
+
+def test_init_detects_nested_node_project_and_ignores_dependencies(tmp_path):
+    for folder, command in [("app/server", "jest"), ("node_modules/dependency", "other")]:
+        directory = tmp_path / folder
+        directory.mkdir(parents=True)
+        (directory / "package.json").write_text(
+            f'{{"scripts": {{"test": "{command}"}}}}', encoding="utf-8"
+        )
+
+    result = installer.init_repository(tmp_path, agent="codex")
+
+    expected_path = '"app/server"' if os.name == "nt" else "app/server"
+    assert result.verify_suite == f"npm --prefix {expected_path} run test"
+
+
+def test_init_reports_ambiguity_and_accepts_explicit_override(tmp_path, capsys):
+    (tmp_path / "Cargo.toml").touch()
+    (tmp_path / "go.mod").touch()
+
+    assert main(["init", "--repo", str(tmp_path), "--agent", "codex"]) == 0
+    output = capsys.readouterr()
+    assert "Múltiplos comandos" in output.err
+    assert "cargo test --workspace" in output.err
+    assert "go test ./..." in output.err
+    config = tmp_path / CONFIG_PATH
+    assert yaml.safe_load(config.read_text(encoding="utf-8"))["verify_suite"] == ""
+
+    assert main(["init", "--repo", str(tmp_path), "--agent", "codex", "--force",
+                 "--verify-suite", "cargo test --workspace && go test ./..."]) == 0
+    assert yaml.safe_load(config.read_text(encoding="utf-8"))["verify_suite"] == (
+        "cargo test --workspace && go test ./..."
+    )
+
+
+def test_init_does_not_suggest_default_npm_placeholder(tmp_path):
+    (tmp_path / "package.json").write_text(
+        """{"scripts": {"test": "echo 'Error: no test specified' && exit 1"}}""", encoding="utf-8"
+    )
+
+    result = installer.init_repository(tmp_path, agent="codex")
+
+    assert result.verify_suite == ""
+    assert "Nenhum comando" in result.validation_notice

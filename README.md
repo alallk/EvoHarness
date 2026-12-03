@@ -37,13 +37,18 @@ EvoHarness/
 
 ## Configuração do Repositório Alvo
 
+`evoharness init` preenche `verify_suite` quando encontra um comando de validação para Node.js, .NET, Maven, Gradle, Rust, Go ou Python. Para Node.js, usa um script `verify` ou `test` do `package.json`. Se houver mais de um candidato ou se nenhum for encontrado, o instalador mostra um aviso e deixa o campo vazio.
+
+Para definir o comando durante a criação do YAML, use `evoharness init --verify-suite "<comando>"`. Se o YAML já existir, edite-o diretamente para preservar suas outras configurações.
+
 1. Crie `.harness/config.yaml` na raiz do repositório onde o agente irá atuar (use `core/assets/config.example.yaml` como base):
 
 ```yaml
 agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 fast_check: "python -m py_compile src/*.py"
 verify_suite: "pytest -q"
-max_retries: 3
+max_retries: 9
+max_restarts: 3
 max_context_chars: 14000
 max_log_lines: 120
 timeout_sec: 180
@@ -53,6 +58,8 @@ rules_files:
   - "AGENTS.md"
   - "constitution.md"
 ```
+
+`max_retries` inclui a primeira tentativa de cada rodada. Esgotadas as tentativas, o EvoHarness restaura o checkpoint Git e inicia uma nova rodada sem o erro anterior no prompt. `max_restarts` limita as rodadas adicionais e aceita zero. Na CLI, use `--max-retries` e `--max-restarts` para sobrescrever esses limites. `--no-rollback` desativa também os recomeços, que dependem do reset.
 
 2. Adicione `.harness/` ao `.gitignore` do repositório alvo para manter o working tree limpo durante os checkpoints e rollbacks automáticos.
 
@@ -73,14 +80,24 @@ O EvoHarness **não gera arquivos de tarefas automaticamente** — ele consome u
 ## Uso via CLI
 
 ### 1. Executar tarefas do GitHub Spec Kit (`--speckit`)
-Lê automaticamente todas as tarefas pendentes (`- [ ]`) de um arquivo `tasks.md` gerado pelo Spec Kit:
+Lê as tarefas pendentes (`- [ ]`) do `tasks.md` da feature ativa. O EvoHarness consulta o script de descoberta do Spec Kit em modo somente leitura e mostra o caminho e a contagem antes da execução.
 
 ```powershell
 python C:\estudo\ia\EvoHarness\harness.py run `
   --repo C:\Speckit\meu-projeto `
-  --speckit specs\001-feature\tasks.md `
+  --speckit `
   --verify "pytest -q"
 ```
+
+Para escolher outra feature, passe seu caminho explicitamente, por exemplo `--speckit specs\001-feature\tasks.md`.
+
+Para planejar um lote de até 10 tarefas da feature ativa:
+
+```powershell
+evoharness run --speckit --batch-size 10 --plan-only
+```
+
+Retire `--plan-only` para executar. O lote considera checkboxes concluídos e dependências declaradas como `T01, T02 → T03` ou `T01...T03 -> T04`. No formato com títulos de tarefa, cada seção `T-...` conta como uma tarefa e seus checkboxes pendentes fazem parte do mesmo objetivo. O lote para na primeira falha definitiva. Mantenha o checklist de origem atualizado para que o lote seguinte ignore tarefas já concluídas.
 
 ### 2. Executar uma tarefa única direta (`--task`)
 Ideal para correções pontuais ou criação rápida de módulos sem criar arquivos auxiliares:

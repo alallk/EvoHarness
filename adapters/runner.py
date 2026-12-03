@@ -9,8 +9,11 @@ injeção de prompt via arquivo temporário ({prompt_file}) ou argumento inline 
 import subprocess
 import tempfile
 import time
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
+
+from adapters.process import run_shell
 
 
 @dataclass
@@ -42,10 +45,14 @@ class AgentRunner:
     <param name="timeout_sec">Tempo limite máximo em segundos para a execução do agente.</param>
     """
 
-    def __init__(self, repo_path: Path, command_template: str, timeout_sec: int = 180):
+    def __init__(
+        self, repo_path: Path, command_template: str, timeout_sec: int = 180,
+        *, on_output: Callable[[str], None] | None = None,
+    ):
         self.repo_path = Path(repo_path)
         self.command_template = command_template
         self.timeout_sec = timeout_sec
+        self.on_output = on_output
 
     def _build_command(self, prompt: str, prompt_file_path: Path) -> str:
         """
@@ -91,30 +98,21 @@ class AgentRunner:
                 tmp_path = Path(tmp_file.name)
 
             cmd = self._build_command(prompt, tmp_path)
-            proc = subprocess.run(
-                cmd,
-                cwd=self.repo_path,
-                shell=True,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout_sec,
-            )
+            proc = run_shell(cmd, self.repo_path, self.timeout_sec, self.on_output)
             elapsed = round(time.perf_counter() - start_time, 3)
-            combined = f"{proc.stdout}\n{proc.stderr}".strip()
             return AgentResult(
                 success=(proc.returncode == 0),
                 exit_code=proc.returncode,
-                output=combined,
+                output=proc.stdout.strip(),
                 duration_sec=elapsed,
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
             elapsed = round(time.perf_counter() - start_time, 3)
+            message = f"TIMEOUT: O agente excedeu o limite de {self.timeout_sec}s."
             return AgentResult(
                 success=False,
                 exit_code=124,
-                output=f"TIMEOUT: O agente excedeu o limite de {self.timeout_sec}s.",
+                output=f"{message}\n{exc.output or ''}".rstrip(),
                 duration_sec=elapsed,
             )
         finally:

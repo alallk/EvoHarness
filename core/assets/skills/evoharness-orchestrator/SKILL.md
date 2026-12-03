@@ -27,7 +27,8 @@ Before running `evoharness` inside a target repository, ensure:
 agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 fast_check: "python -m py_compile src/*.py"
 verify_suite: "pytest -q"
-max_retries: 3
+max_retries: 9
+max_restarts: 3
 max_context_chars: 14000
 max_log_lines: 120
 timeout_sec: 180
@@ -65,7 +66,7 @@ During `evoharness run`, enforce the following lifecycle for every task:
 - **Context Budget:** Inject project rule files (`rules_files`), target files, and sanitized previous error logs within `max_context_chars`.
 - **Deterministic Validation:** Run `fast_check`, task-specific `acceptance_cmd` / `--verify`, and global `verify_suite`.
 - **Checkpoint on Pass:** Automatically stage and commit approved changes (`feat(harness): [ID] Title`).
-- **Rollback on Exhausted Retries:** Execute `git reset --hard HEAD` and `git clean -fd` if all `max_retries` fail, leaving the repository clean for subsequent tasks.
+- **Rollback on Exhausted Retries:** Execute `git reset --hard HEAD` and `git clean -fd` after each exhausted round. Start over up to `max_restarts` times with a clean Git checkpoint and no prior error in the prompt.
 
 ### 3. Audit & Evolve Rules (`evoharness audit`)
 

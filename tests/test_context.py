@@ -6,6 +6,7 @@ máximo de caracteres e injeção limpa de feedback de erro de tentativas anteri
 </summary>
 """
 
+import os
 from pathlib import Path
 from core.context import ContextBuilder
 from core.models import RunConfig, Task
@@ -70,3 +71,26 @@ def test_context_builder_respects_budget_truncation(tmp_path: Path) -> None:
 
     assert "[conteúdo truncado pelo orçamento de contexto]" in prompt
     assert len(prompt) < 3500
+
+
+def test_context_prioritizes_nested_speckit_constitution(tmp_path):
+    constitution = tmp_path / ".specify/memory/constitution.md"
+    constitution.parent.mkdir(parents=True)
+    constitution.write_text("Somente JavaScript nativo.", encoding="utf-8")
+    (tmp_path / "AGENTS.md").write_text("Regras gerais do projeto.", encoding="utf-8")
+    config = RunConfig(rules_files=["AGENTS.md", ".specify/memory/constitution.md"])
+    task = Task(id="T01", title="Servidor", objective="Implementar servidor")
+
+    prompt = ContextBuilder(tmp_path).build(task, config)
+
+    assert prompt.count("Somente JavaScript nativo.") == 1
+    assert prompt.index("Somente JavaScript nativo.") < prompt.index("Regras gerais do projeto.")
+
+
+def test_context_includes_shell_guidance(tmp_path):
+    prompt = ContextBuilder(tmp_path).build(Task("T01", "Teste", "Teste"), RunConfig())
+
+    assert "{execution_environment}" not in prompt
+    if os.name == "nt":
+        assert "Get-Content -Encoding utf8" in prompt
+        assert "New-Item -ItemType Directory -Force" in prompt

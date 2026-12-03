@@ -9,6 +9,7 @@ do Spec Kit para a lista canônica de objetos Task.
 from pathlib import Path
 import pytest
 from adapters.source import from_cli, from_speckit, from_yaml
+from adapters.speckit_batch import plan_speckit_batch
 
 
 def test_from_cli_creates_single_task() -> None:
@@ -91,3 +92,21 @@ def test_from_speckit_extracts_unchecked_tasks_and_context(tmp_path: Path) -> No
 
     assert tasks[1].id == "T03"
     assert any(path.endswith("src/middleware.py") for path in tasks[1].context_files)
+
+
+def test_batch_skips_completed_items_and_rejects_cycles(tmp_path):
+    path = tmp_path / "tasks.md"
+    path.write_text(
+        "#### T-010: Preparar\n- [x] Criar estrutura\n- [ ] Configurar servidor\n"
+        "#### T-020: Testar\n- [x] Criar base\n"
+        "T-020 -> T-010\n",
+        encoding="utf-8",
+    )
+
+    tasks = plan_speckit_batch(path, size=10, verify_cmd="npm test")
+    assert [(task.id, task.objective, task.acceptance_cmd) for task in tasks] == [
+        ("T-010", "Preparar\n- Configurar servidor", "npm test"),
+    ]
+    path.write_text("- [ ] T01 Um\n- [ ] T02 Dois\nT01 -> T02\nT02 -> T01\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="Dependências circulares"):
+        plan_speckit_batch(path, size=1)

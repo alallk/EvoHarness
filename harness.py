@@ -13,7 +13,8 @@ from typing import Any
 import yaml
 
 from adapters.runner import AgentRunner
-from adapters.source import from_cli, from_speckit, from_yaml
+from adapters.source import from_cli, from_speckit, from_yaml, resolve_speckit_tasks, speckit_tasks_file
+from adapters.speckit_batch import plan_speckit_batch
 from core.auditor import HarnessAuditor
 from core.installer import HARNESS_DIR, init_repository
 from core.loop import OrchestratorLoop
@@ -54,7 +55,8 @@ def _build_run_config(args: argparse.Namespace, repo: Path) -> RunConfig:
 
     fast_check = args.fast_check if args.fast_check is not None else file_cfg.get("fast_check", "")
     verify_suite = args.verify_suite if args.verify_suite is not None else file_cfg.get("verify_suite", "")
-    max_retries = args.max_retries if args.max_retries is not None else int(file_cfg.get("max_retries", 3))
+    max_retries = _retry_limit(args.max_retries, file_cfg.get("max_retries"), RunConfig.max_retries)
+    max_restarts = _retry_limit(args.max_restarts, file_cfg.get("max_restarts"), RunConfig.max_restarts)
     max_context_chars = (
         args.max_context_chars
         if args.max_context_chars is not None
@@ -73,6 +75,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path) -> RunConfig:
         fast_check=fast_check,
         verify_suite=verify_suite,
         max_retries=max_retries,
+        max_restarts=max_restarts,
         max_context_chars=max_context_chars,
         max_log_lines=max_log_lines,
         timeout_sec=timeout_sec,
@@ -80,6 +83,14 @@ def _build_run_config(args: argparse.Namespace, repo: Path) -> RunConfig:
         rollback_on_fail=rollback_on_fail,
         rules_files=list(rules_files),
     )
+
+
+def _retry_limit(cli_value: int | None, yaml_value: Any, default: int) -> int:
+    if cli_value is not None:
+        return cli_value
+    if yaml_value is None or yaml_value == "":
+        return default
+    return int(yaml_value)
 
 
 def _cmd_init(args: argparse.Namespace) -> int:
@@ -90,12 +101,16 @@ def _cmd_init(args: argparse.Namespace) -> int:
     <param name="args">Argumentos parseados do subcomando init.</param>
     <returns>Código de saída do processo.</returns>
     """
-    res = init_repository(repo=args.repo, agent=args.agent, force=args.force)
+    res = init_repository(repo=args.repo, agent=args.agent, force=args.force, verify_suite=args.verify_suite)
     print(f"[EvoHarness] Agentes detectados: {', '.join(res.detected_agents)}")
     for skill_path in res.installed_skills:
         print(f"[EvoHarness] Skill instalada em: {skill_path}")
     if res.config_created:
         print(f"[EvoHarness] Configuração criada em: {res.repo / HARNESS_DIR / 'config.yaml'}")
+    if res.verify_suite:
+        print(f"[EvoHarness] Validação: {res.verify_suite}")
+    if res.validation_notice:
+        print(f"[EvoHarness] {res.validation_notice}", file=sys.stderr)
     if res.gitignore_updated:
         print("[EvoHarness] .gitignore atualizado com '.harness/'")
     return 0
@@ -114,7 +129,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"[EvoHarness] Erro: repositório não encontrado: {repo}", file=sys.stderr)
         return 1
 
-    config = _build_run_config(args, repo)
+    if (args.batch_size is not None or args.plan_only) and args.speckit is None:
+        raise ValueError("--batch-size e --plan-only exigem --speckit.")
+    if args.plan_only and args.batch_size is None:
+        raise ValueError("--plan-only exige --batch-size.")
 
     if args.task:
         context_files = [c.strip() for c in args.context.split(",") if c.strip()] if args.context else []
@@ -124,11 +142,20 @@ def _cmd_run(args: argparse.Namespace) -> int:
         if not tasks_path.is_absolute():
             tasks_path = repo / tasks_path
         tasks = from_yaml(tasks_path)
-    elif args.speckit:
-        speckit_path = Path(args.speckit)
-        if not speckit_path.is_absolute():
-            speckit_path = repo / speckit_path
-        tasks = from_speckit(speckit_path, default_verify_cmd=args.verify or "")
+    elif args.speckit is not None:
+        speckit_path = (
+            speckit_tasks_file(repo / args.speckit) if args.speckit else resolve_speckit_tasks(repo)
+        )
+        if args.batch_size is not None:
+            tasks = plan_speckit_batch(speckit_path, args.batch_size, args.verify or "")
+            print(f"[EvoHarness] Spec Kit: {speckit_path} | {len(tasks)} tarefa(s) selecionada(s).", flush=True)
+            for task in tasks:
+                print(f"  [{task.id}] {task.title}", flush=True)
+            if args.plan_only:
+                return 0
+        else:
+            tasks = from_speckit(speckit_path, default_verify_cmd=args.verify or "")
+            print(f"[EvoHarness] Spec Kit: {speckit_path} | {len(tasks)} tarefa(s) pendente(s).", flush=True)
     else:
         print("[EvoHarness] Erro: informe --task, --tasks-file ou --speckit.", file=sys.stderr)
         return 1
@@ -137,11 +164,14 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print("[EvoHarness] Nenhuma tarefa pendente encontrada.")
         return 0
 
-    loop = OrchestratorLoop(repo, config)
-    results = loop.run_all(tasks)
+    config = _build_run_config(args, repo)
+    loop = OrchestratorLoop(repo, config, progress=lambda message: print(f"[EvoHarness] {message}", flush=True))
+    results = loop.run_all(tasks, stop_on_failure=args.batch_size is not None)
 
     passed = sum(1 for r in results if r.status == "PASSED")
     failed = len(results) - passed
+    if len(results) < len(tasks):
+        print(f"[EvoHarness] Lote interrompido. {len(tasks) - len(results)} tarefa(s) ainda não executada(s).")
     print(f"\n[EvoHarness] Concluído: {passed}/{len(results)} tarefas aprovadas ({failed} falhas).")
     return 0 if failed == 0 else 1
 
@@ -208,6 +238,7 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="Sobrescreve SKILL.md e .harness/config.yaml caso já existam.",
     )
+    init_parser.add_argument("--verify-suite", help="Define o comando de validação ao gerar o YAML.")
 
     # Subcomando: run
     run_parser = subparsers.add_parser(
@@ -219,7 +250,12 @@ def build_parser() -> argparse.ArgumentParser:
     source_group = run_parser.add_mutually_exclusive_group(required=True)
     source_group.add_argument("--task", type=str, help="Objetivo de uma tarefa única direta.")
     source_group.add_argument("--tasks-file", type=str, help="Caminho para backlog.yaml.")
-    source_group.add_argument("--speckit", type=str, help="Caminho para tasks.md ou seu diretório no GitHub Spec Kit.")
+    source_group.add_argument(
+        "--speckit", nargs="?", const="", metavar="CAMINHO",
+        help="Arquivo ou diretório do Spec Kit. Sem caminho, usa a feature ativa.",
+    )
+    run_parser.add_argument("--batch-size", type=int, help="Seleciona até N tarefas do Spec Kit por dependência.")
+    run_parser.add_argument("--plan-only", action="store_true", help="Exibe a seleção do lote sem executar agentes.")
 
     run_parser.add_argument("--agent-cmd", type=str, default=None, help="Comando template do agente CLI.")
     run_parser.add_argument("--fast-check", type=str, default=None, help="Comando rápido de lint/compilação.")
@@ -228,7 +264,8 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--context", type=str, default="", help="Arquivos de contexto separados por vírgula.")
     run_parser.add_argument("--rules", help="Arquivos de regras separados por vírgula.")
     run_parser.add_argument("--max-log-lines", type=int, help="Limite de linhas de log por falha.")
-    run_parser.add_argument("--max-retries", type=int, default=None, help="Número máximo de tentativas por tarefa.")
+    run_parser.add_argument("--max-retries", type=int, default=None, help="Tentativas por rodada, incluindo a inicial (padrão: 9).")
+    run_parser.add_argument("--max-restarts", type=int, help="Recomeços após rollback por tarefa (padrão: 3).")
     run_parser.add_argument("--max-context-chars", type=int, default=None, help="Orçamento máximo de caracteres no prompt.")
     run_parser.add_argument("--timeout", "--timeout-sec", type=int, default=None, help="Timeout por execução em segundos.")
     run_parser.add_argument("--no-commit", action="store_true", help="Desativa commits automáticos ao passar.")

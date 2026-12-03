@@ -42,7 +42,8 @@ class RunConfig:
     <param name="fast_check">Comando rápido de verificação sintática/compilação após cada tentativa.</param>
     <param name="verify_suite">Suíte de testes padrão caso a tarefa não defina acceptance_cmd próprio.</param>
     <param name="rules_files">Arquivos de convenção/constituição injetados em todas as tarefas.</param>
-    <param name="max_retries">Número máximo de tentativas por tarefa antes de abortar.</param>
+    <param name="max_retries">Número máximo de tentativas por rodada, incluindo a inicial.</param>
+    <param name="max_restarts">Número máximo de recomeços por tarefa após rollback.</param>
     <param name="max_log_lines">Limite de linhas mantidas ao sanitizar saídas de erro.</param>
     <param name="max_context_chars">Orçamento máximo de caracteres permitidos no prompt montado.</param>
     <param name="timeout_sec">Tempo limite em segundos para comandos shell e execução do agente.</param>
@@ -54,12 +55,13 @@ class RunConfig:
     fast_check: str = ""
     verify_suite: str = ""
     rules_files: list[str] = field(default_factory=list)
-    max_retries: int = 3
+    max_retries: int = 9
     max_log_lines: int = 60
     max_context_chars: int = 32000
     timeout_sec: int = 180
     auto_commit: bool = True
     rollback_on_fail: bool = True
+    max_restarts: int = 3
 
 
 @dataclass
@@ -82,6 +84,7 @@ class AttemptRecord:
     error_output: str = ""
     duration_sec: float = 0.0
     diff: str = ""
+    restart: int = 0
 
 
 @dataclass
@@ -102,3 +105,4 @@ class TaskResult:
     status: str
     attempts: list[AttemptRecord] = field(default_factory=list)
     diagnosis: str = ""
+    restarts: int = 0

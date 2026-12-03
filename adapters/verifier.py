@@ -12,6 +12,8 @@ import time
 from dataclasses import dataclass
 from pathlib import Path
 
+from adapters.process import run_shell
+
 
 @dataclass
 class CheckResult:
@@ -83,30 +85,21 @@ class Verifier:
 
         start = time.perf_counter()
         try:
-            proc = subprocess.run(
-                cmd,
-                cwd=self.repo_path,
-                shell=True,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=self.timeout_sec,
-            )
+            proc = run_shell(cmd, self.repo_path, self.timeout_sec)
             elapsed = round(time.perf_counter() - start, 3)
-            combined = f"{proc.stdout}\n{proc.stderr}".strip()
             return CheckResult(
                 passed=(proc.returncode == 0),
                 exit_code=proc.returncode,
-                output=self.sanitize_output(combined),
+                output=self.sanitize_output(proc.stdout),
                 duration_sec=elapsed,
             )
-        except subprocess.TimeoutExpired:
+        except subprocess.TimeoutExpired as exc:
             elapsed = round(time.perf_counter() - start, 3)
+            message = f"TIMEOUT: Comando '{cmd}' excedeu o limite de {self.timeout_sec}s."
             return CheckResult(
                 passed=False,
                 exit_code=124,
-                output=f"TIMEOUT: Comando '{cmd}' excedeu o limite de {self.timeout_sec}s.",
+                output=self.sanitize_output(f"{message}\n{exc.output or ''}"),
                 duration_sec=elapsed,
             )
 

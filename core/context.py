@@ -7,8 +7,12 @@ e o feedback de erro da tentativa anterior dentro do orçamento de caracteres.
 </summary>
 """
 
+import os
 from pathlib import Path
 from core.models import RunConfig, Task
+
+
+SPECKIT_CONSTITUTION = ".specify/memory/constitution.md"
 
 
 class ContextBuilder:
@@ -49,7 +53,7 @@ class ContextBuilder:
         <returns>Texto formatado das regras ou aviso padrão caso não existam.</returns>
         """
         sections: list[str] = []
-        for rel_path in rules_files:
+        for rel_path in dict.fromkeys([SPECKIT_CONSTITUTION, *rules_files]):
             content = self._read_repo_file(rel_path)
             if content and content.strip():
                 sections.append(f"### Arquivo de Regra: {rel_path}\n{content.strip()}")
@@ -106,6 +110,14 @@ class ContextBuilder:
         <returns>Prompt final pronto para envio ao agente CLI.</returns>
         """
         template = self.template_path.read_text(encoding="utf-8")
+        environment = (
+            "Ambiente Windows. Use as ferramentas de leitura e edição do agente. "
+            "Se o terminal usar PowerShell, use Get-ChildItem, Get-Content -Encoding utf8 "
+            "e New-Item -ItemType Directory -Force no lugar de opções específicas do Bash."
+            if os.name == "nt"
+            else "Use a sintaxe do shell disponível para executar comandos."
+        )
+        template = template.replace("{execution_environment}", environment)
         rules_text = self._collect_rules(config.rules_files)
         constraints_text = (
             "\n".join(f"- {c}" for c in task.constraints)

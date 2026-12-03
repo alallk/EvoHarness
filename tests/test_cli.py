@@ -9,7 +9,9 @@ e audit, verificando exit codes, commits automáticos, telemetria e melhorias ge
 import subprocess
 import sys
 from pathlib import Path
-from harness import main
+import pytest
+
+from harness import _build_run_config, build_parser, main
 
 
 def _setup_repo(tmp_path: Path) -> Path:
@@ -30,7 +32,7 @@ def _setup_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_cli_run_and_audit_end_to_end(tmp_path: Path) -> None:
+def test_cli_run_and_audit_end_to_end(tmp_path: Path, capsys) -> None:
     """
     <summary>
     Executa o fluxo completo via CLI:
@@ -78,6 +80,11 @@ def test_cli_run_and_audit_end_to_end(tmp_path: Path) -> None:
         ]
     )
     assert exit_run == 0
+    output = capsys.readouterr().out
+    milestones = ["Tarefa 1/1", "Tentativa 1/2", "Executando agente", "Validando (acceptance)",
+                  "Criando checkpoint Git", "Concluído"]
+    positions = [output.index(milestone) for milestone in milestones]
+    assert positions == sorted(positions)
     assert (repo / "hello.py").exists()
     assert (harness_dir / "run_log.json").exists()
 
@@ -112,6 +119,74 @@ def test_cli_speckit_file_runs_matching_verification_once(tmp_path):
 
     assert main(["run", "--repo", str(repo), "--speckit", "specs/tasks.md", "--verify", verify]) == 0
     assert (repo / ".harness/verified").exists()
+
+
+def test_cli_speckit_without_path_uses_project_resolver(tmp_path, capsys):
+    script = tmp_path / ".specify/scripts/python/check_prerequisites.py"
+    script.parent.mkdir(parents=True)
+    script.write_text(
+        "import json, sys\n"
+        "assert sys.argv[1:] == ['--json', '--paths-only']\n"
+        "print(json.dumps({'TASKS': 'specs/feature/tasks.md'}))\n",
+        encoding="utf-8",
+    )
+    tasks = tmp_path / "specs/feature/tasks.md"
+    tasks.parent.mkdir(parents=True)
+    tasks.write_text("- [x] T01 Concluída\n", encoding="utf-8")
+
+    assert main(["run", "--repo", str(tmp_path), "--speckit"]) == 0
+    output = capsys.readouterr().out
+    assert str(tasks) in output
+    assert "0 tarefa(s) pendente(s)" in output
+    assert not (script.parent / "__pycache__").exists()
+
+    tasks.unlink()
+    assert main(["run", "--repo", str(tmp_path), "--speckit"]) == 1
+    assert str(tasks) in capsys.readouterr().err
+
+
+def test_speckit_batch_preview_selects_prerequisites_before_dependents(tmp_path, capsys):
+    tasks = tmp_path / "tasks.md"
+    tasks.write_text(
+        "# Checklist geral\n"
+        "- [ ] Esta revisão não é uma tarefa de implementação\n"
+        "#### T-040: Finalizar\n- [ ] Finalizar a partida\n"
+        "#### T-010: Preparar\n- [x] Criar estrutura\n- [ ] Configurar o servidor\n"
+        "#### T-020: Iniciar\n- [ ] Iniciar a partida\n"
+        "#### T-030: Jogar\n- [ ] Implementar movimento\n"
+        "## Dependências\n"
+        "T-010...T-030 → T-040\n",
+        encoding="utf-8",
+    )
+
+    assert main(["run", "--repo", str(tmp_path), "--speckit", "tasks.md",
+                 "--batch-size", "3", "--plan-only"]) == 0
+
+    output = capsys.readouterr().out
+    assert [line.strip() for line in output.splitlines() if line.startswith("  ")] == [
+        "[T-010] Preparar", "[T-020] Iniciar", "[T-030] Jogar",
+    ]
+    assert not (tmp_path / ".harness").exists()
+
+
+@pytest.mark.parametrize(
+    ("yaml_limits", "flags", "expected"),
+    [
+        ("", [], (9, 3)),
+        ("max_retries: null\nmax_restarts: ''\n", [], (9, 3)),
+        ("max_restarts: 0\n", [], (9, 0)),
+        ("max_retries: 2\nmax_restarts: 1\n", ["--max-retries", "4", "--max-restarts", "0"], (4, 0)),
+    ],
+)
+def test_run_retry_limits_use_defaults_when_omitted(tmp_path, yaml_limits, flags, expected):
+    config = tmp_path / ".harness/config.yaml"
+    config.parent.mkdir()
+    config.write_text("agent_cmd: fake-agent\n" + yaml_limits, encoding="utf-8")
+    args = build_parser().parse_args(["run", "--task", "Teste", *flags])
+
+    run_config = _build_run_config(args, tmp_path)
+
+    assert (run_config.max_retries, run_config.max_restarts) == expected
 
 
 def test_cli_audit_use_llm_invokes_configured_agent(tmp_path):

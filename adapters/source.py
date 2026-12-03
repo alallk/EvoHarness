@@ -6,7 +6,11 @@ estrutura do Spec Kit) para a lista canônica de objetos Task.
 </summary>
 """
 
+import json
 import re
+import shutil
+import subprocess
+import sys
 from pathlib import Path
 import yaml
 from core.models import Task
@@ -72,6 +76,41 @@ def from_yaml(yaml_path: Path) -> list[Task]:
     return tasks
 
 
+def resolve_speckit_tasks(repo: Path) -> Path:
+    """Resolve o tasks.md ativo com o script do próprio Spec Kit."""
+    scripts = repo / ".specify" / "scripts"
+    python_script = scripts / "python" / "check_prerequisites.py"
+    powershell_script = scripts / "powershell" / "check-prerequisites.ps1"
+    if python_script.is_file():
+        command = [sys.executable, "-B", str(python_script), "--json", "--paths-only"]
+    elif powershell_script.is_file() and (shell := shutil.which("pwsh") or shutil.which("powershell")):
+        command = [shell, "-NoProfile", "-File", str(powershell_script), "-Json", "-PathsOnly"]
+    else:
+        raise FileNotFoundError("Script de descoberta do Spec Kit indisponível. Informe --speckit <caminho>.")
+
+    try:
+        result = subprocess.run(
+            command, cwd=repo, capture_output=True, encoding="utf-8-sig", errors="replace", timeout=30
+        )
+    except subprocess.TimeoutExpired as exc:
+        raise ValueError("A descoberta do Spec Kit excedeu 30 segundos.") from exc
+    if result.returncode != 0:
+        detail = result.stderr.strip() or result.stdout.strip()
+        raise ValueError(f"Falha ao localizar a feature do Spec Kit: {detail}")
+
+    try:
+        paths = json.loads(result.stdout)
+    except json.JSONDecodeError as exc:
+        raise ValueError("O script do Spec Kit não retornou JSON válido.") from exc
+    task_path = paths.get("TASKS") if isinstance(paths, dict) else None
+    if not isinstance(task_path, str) or not task_path.strip():
+        raise ValueError("O script do Spec Kit não retornou o caminho TASKS.")
+    tasks = (repo / task_path).resolve()
+    if not tasks.is_file():
+        raise FileNotFoundError(f"Arquivo de tarefas indicado pelo Spec Kit não encontrado: {tasks}")
+    return tasks
+
+
 def from_speckit(feature_dir: Path, default_verify_cmd: str = "") -> list[Task]:
     """
     <summary>
@@ -82,11 +121,8 @@ def from_speckit(feature_dir: Path, default_verify_cmd: str = "") -> list[Task]:
     <param name="default_verify_cmd">Comando padrão de validação aplicado às tarefas extraídas.</param>
     <returns>Lista de objetos Task prontos para execução isolada.</returns>
     """
-    base = Path(feature_dir)
-    tasks_md = base if base.is_file() else base / "tasks.md"
+    tasks_md = speckit_tasks_file(feature_dir)
     base = tasks_md.parent
-    if not tasks_md.exists():
-        raise FileNotFoundError(f"Arquivo tasks.md não encontrado em: {base}")
 
     shared_context = [
         p.as_posix() for p in (base / "spec.md", base / "plan.md") if p.exists()
@@ -118,4 +154,13 @@ def from_speckit(feature_dir: Path, default_verify_cmd: str = "") -> list[Task]:
             )
         )
 
+    return tasks
+
+
+def speckit_tasks_file(path: Path) -> Path:
+    """Aceita o arquivo de tarefas ou o diretório da feature."""
+    path = Path(path)
+    tasks = path / "tasks.md" if path.is_dir() else path
+    if not tasks.is_file():
+        raise FileNotFoundError(f"Arquivo de tarefas do Spec Kit não encontrado: {tasks}")
     return tasks
