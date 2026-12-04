@@ -14,12 +14,14 @@ from typing import Any
 import yaml
 
 from adapters.runner import AgentRunner
-from adapters.source import from_cli, from_speckit, from_yaml, resolve_speckit_tasks, speckit_tasks_file
-from adapters.speckit_batch import mark_speckit_task_complete, plan_speckit_batch
+from adapters.source import from_cli, from_yaml, resolve_speckit_tasks, speckit_tasks_file
+from adapters.speckit_batch import SpecKitProgress, plan_speckit_batch
 from core.auditor import HarnessAuditor
-from core.installer import HARNESS_DIR, init_repository
+from core.harness_files import cleanup_candidates
+from core.installer import HARNESS_DIR, init_repository, sync_project_version
 from core.loop import OrchestratorLoop
 from core.models import RunConfig
+from core.validation_defaults import detect_verify_suite
 
 
 def _load_repo_config(repo: Path, config_path: Path | None = None) -> dict[str, Any]:
@@ -77,6 +79,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path) -> RunConfig:
         verify_suite=verify_suite,
         max_retries=max_retries,
         max_restarts=max_restarts,
+        keep_runs=_keep_runs(args.keep_runs, file_cfg),
         max_context_chars=max_context_chars,
         max_log_lines=max_log_lines,
         timeout_sec=timeout_sec,
@@ -92,6 +95,31 @@ def _retry_limit(cli_value: int | None, yaml_value: Any, default: int) -> int:
     if yaml_value is None or yaml_value == "":
         return default
     return int(yaml_value)
+
+
+def _keep_runs(value: int | None, config: dict[str, Any]) -> int:
+    limit = _retry_limit(value, config.get("keep_runs"), RunConfig.keep_runs)
+    if limit < 0:
+        raise ValueError("keep_runs deve ser zero ou maior.")
+    return limit
+
+
+def _cmd_clean(args: argparse.Namespace) -> int:
+    repo = args.repo.resolve()
+    if not repo.is_dir():
+        raise ValueError(f"Repositório não encontrado: {repo}.")
+    limit = _keep_runs(args.keep_runs, _load_repo_config(repo))
+    paths = cleanup_candidates(repo / HARNESS_DIR, limit)
+    action = "Removido" if args.apply else "Pode remover"
+    for path in paths:
+        if args.apply:
+            path.unlink(missing_ok=True)
+        print(f"[EvoHarness] {action} {path.relative_to(repo)}")
+    if not paths:
+        print("[EvoHarness] Nenhum arquivo elegível para limpeza.")
+    elif not args.apply:
+        print("[EvoHarness] Para efetuar a limpeza, repita o comando com --apply.")
+    return 0
 
 
 def _cmd_init(args: argparse.Namespace) -> int:
@@ -134,7 +162,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError("--batch-size e --plan-only exigem --speckit.")
     if args.plan_only and args.batch_size is None:
         raise ValueError("--plan-only exige --batch-size.")
-
+    use_speckit_plan = args.speckit is not None
     if args.task:
         context_files = [c.strip() for c in args.context.split(",") if c.strip()] if args.context else []
         tasks = from_cli(args.task, files=context_files, verify_cmd=args.verify or "")
@@ -147,16 +175,19 @@ def _cmd_run(args: argparse.Namespace) -> int:
         speckit_path = (
             speckit_tasks_file(repo / args.speckit) if args.speckit else resolve_speckit_tasks(repo)
         )
-        if args.batch_size is not None:
-            tasks = plan_speckit_batch(speckit_path, args.batch_size, args.verify or "")
-            print(f"[EvoHarness] Spec Kit: {speckit_path} | {len(tasks)} tarefa(s) selecionada(s).", flush=True)
-            for task in tasks:
-                print(f"  [{task.id}] {task.title}", flush=True)
+        progress = SpecKitProgress(repo, speckit_path)
+        tasks = plan_speckit_batch(speckit_path, args.batch_size, args.verify or "", completed=progress.completed)
+        label = "selecionada(s)" if args.batch_size is not None else "pendente(s)"
+        print(f"[EvoHarness] Spec Kit: {speckit_path} | {len(tasks)} tarefa(s) {label}.", flush=True)
+        for task in tasks:
+            print(f"  [{task.id}] {task.title}", flush=True)
             if args.plan_only:
-                return 0
-        else:
-            tasks = from_speckit(speckit_path, default_verify_cmd=args.verify or "")
-            print(f"[EvoHarness] Spec Kit: {speckit_path} | {len(tasks)} tarefa(s) pendente(s).", flush=True)
+                for criterion in task.criteria:
+                    print(f"    [{criterion.id}] {criterion.description}", flush=True)
+        if args.plan_only:
+            return 0
+        for task in tasks:
+            task.protected_files = [str(speckit_path)]
     else:
         print("[EvoHarness] Erro: informe --task, --tasks-file ou --speckit.", file=sys.stderr)
         return 1
@@ -166,23 +197,35 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return 0
 
     config = _build_run_config(args, repo)
+    for skill_path in sync_project_version(repo):
+        print(f"[EvoHarness] Skill atualizada: {skill_path}", flush=True)
+    if use_speckit_plan:
+        config.rules_files.insert(0, ".specify/memory/constitution.md")
+    if use_speckit_plan or args.tdd:
+        for task in tasks:
+            task.auto_acceptance = not task.acceptance_cmd.strip()
+        if args.verify_suite is None and not config.verify_suite.strip():
+            config.verify_suite, _ = detect_verify_suite(repo)
+
     def complete_speckit_task(task):
-        mark_speckit_task_complete(speckit_path, task.id)
-        print(f"[EvoHarness] [{task.id}] marcada como concluída em {speckit_path}.", flush=True)
+        progress.complete(task.id)
+        print(f"[EvoHarness] [{task.id}] conclusão registrada em {progress.path}.", flush=True)
 
     loop = OrchestratorLoop(
         repo, config,
         progress=lambda message: print(f"[EvoHarness] {message}", flush=True),
-        on_task_passed=complete_speckit_task if args.batch_size is not None else None,
+        on_task_passed=complete_speckit_task if use_speckit_plan else None,
     )
-    results = loop.run_all(tasks, stop_on_failure=args.batch_size is not None)
+    results = loop.run_all(tasks, stop_on_failure=use_speckit_plan)
 
     passed = sum(1 for r in results if r.status == "PASSED")
-    failed = len(results) - passed
+    failed = sum(1 for r in results if r.status == "FAILED")
+    blocked = sum(1 for r in results if r.status == "BLOCKED")
     if len(results) < len(tasks):
         print(f"[EvoHarness] Lote interrompido. {len(tasks) - len(results)} tarefa(s) ainda não executada(s).")
-    print(f"\n[EvoHarness] Concluído: {passed}/{len(results)} tarefas aprovadas ({failed} falhas).")
-    return 0 if failed == 0 else 1
+    blocking = f", {blocked} bloqueadas" if blocked else ""
+    print(f"\n[EvoHarness] Concluído: {passed}/{len(results)} tarefas aprovadas ({failed} falhas{blocking}).")
+    return 0 if passed == len(results) else 1
 
 
 def _cmd_audit(args: argparse.Namespace) -> int:
@@ -201,7 +244,7 @@ def _cmd_audit(args: argparse.Namespace) -> int:
         if not llm_cmd:
             raise ValueError("Informe --agent-cmd ou configure agent_cmd em .harness/config.yaml.")
 
-    auditor = HarnessAuditor(repo)
+    auditor = HarnessAuditor(repo, log_rel_path=args.run_log)
     if llm_cmd:
         timeout = args.timeout if args.timeout is not None else int(file_cfg.get("timeout_sec", 180))
         runner = AgentRunner(repo_path=repo, command_template=llm_cmd, timeout_sec=timeout)
@@ -269,12 +312,17 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--agent-cmd", type=str, default=None, help="Comando template do agente CLI.")
     run_parser.add_argument("--fast-check", type=str, default=None, help="Comando rápido de lint/compilação.")
     run_parser.add_argument("--verify", type=str, default=None, help="Comando de validação/testes.")
+    run_parser.add_argument(
+        "--tdd", action="store_true",
+        help="Descobre ou cria o aceite antes da implementação. Ativo por padrão no modo Spec Kit.",
+    )
     run_parser.add_argument("--verify-suite", help="Suíte global de validação.")
     run_parser.add_argument("--context", type=str, default="", help="Arquivos de contexto separados por vírgula.")
     run_parser.add_argument("--rules", help="Arquivos de regras separados por vírgula.")
     run_parser.add_argument("--max-log-lines", type=int, help="Limite de linhas de log por falha.")
     run_parser.add_argument("--max-retries", type=int, default=None, help="Tentativas por rodada, incluindo a inicial (padrão: 9).")
     run_parser.add_argument("--max-restarts", type=int, help="Recomeços após rollback por tarefa (padrão: 3).")
+    run_parser.add_argument("--keep-runs", type=int, help="Limite de rodadas arquivadas (padrão: 20).")
     run_parser.add_argument("--max-context-chars", type=int, default=None, help="Orçamento máximo de caracteres no prompt.")
     run_parser.add_argument("--timeout", "--timeout-sec", type=int, default=None, help="Timeout por execução em segundos.")
     run_parser.add_argument("--no-commit", action="store_true", help="Desativa commits automáticos ao passar.")
@@ -286,9 +334,18 @@ def build_parser() -> argparse.ArgumentParser:
         help="Audita .harness/run_log.json e propõe melhorias.",
     )
     audit_parser.add_argument("--repo", type=Path, default=Path("."), help="Caminho do repositório alvo.")
+    audit_parser.add_argument(
+        "--run-log", default=".harness/run_log.json", metavar="JSON",
+        help="Arquivo de telemetria da rodada a auditar, relativo ao repositório.",
+    )
     audit_parser.add_argument("--agent-cmd", type=str, default=None, help="Comando do agente LLM para auditoria profunda.")
     audit_parser.add_argument("--timeout", "--timeout-sec", type=int, help="Timeout do agente auditor em segundos.")
     audit_parser.add_argument("--use-llm", action="store_true", help="Usa o agent_cmd de .harness/config.yaml na auditoria.")
+
+    clean_parser = subparsers.add_parser("clean", help="Mostra os arquivos antigos que podem ser limpos de .harness/.")
+    clean_parser.add_argument("--repo", type=Path, default=Path("."), help="Caminho do repositório alvo.")
+    clean_parser.add_argument("--keep-runs", type=int, help="Quantidade de rodadas arquivadas a manter.")
+    clean_parser.add_argument("--apply", action="store_true", help="Remove os arquivos identificados pela limpeza.")
 
     return parser
 
@@ -302,7 +359,7 @@ def main(argv: list[str] | None = None) -> int:
     <returns>Código de saída inteiro.</returns>
     """
     for stream in (sys.stdout, sys.stderr):
-        if isinstance(stream, TextIOWrapper) and stream.errors == "strict":
+        if isinstance(stream, TextIOWrapper) and stream.errors != "backslashreplace":
             stream.reconfigure(errors="backslashreplace")
 
     parser = build_parser()
@@ -315,6 +372,8 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_run(args)
         if args.command == "audit":
             return _cmd_audit(args)
+        if args.command == "clean":
+            return _cmd_clean(args)
     except Exception as exc:
         print(f"[EvoHarness] Erro: {exc}", file=sys.stderr)
         return 1

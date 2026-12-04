@@ -7,6 +7,7 @@ e operações de checkpoint e rollback em repositórios Git temporários.
 """
 
 import subprocess
+import sys
 from pathlib import Path
 from adapters.verifier import Verifier
 
@@ -94,3 +95,53 @@ def test_checkpoint_and_rollback(tmp_path: Path) -> None:
     verifier.rollback()
     assert valid_file.read_text(encoding="utf-8") == "x = 1\n"
     assert not junk_file.exists()
+
+
+def test_git_operations_preserve_protected_files_and_their_index(tmp_path):
+    repo = init_temp_git_repo(tmp_path)
+    protected = repo / "component/specs/spec.md"
+    protected.parent.mkdir(parents=True)
+    protected.write_text("original", encoding="utf-8")
+    subprocess.run(["git", "add", "--", "component/specs/spec.md"], cwd=repo, check=True)
+    subprocess.run(["git", "commit", "-m", "spec"], cwd=repo, check=True, capture_output=True)
+    protected.write_text("staged", encoding="utf-8")
+    subprocess.run(["git", "add", "--", "component/specs/spec.md"], cwd=repo, check=True)
+    protected.write_text("working", encoding="utf-8")
+    (repo / ".specify").mkdir()
+    untracked = repo / ".specify/local.md"
+    untracked.write_text("local", encoding="utf-8")
+    app = repo / "app.py"
+    app.write_text("approved", encoding="utf-8")
+
+    verifier = Verifier(repo)
+    assert verifier.checkpoint("implementação")
+    assert subprocess.check_output(
+        ["git", "show", "HEAD:component/specs/spec.md"], cwd=repo, text=True,
+    ) == "original"
+    app.write_text("broken", encoding="utf-8")
+    assert verifier.rollback()
+    assert app.read_text(encoding="utf-8") == "approved"
+    assert protected.read_text(encoding="utf-8") == "working"
+    assert untracked.read_text(encoding="utf-8") == "local"
+    assert subprocess.check_output(
+        ["git", "show", ":component/specs/spec.md"], cwd=repo, text=True,
+    ) == "staged"
+
+
+def test_validator_cannot_leave_changes_in_specification_directories(tmp_path):
+    specs = tmp_path / "specs"
+    specs.mkdir()
+    existing = specs / "spec.md"
+    existing.write_bytes(b"original\r\n")
+    (tmp_path / "verify.py").write_text(
+        "from pathlib import Path\n"
+        "Path('specs/spec.md').unlink()\n"
+        "Path('.specs/new').mkdir(parents=True)\n"
+        "Path('.specs/new/spec.md').touch()\n",
+        encoding="utf-8",
+    )
+    result = Verifier(tmp_path).run_command(f'"{sys.executable}" verify.py')
+    assert not result.passed
+    assert "pasta de especificação protegida" in result.output
+    assert existing.read_bytes() == b"original\r\n"
+    assert not (tmp_path / ".specs").exists()

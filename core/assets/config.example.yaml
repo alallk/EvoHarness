@@ -25,6 +25,9 @@ fast_check: ""
 #   Node:   'npm test'
 verify_suite: ""
 
+# Rodadas arquivadas em .harness/runs. Zero mantém apenas run_log.json.
+keep_runs: 20
+
 # Tentativas por rodada (1 tentativa inicial + retentativas com log de erro).
 max_retries: 9
 # Recomeços adicionais por tarefa, com rollback antes de cada recomeço.

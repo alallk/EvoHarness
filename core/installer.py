@@ -10,9 +10,13 @@ diretório padrão de cada agente e inicializa .harness/config.yaml e .gitignore
 import json
 import re
 import shutil
+import tomllib
 from dataclasses import dataclass, field
+from hashlib import sha256
+from importlib.metadata import version
 from pathlib import Path
 
+from core.harness_files import write_snapshot
 from core.validation_defaults import detect_verify_suite
 
 
@@ -89,6 +93,47 @@ def _resolve_assets_root() -> Path:
     <returns>Diretório de arquivos do instalador.</returns>
     """
     return Path(__file__).resolve().parent / "assets"
+
+
+def sync_project_version(repo: Path) -> list[Path]:
+    """Atualiza apenas skills instaladas e identificadas pelo EvoHarness."""
+    manifest = repo / HARNESS_DIR / "version.json"
+    if manifest.resolve() != manifest or manifest.is_symlink():
+        raise ValueError(f"O registro de versão deve ficar dentro do repositório: {manifest}")
+    previous = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+    project = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    if project.is_file():
+        release = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+    else:
+        release = version("evoharness")
+
+    source = _resolve_assets_root() / "skills/evoharness-orchestrator/SKILL.md"
+    contents = source.read_bytes()
+    digest = sha256(contents).hexdigest()
+    known_paths = sorted({profile["skill_rel_path"] for profile in AGENT_PROFILES.values()})
+    managed = {}
+    updated = []
+    for name in known_paths:
+        target = repo / name
+        if target.resolve() != target or target.is_symlink():
+            continue
+        last_digest = previous.get("managed_skills", {}).get(name)
+        actual = sha256(target.read_bytes()).hexdigest() if target.is_file() else None
+        if actual == digest:
+            managed[name] = digest
+        elif last_digest and (actual == last_digest or not target.exists()):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(source, target)
+            managed[name] = digest
+            updated.append(target)
+        elif last_digest:
+            managed[name] = last_digest
+
+    current = {"version": release, "managed_skills": managed}
+    if current != previous:
+        manifest.parent.mkdir(parents=True, exist_ok=True)
+        write_snapshot(manifest, json.dumps(current, indent=2, ensure_ascii=False) + "\n")
+    return updated
 
 
 def _ensure_gitignore(repo: Path) -> bool:
@@ -204,5 +249,6 @@ def init_repository(
     elif verify_suite is not None:
         result.validation_notice = "Configuração existente preservada. Edite o YAML ou use --force para recriá-lo."
     result.installed_skills = _install_skills(repo, skill_source, target_agents, force)
+    sync_project_version(repo)
     result.gitignore_updated = _ensure_gitignore(repo)
     return result

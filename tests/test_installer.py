@@ -1,4 +1,6 @@
+import json
 import os
+import sys
 from pathlib import Path
 
 import pytest
@@ -10,6 +12,34 @@ from harness import main
 
 SKILL_NAME = Path("skills/evoharness-orchestrator/SKILL.md")
 CONFIG_PATH = Path(".harness/config.yaml")
+
+
+def test_run_updates_only_untouched_managed_skills(tmp_path, monkeypatch):
+    assets = tmp_path / "assets"
+    template = assets / SKILL_NAME
+    template.parent.mkdir(parents=True)
+    template.write_text("versão original\n", encoding="utf-8")
+    monkeypatch.setattr(installer, "_resolve_assets_root", lambda: assets)
+    installer.init_repository(tmp_path, agent="all", verify_suite="")
+    manifest = tmp_path / ".harness/version.json"
+    before = json.loads(manifest.read_text(encoding="utf-8"))
+    assert before["version"]
+    shared = tmp_path / ".agents" / SKILL_NAME
+    custom = tmp_path / ".claude" / SKILL_NAME
+    custom.write_text("personalizada\n", encoding="utf-8")
+    config = (tmp_path / CONFIG_PATH).read_bytes()
+    template.write_text("versão atualizada\n", encoding="utf-8")
+
+    assert main([
+        "run", "--repo", str(tmp_path), "--task", "Verificar atualização",
+        "--verify", f'"{sys.executable}" -c "pass"', "--no-commit", "--no-rollback",
+    ]) == 0
+    after = json.loads(manifest.read_text(encoding="utf-8"))
+    assert after["version"] == before["version"]
+    assert after["managed_skills"][".agents/" + SKILL_NAME.as_posix()] != before["managed_skills"][".agents/" + SKILL_NAME.as_posix()]
+    assert shared.read_text(encoding="utf-8") == "versão atualizada\n"
+    assert custom.read_text(encoding="utf-8") == "personalizada\n"
+    assert (tmp_path / CONFIG_PATH).read_bytes() == config
 
 
 def test_local_markers_take_precedence_over_path(tmp_path, monkeypatch):

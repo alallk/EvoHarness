@@ -83,7 +83,12 @@ def test_restarts_restore_git_and_clear_previous_error(tmp_path, rollback, succe
         return AgentResult(success, 0 if success else 1, "falha da tentativa", 0.01)
 
     loop.runner.run = run_agent
-    task = Task(id="T01", title="Simular correção", objective="Alterar o README")
+    check_file = repo / "check_t1.py"
+    check_file.write_text("from pathlib import Path\nassert Path('artifact.txt').exists()\n", encoding="utf-8")
+    task = Task(
+        id="T01", title="Simular correção", objective="Alterar o README",
+        acceptance_cmd=f'"{sys.executable}" -B check_t1.py',
+    )
 
     result = loop.run_all([task])[0]
 

@@ -9,10 +9,8 @@ e o feedback de erro da tentativa anterior dentro do orçamento de caracteres.
 
 import os
 from pathlib import Path
+from adapters.task_acceptance import test_authoring_instructions
 from core.models import RunConfig, Task
-
-
-SPECKIT_CONSTITUTION = ".specify/memory/constitution.md"
 
 
 class ContextBuilder:
@@ -53,7 +51,7 @@ class ContextBuilder:
         <returns>Texto formatado das regras ou aviso padrão caso não existam.</returns>
         """
         sections: list[str] = []
-        for rel_path in dict.fromkeys([SPECKIT_CONSTITUTION, *rules_files]):
+        for rel_path in dict.fromkeys(rules_files):
             content = self._read_repo_file(rel_path)
             if content and content.strip():
                 sections.append(f"### Arquivo de Regra: {rel_path}\n{content.strip()}")
@@ -99,7 +97,7 @@ class ContextBuilder:
 
         return "\n\n".join(sections)
 
-    def build(self, task: Task, config: RunConfig, previous_error: str = "") -> str:
+    def build(self, task: Task, config: RunConfig, previous_error: str = "", *, test_first: bool = False) -> str:
         """
         <summary>
         Constrói o prompt completo e enxuto para uma tentativa de execução da tarefa.
@@ -113,22 +111,44 @@ class ContextBuilder:
         environment = (
             "Ambiente Windows. Use as ferramentas de leitura e edição do agente. "
             "Se o terminal usar PowerShell, use Get-ChildItem, Get-Content -Encoding utf8 "
-            "e New-Item -ItemType Directory -Force no lugar de opções específicas do Bash."
+            "e New-Item -ItemType Directory -Force. Execute comandos separadamente, sem &&."
             if os.name == "nt"
             else "Use a sintaxe do shell disponível para executar comandos."
         )
         template = template.replace("{execution_environment}", environment)
         rules_text = self._collect_rules(config.rules_files)
-        constraints_text = (
-            "\n".join(f"- {c}" for c in task.constraints)
-            if task.constraints
-            else "- Nenhuma restrição específica além das regras do projeto."
-        )
+        constraints = list(task.constraints)
+        constraints.extend(f"Preservar: {item}" for item in task.preserve)
+        constraints.extend(f"Fora do escopo: {item}" for item in task.out_of_scope)
+        constraints.append("Leia specs/, .specs/ e .specify/ como referência. Preserve todos os arquivos dessas pastas.")
+        constraints.extend(f"Preserve o arquivo reservado ao orquestrador: {path}" for path in task.protected_files)
+        constraints_text = "\n".join(f"- {constraint}" for constraint in constraints)
+        if not constraints_text:
+            constraints_text = "- Nenhuma restrição específica além das regras do projeto."
         error_text = (
-            f"A tentativa anterior falhou com o seguinte erro:\n```\n{previous_error.strip()}\n```"
+            f"A validação identificou o seguinte problema:\n```\n{previous_error.strip()}\n```"
             if previous_error.strip()
             else "Primeira tentativa (sem erros anteriores)."
         )
+
+        if test_first:
+            instructions = (
+                "Etapa de teste primeiro. Edite apenas o teste de aceite e suas fixtures em tests/. "
+                "Reproduza o requisito ou defeito por uma interface normal do projeto. "
+                "O requisito do produto abaixo descreve o que o teste deve verificar. "
+                "Deixe a implementação como está. O EvoHarness executará o teste antes de pedir o reparo. "
+                + test_authoring_instructions(self.repo_path, task.id)
+            )
+        else:
+            instructions = (
+                "Implemente apenas o comportamento pedido, mantendo os testes de aceite e corrigindo "
+                "a causa da falha. Use os padrões e ferramentas da tecnologia do projeto."
+            )
+            if task.acceptance_cmd.strip():
+                instructions += f" O EvoHarness validará com: {task.acceptance_cmd}"
+        template = template.replace("{work_instructions}", instructions)
+        criteria = "\n".join(f"- [{criterion.id}] {criterion.description}" for criterion in task.criteria)
+        template = template.replace("{criteria}", criteria or "O aceite se refere ao objetivo da tarefa.")
 
         # Reserva orçamento fixo para instruções, regras e erro; destina o restante aos arquivos
         overhead = len(template) + len(rules_text) + len(task.objective) + len(constraints_text) + len(error_text)

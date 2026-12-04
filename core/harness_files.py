@@ -1,0 +1,50 @@
+"""Arquivos temporários e retenção do histórico do EvoHarness."""
+
+import re
+import time
+from pathlib import Path
+from tempfile import NamedTemporaryFile
+
+
+_ARCHIVE = re.compile(r"\d{8}T\d{12}Z-[0-9a-f]{32}\.json")
+_TEMP_PREFIX = ".evoharness-"
+_TEMP_MAX_AGE_SEC = 24 * 60 * 60
+
+
+def write_snapshot(path: Path, contents: str) -> None:
+    temporary = NamedTemporaryFile(
+        mode="w", encoding="utf-8", dir=path.parent, prefix=_TEMP_PREFIX, suffix=".tmp", delete=False,
+    )
+    temporary_path = Path(temporary.name)
+    try:
+        with temporary:
+            temporary.write(contents)
+        temporary_path.replace(path)
+    finally:
+        temporary_path.unlink(missing_ok=True)
+
+
+def cleanup_candidates(directory: Path, keep_runs: int) -> list[Path]:
+    if keep_runs < 0:
+        raise ValueError("keep_runs deve ser zero ou maior.")
+    directory = directory.parent.resolve() / directory.name
+    runs = directory / "runs"
+    for path in (directory, runs):
+        if path.resolve() != path or path.is_symlink():
+            raise ValueError(f"A limpeza requer uma pasta local do repositório: {path}.")
+
+    archives = sorted(
+        (path for path in runs.glob("*.json") if not path.is_symlink() and path.is_file() and _ARCHIVE.fullmatch(path.name)),
+        reverse=True,
+    )
+    cutoff = time.time() - _TEMP_MAX_AGE_SEC
+    temporaries = []
+    for folder in (directory, runs):
+        for path in folder.glob(f"{_TEMP_PREFIX}*.tmp"):
+            if not path.is_symlink() and path.is_file():
+                try:
+                    if path.stat().st_mtime <= cutoff:
+                        temporaries.append(path)
+                except FileNotFoundError:
+                    pass
+    return archives[keep_runs:] + sorted(temporaries)

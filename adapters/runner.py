@@ -15,6 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from adapters.process import run_shell
+from adapters.protected_paths import ProtectedPathError, preserve_specifications
 
 
 _OPENCODE_COMMAND = re.compile(r'^(?:"[^"]*[\\/])?opencode(?:\.(?:exe|cmd|bat))?"?\s+run\b', re.IGNORECASE)
@@ -116,7 +117,8 @@ class AgentRunner:
                 tmp_path = Path(tmp_file.name)
 
             cmd = self._build_command(prompt, tmp_path)
-            proc = run_shell(cmd, self.repo_path, self.timeout_sec, handle_output)
+            with preserve_specifications(self.repo_path):
+                proc = run_shell(cmd, self.repo_path, self.timeout_sec, handle_output)
             elapsed = round(time.perf_counter() - start_time, 3)
             return AgentResult(
                 success=(proc.returncode == 0),
@@ -125,6 +127,8 @@ class AgentRunner:
                 duration_sec=elapsed,
                 reported_model=reported_model,
             )
+        except ProtectedPathError as exc:
+            return AgentResult(False, 2, str(exc), round(time.perf_counter() - start_time, 3), reported_model)
         except subprocess.TimeoutExpired as exc:
             elapsed = round(time.perf_counter() - start_time, 3)
             message = f"TIMEOUT: O agente excedeu o limite de {self.timeout_sec}s."

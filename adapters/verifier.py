@@ -7,12 +7,18 @@ checkpoints, diffs e rollbacks atômicos no repositório alvo.
 </summary>
 """
 
+import os
 import subprocess
 import time
 from dataclasses import dataclass
+from hashlib import file_digest
 from pathlib import Path
 
 from adapters.process import run_shell
+from adapters.protected_paths import PROTECTED_DIRECTORIES, WRITABLE_PATHSPEC, ProtectedPathError, preserve_specifications
+
+
+_GIT_PATHS = (*WRITABLE_PATHSPEC, ":(exclude,glob,icase).harness/**")
 
 
 @dataclass
@@ -85,7 +91,8 @@ class Verifier:
 
         start = time.perf_counter()
         try:
-            proc = run_shell(cmd, self.repo_path, self.timeout_sec)
+            with preserve_specifications(self.repo_path):
+                proc = run_shell(cmd, self.repo_path, self.timeout_sec)
             elapsed = round(time.perf_counter() - start, 3)
             return CheckResult(
                 passed=(proc.returncode == 0),
@@ -93,6 +100,8 @@ class Verifier:
                 output=self.sanitize_output(proc.stdout),
                 duration_sec=elapsed,
             )
+        except ProtectedPathError as exc:
+            return CheckResult(False, 2, str(exc), round(time.perf_counter() - start, 3))
         except subprocess.TimeoutExpired as exc:
             elapsed = round(time.perf_counter() - start, 3)
             message = f"TIMEOUT: Comando '{cmd}' excedeu o limite de {self.timeout_sec}s."
@@ -111,7 +120,7 @@ class Verifier:
         <returns>True se houver alterações pendentes no repositório Git.</returns>
         """
         status = subprocess.run(
-            ["git", "status", "--porcelain"],
+            ["git", "status", "--porcelain", "--", *_GIT_PATHS],
             cwd=self.repo_path,
             capture_output=True,
             text=True,
@@ -137,6 +146,33 @@ class Verifier:
         )
         return proc.stdout.strip() if proc.returncode == 0 else ""
 
+    def implementation_snapshot(self) -> dict[str, str]:
+        """Registra arquivos fora de tests/ para verificar a etapa de teste primeiro."""
+        result = subprocess.run(
+            ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
+            cwd=self.repo_path, capture_output=True, encoding="utf-8", errors="surrogateescape",
+        )
+        if result.returncode == 0:
+            paths = [self.repo_path / name for name in result.stdout.split("\0") if name]
+        else:
+            paths = []
+            ignored = {".git", ".harness", ".venv", ".pytest_cache", "__pycache__", "node_modules"}
+            for root, dirs, names in os.walk(self.repo_path):
+                dirs[:] = [directory for directory in dirs if directory not in ignored]
+                paths.extend(Path(root) / name for name in names)
+
+        snapshot = {}
+        for path in paths:
+            relative = path.relative_to(self.repo_path)
+            if relative.parts[0] in {"tests", ".harness"}:
+                continue
+            if path.is_symlink():
+                snapshot[relative.as_posix()] = "link:" + os.readlink(path)
+            elif path.is_file():
+                with path.open("rb") as stream:
+                    snapshot[relative.as_posix()] = file_digest(stream, "sha256").hexdigest()
+        return snapshot
+
     def checkpoint(self, message: str) -> bool:
         """
         <summary>
@@ -150,7 +186,7 @@ class Verifier:
             return False
 
         add_res = subprocess.run(
-            ["git", "add", "-A"],
+            ["git", "add", "-A", "--", *_GIT_PATHS],
             cwd=self.repo_path,
             capture_output=True,
             text=True,
@@ -160,34 +196,36 @@ class Verifier:
         if add_res.returncode != 0:
             return False
 
-        commit_res = subprocess.run(
-            ["git", "commit", "-m", message],
-            cwd=self.repo_path,
-            capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
-        )
+        with preserve_specifications(self.repo_path):
+            commit_res = subprocess.run(
+                ["git", "commit", "--only", "-m", message, "--", *_GIT_PATHS],
+                cwd=self.repo_path,
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                errors="replace",
+            )
         return commit_res.returncode == 0
 
     def rollback(self) -> bool:
         """
         <summary>
-        Reverte o repositório para o último checkpoint Git limpo (git reset --hard HEAD)
-        e remove arquivos não rastreados criados durante uma tentativa falha.
+        Reverte os caminhos graváveis até o último checkpoint e remove
+        arquivos não rastreados fora dos documentos e do estado do EvoHarness.
         </summary>
         <returns>True se o rollback foi concluído com sucesso.</returns>
         """
         reset_res = subprocess.run(
-            ["git", "reset", "--hard", "HEAD"],
+            ["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", *_GIT_PATHS],
             cwd=self.repo_path,
             capture_output=True,
             text=True,
             encoding="utf-8",
             errors="replace",
         )
+        exclusions = [part for name in (*PROTECTED_DIRECTORIES, ".harness") for part in ("-e", name + "/")]
         clean_res = subprocess.run(
-            ["git", "clean", "-fd"],
+            ["git", "clean", "-fd", *exclusions, "--", *_GIT_PATHS],
             cwd=self.repo_path,
             capture_output=True,
             text=True,

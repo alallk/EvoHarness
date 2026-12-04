@@ -100,3 +100,35 @@ def test_telemetry_store_saves_aggregated_report(tmp_path: Path) -> None:
     assert data["summary"]["total_attempts"] == 3
     assert data["summary"]["success_rate"] == 0.5
     assert data["results"][1]["diagnosis"] == "TEST_ASSERTION_FAILURE"
+
+    store.save_run(config, [
+        TaskResult("T03", "Aceite inicial", "PASSED", preflight_durations_sec={"acceptance": 0.1}),
+        TaskResult("T04", "Reparo", "PASSED", attempts=[
+            AttemptRecord(attempt=1, passed=False),
+            AttemptRecord(attempt=2, passed=True, agent_exit_code=0),
+        ]),
+        TaskResult("T05", "Trabalho após timeout", "PASSED", attempts=[
+            AttemptRecord(attempt=1, passed=True, agent_exit_code=124),
+        ]),
+    ])
+    runs_dir = saved_path.parent / "runs"
+    latest = json.loads(saved_path.read_text(encoding="utf-8"))
+    assert latest["run_id"] != data["run_id"]
+    for run in (data, latest):
+        assert json.loads((runs_dir / f"{run['run_id']}.json").read_text(encoding="utf-8")) == run
+    assert latest["summary"]["passed_by"] == {
+        "preflight": 1, "agent": 0, "after_retry": 1, "after_timeout": 1,
+    }
+def test_telemetry_limits_history_and_can_skip_creating_archive_directory(tmp_path):
+    store = TelemetryStore(tmp_path)
+    latest = store.save_run(RunConfig(keep_runs=0), [])
+    runs = latest.parent / "runs"
+    assert latest.is_file()
+    assert not runs.exists()
+
+    ids = []
+    for _ in range(3):
+        store.save_run(RunConfig(keep_runs=2), [])
+        ids.append(json.loads(latest.read_text(encoding="utf-8"))["run_id"])
+    assert {file.stem for file in runs.glob("*.json")} == set(ids[-2:])
+    assert not list(latest.parent.glob(".evoharness-*.tmp"))

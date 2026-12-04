@@ -143,6 +143,11 @@ class HarnessAuditor:
                 "- **Falhas de Asserção:** Verifique se `constraints` explícitas ou exemplos de "
                 "entrada/saída estão claros no objetivo da tarefa."
             )
+        if summary.get("blocked_tasks", 0):
+            recommendations.append(
+                "- **Aceites inconclusivos:** Consulte os critérios bloqueados e associe ou repare seus validadores "
+                "antes de retomar."
+            )
         if not recommendations:
             recommendations.append(
                 "- **Execução Limpa:** Todas as tarefas passaram de primeira. Nenhuma alteração estrutural necessária."
@@ -155,10 +160,19 @@ class HarnessAuditor:
             f"- Total de tarefas: **{summary.get('total_tasks', 0)}**",
             f"- Aprovadas: **{summary.get('passed_tasks', 0)}** (de primeira: **{summary.get('first_try_passed', 0)}**)",
             f"- Falhas: **{summary.get('failed_tasks', 0)}**",
+            f"- Bloqueadas: **{summary.get('blocked_tasks', 0)}**",
             f"- Taxa de sucesso: **{round(summary.get('success_rate', 0.0) * 100, 1)}%**",
-            "",
-            "## Diagnósticos Detectados",
         ]
+
+        if "passed_by" in summary:
+            modes = summary["passed_by"]
+            lines.extend([
+                f"- Aprovadas no aceite inicial: **{modes.get('preflight', 0)}**",
+                f"- Aprovadas após a primeira chamada ao agente: **{modes.get('agent', 0)}**",
+                f"- Aprovadas após nova tentativa: **{modes.get('after_retry', 0)}**",
+                f"- Aprovadas ao validar o trabalho após timeout: **{modes.get('after_timeout', 0)}**",
+            ])
+        lines.extend(["", "## Diagnósticos Detectados"])
 
         if counts:
             for diag, qty in counts.items():

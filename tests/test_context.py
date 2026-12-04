@@ -73,18 +73,19 @@ def test_context_builder_respects_budget_truncation(tmp_path: Path) -> None:
     assert len(prompt) < 3500
 
 
-def test_context_prioritizes_nested_speckit_constitution(tmp_path):
+def test_context_uses_only_explicit_rule_files_in_order(tmp_path):
     constitution = tmp_path / ".specify/memory/constitution.md"
     constitution.parent.mkdir(parents=True)
     constitution.write_text("Somente JavaScript nativo.", encoding="utf-8")
     (tmp_path / "AGENTS.md").write_text("Regras gerais do projeto.", encoding="utf-8")
-    config = RunConfig(rules_files=["AGENTS.md", ".specify/memory/constitution.md"])
+    config = RunConfig(rules_files=[".specify/memory/constitution.md", "AGENTS.md", ".specify/memory/constitution.md"])
     task = Task(id="T01", title="Servidor", objective="Implementar servidor")
 
     prompt = ContextBuilder(tmp_path).build(task, config)
 
     assert prompt.count("Somente JavaScript nativo.") == 1
     assert prompt.index("Somente JavaScript nativo.") < prompt.index("Regras gerais do projeto.")
+    assert "Somente JavaScript nativo." not in ContextBuilder(tmp_path).build(task, RunConfig())
 
 
 def test_context_includes_shell_guidance(tmp_path):

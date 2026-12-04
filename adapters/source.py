@@ -13,7 +13,8 @@ import subprocess
 import sys
 from pathlib import Path
 import yaml
-from core.models import Task
+from adapters.protected_paths import preserve_specifications
+from core.models import AcceptanceCriterion, SourceReference, Task
 
 
 def from_cli(objective: str, files: list[str] | None = None, verify_cmd: str = "") -> list[Task]:
@@ -37,6 +38,7 @@ def from_cli(objective: str, files: list[str] | None = None, verify_cmd: str = "
             objective=clean_obj,
             context_files=list(files) if files else [],
             acceptance_cmd=verify_cmd,
+            origin=SourceReference("--task"),
         )
     ]
 
@@ -54,6 +56,8 @@ def from_yaml(yaml_path: Path) -> list[Task]:
         raise FileNotFoundError(f"Arquivo YAML de tarefas não encontrado: {path}")
 
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
+    if not isinstance(data, dict):
+        raise ValueError("O backlog YAML deve conter um mapa com a chave 'tasks'.")
     raw_tasks = data.get("tasks", [])
     if not isinstance(raw_tasks, list):
         raise ValueError("A chave 'tasks' no arquivo YAML deve ser uma lista.")
@@ -62,15 +66,51 @@ def from_yaml(yaml_path: Path) -> list[Task]:
     for idx, item in enumerate(raw_tasks, start=1):
         if not isinstance(item, dict) or "objective" not in item:
             raise ValueError(f"Item {idx} no YAML inválido: campo obrigatório 'objective' ausente.")
+        if not isinstance(item["objective"], str) or not item["objective"].strip():
+            raise ValueError(f"Item {idx} no YAML exige um objetivo textual.")
+
+        location = f"tasks[{idx - 1}]"
+        origin = SourceReference(str(path), location)
+        lists = {}
+        for name in ("context_files", "constraints", "preserve", "out_of_scope"):
+            values = item.get(name, [])
+            if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
+                raise ValueError(f"{location}.{name} deve ser uma lista de textos.")
+            lists[name] = values
+        raw_criteria = item.get("criteria", [])
+        if not isinstance(raw_criteria, list):
+            raise ValueError(f"{location}.criteria deve ser uma lista.")
+        criteria = []
+        seen_ids = set()
+        for position, criterion in enumerate(raw_criteria):
+            reference = f"{location}.criteria[{position}]"
+            if not isinstance(criterion, dict):
+                raise ValueError(f"{reference} deve conter id e description.")
+            criterion_id = criterion.get("id")
+            description = criterion.get("description")
+            command = criterion.get("acceptance_cmd", "")
+            if (
+                not isinstance(criterion_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", criterion_id)
+                or not isinstance(description, str) or not description.strip()
+                or not isinstance(command, str)
+            ):
+                raise ValueError(f"{reference} exige id e description válidos e acceptance_cmd textual, se informado.")
+            if criterion_id.casefold() in seen_ids:
+                raise ValueError(f"{location}: critério duplicado: {criterion_id}.")
+            seen_ids.add(criterion_id.casefold())
+            criteria.append(AcceptanceCriterion(
+                criterion_id, description.strip(), command.strip(), SourceReference(str(path), reference),
+            ))
 
         tasks.append(
             Task(
                 id=str(item.get("id", f"T{idx:02d}")),
                 title=str(item.get("title", item["objective"][:60])),
                 objective=str(item["objective"]).strip(),
-                context_files=[str(f) for f in item.get("context_files", [])],
                 acceptance_cmd=str(item.get("acceptance_cmd", "")),
-                constraints=[str(c) for c in item.get("constraints", [])],
+                origin=origin,
+                criteria=criteria,
+                **lists,
             )
         )
     return tasks
@@ -89,9 +129,10 @@ def resolve_speckit_tasks(repo: Path) -> Path:
         raise FileNotFoundError("Script de descoberta do Spec Kit indisponível. Informe --speckit <caminho>.")
 
     try:
-        result = subprocess.run(
-            command, cwd=repo, capture_output=True, encoding="utf-8-sig", errors="replace", timeout=30
-        )
+        with preserve_specifications(repo):
+            result = subprocess.run(
+                command, cwd=repo, capture_output=True, encoding="utf-8-sig", errors="replace", timeout=30
+            )
     except subprocess.TimeoutExpired as exc:
         raise ValueError("A descoberta do Spec Kit excedeu 30 segundos.") from exc
     if result.returncode != 0:

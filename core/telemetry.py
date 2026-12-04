@@ -7,9 +7,12 @@ permitindo auditar gargalos de contexto, alucinações de API e taxa de sucesso.
 """
 
 import json
+import warnings
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
+from uuid import uuid4
+from core.harness_files import cleanup_candidates, write_snapshot
 from core.models import AttemptRecord, RunConfig, TaskResult
 
 
@@ -53,11 +56,21 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
     return "UNKNOWN_FAILURE"
 
 
+def _completion_mode(result: TaskResult) -> str | None:
+    if result.status != "PASSED":
+        return None
+    if not result.attempts:
+        return "preflight" if result.preflight_durations_sec else None
+    if result.attempts[-1].agent_exit_code == 124:
+        return "after_timeout"
+    return "after_retry" if sum(attempt.phase == "implementation" for attempt in result.attempts) > 1 else "agent"
+
+
 class TelemetryStore:
     """
     <summary>
     Persiste os resultados consolidados da execução do orquestrador em arquivo JSON
-    dentro do diretório de trabalho (.harness/run_log.json).
+    dentro do diretório de trabalho e mantém um histórico em .harness/runs/.
     </summary>
     <param name="repo_path">Caminho raiz do repositório alvo.</param>
     <param name="log_rel_path">Caminho relativo do arquivo de telemetria.</param>
@@ -76,31 +89,55 @@ class TelemetryStore:
         <param name="results">Lista de resultados das tarefas processadas.</param>
         <returns>Caminho absoluto do arquivo JSON salvo.</returns>
         """
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        directory = self.log_path.parent
+        expired = cleanup_candidates(directory, config.keep_runs)
+        directory.mkdir(parents=True, exist_ok=True)
 
         total = len(results)
         passed = sum(1 for r in results if r.status == "PASSED")
         first_try = sum(
-            1 for r in results if r.status == "PASSED" and len(r.attempts) == 1
+            1 for r in results
+            if r.status == "PASSED" and sum(attempt.phase == "implementation" for attempt in r.attempts) == 1
         )
         total_attempts = sum(len(r.attempts) for r in results)
+        completed_by = dict.fromkeys(("preflight", "agent", "after_retry", "after_timeout"), 0)
+        serialized_results = []
+        for result in results:
+            mode = _completion_mode(result)
+            if mode is not None:
+                completed_by[mode] += 1
+            serialized_results.append({**asdict(result), "completion_mode": mode})
+
+        timestamp = datetime.now(timezone.utc)
+        run_id = f"{timestamp:%Y%m%dT%H%M%S%fZ}-{uuid4().hex}"
 
         payload = {
-            "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+            "run_id": run_id,
+            "timestamp_utc": timestamp.isoformat(),
             "config": asdict(config),
             "summary": {
                 "total_tasks": total,
                 "passed_tasks": passed,
-                "failed_tasks": total - passed,
+                "failed_tasks": sum(r.status == "FAILED" for r in results),
+                "blocked_tasks": sum(r.status == "BLOCKED" for r in results),
                 "first_try_passed": first_try,
                 "total_attempts": total_attempts,
                 "success_rate": round((passed / total) if total else 0.0, 4),
+                "passed_by": completed_by,
             },
-            "results": [asdict(r) for r in results],
+            "results": serialized_results,
         }
 
-        self.log_path.write_text(
-            json.dumps(payload, indent=2, ensure_ascii=False),
-            encoding="utf-8",
-        )
+        contents = json.dumps(payload, indent=2, ensure_ascii=False)
+        if config.keep_runs:
+            runs_dir = directory / "runs"
+            runs_dir.mkdir(exist_ok=True)
+            write_snapshot(runs_dir / f"{run_id}.json", contents)
+            expired = cleanup_candidates(directory, config.keep_runs)
+        write_snapshot(self.log_path, contents)
+        for path in expired:
+            try:
+                path.unlink(missing_ok=True)
+            except OSError as exc:
+                warnings.warn(f"Não foi possível limpar {path}: {exc}", stacklevel=2)
         return self.log_path

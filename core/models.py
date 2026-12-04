@@ -9,6 +9,31 @@ registros de tentativas e resultados consolidados para telemetria.
 from dataclasses import dataclass, field
 
 
+@dataclass(frozen=True)
+class SourceReference:
+    path: str
+    location: str = ""
+    line: int | None = None
+
+
+@dataclass(frozen=True)
+class AcceptanceCriterion:
+    id: str
+    description: str
+    acceptance_cmd: str = ""
+    origin: SourceReference | None = None
+
+
+@dataclass(frozen=True)
+class CriterionEvidence:
+    criterion_id: str
+    status: str
+    command: str = ""
+    exit_code: int | None = None
+    output: str = ""
+    duration_sec: float = 0.0
+
+
 @dataclass
 class Task:
     """
@@ -30,6 +55,15 @@ class Task:
     context_files: list[str] = field(default_factory=list)
     acceptance_cmd: str = ""
     constraints: list[str] = field(default_factory=list)
+    auto_acceptance: bool = False
+    protected_files: list[str] = field(default_factory=list)
+    origin: SourceReference | None = None
+    criteria: list[AcceptanceCriterion] = field(default_factory=list)
+    preserve: list[str] = field(default_factory=list)
+    out_of_scope: list[str] = field(default_factory=list)
+
+    def acceptance_criteria(self) -> list[AcceptanceCriterion]:
+        return self.criteria or [AcceptanceCriterion("objetivo", self.objective, self.acceptance_cmd, self.origin)]
 
 
 @dataclass
@@ -51,7 +85,7 @@ class RunConfig:
     <param name="rollback_on_fail">Indica se deve reverter alterações não commitadas após falha total.</param>
     """
 
-    agent_cmd: str = 'opencode run "{prompt}"'
+    agent_cmd: str = ""
     fast_check: str = ""
     verify_suite: str = ""
     rules_files: list[str] = field(default_factory=list)
@@ -62,6 +96,7 @@ class RunConfig:
     auto_commit: bool = True
     rollback_on_fail: bool = True
     max_restarts: int = 3
+    keep_runs: int = 20
 
 
 @dataclass
@@ -89,6 +124,8 @@ class AttemptRecord:
     agent_duration_sec: float = 0.0
     validation_durations_sec: dict[str, float] = field(default_factory=dict)
     agent_exit_code: int | None = None
+    phase: str = "implementation"
+    criteria_results: list[CriterionEvidence] = field(default_factory=list)
 
 
 @dataclass
@@ -99,7 +136,7 @@ class TaskResult:
     </summary>
     <param name="task_id">Identificador da tarefa executada.</param>
     <param name="title">Título da tarefa executada.</param>
-    <param name="status">Estado final (PASSED, FAILED, SKIPPED).</param>
+    <param name="status">Estado final (PASSED, FAILED, BLOCKED, SKIPPED).</param>
     <param name="attempts">Lista ordenada das tentativas realizadas.</param>
     <param name="diagnosis">Classificação automática da causa de atrito ou falha.</param>
     """
@@ -111,3 +148,7 @@ class TaskResult:
     diagnosis: str = ""
     restarts: int = 0
     preflight_durations_sec: dict[str, float] = field(default_factory=dict)
+    acceptance_cmd: str = ""
+    contract: Task | None = None
+    preflight_criteria_results: list[CriterionEvidence] = field(default_factory=list)
+    criteria_results: list[CriterionEvidence] = field(default_factory=list)

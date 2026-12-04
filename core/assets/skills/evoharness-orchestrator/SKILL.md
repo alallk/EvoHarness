@@ -7,12 +7,15 @@ description: Orchestrate autonomous, deterministic, Git-integrated software engi
 
 Execute atomic software engineering tasks with deterministic validation, bounded context budgets, automatic Git checkpoints, clean rollbacks on failure, and empirical self-evolution via telemetry auditing.
 
+EvoHarness is independent of agent CLI, task source, and implementation technology. Select the CLI through `agent_cmd` and keep Spec Kit, task files, and direct tasks at the input boundary. Put conventional discovery in adapters and run the target project's own acceptance command. Use a failing existing test or reproduce an uncovered behavior with a regression test; do not treat a broken test environment as a functional failure.
+
 ## When to Use
 
 - Executing pending tasks (`- [ ]`) from a GitHub Spec Kit `tasks.md` file (`--speckit`).
 - Running an automated batch of tasks defined in a YAML backlog (`--tasks-file`).
-- Executing a single isolated task with a mandatory verification command (`--task` + `--verify`).
+- Executing a single isolated task with an explicit verification command (`--task` + `--verify`) or automatic test-first verification (`--task` + `--tdd`).
 - Auditing past agent runs (`.harness/run_log.json`) to generate `.harness/improvements.md` and refine `AGENTS.md`, `CLAUDE.md`, or `constitution.md`.
+- Reviewing cleanup with `evoharness clean` and applying it with `evoharness clean --apply`. The `keep_runs` setting limits the archived reports.
 - Configuring a target repository with `.harness/config.yaml` and `AGENTS.md` governance rules for OpenCode, Claude Code, or Codex CLI.
 
 ## Prerequisites & Repository Setup
@@ -48,7 +51,7 @@ Set `max_context_chars` to `12000`-`16000` when running local models on 8 GB VRA
 
 - **GitHub Spec Kit (`tasks.md`):**
   ```bash
-  evoharness run --speckit specs/<feature>/tasks.md --verify "<test_command>"
+  evoharness run --speckit
   ```
 - **Single Isolated Task (`--task`):**
   ```bash
@@ -64,9 +67,11 @@ Set `max_context_chars` to `12000`-`16000` when running local models on 8 GB VRA
 During `evoharness run`, enforce the following lifecycle for every task:
 
 - **Context Budget:** Inject project rule files (`rules_files`), target files, and sanitized previous error logs within `max_context_chars`.
+- **Test first:** For a Spec Kit task without an existing acceptance, the agent authors the test in its own phase. The harness must observe a functional failure before delegating implementation. Reuse the same test across retries and keep it as a regression check.
 - **Deterministic Validation:** Run `fast_check`, task-specific `acceptance_cmd` / `--verify`, and global `verify_suite`.
-- **Checkpoint on Pass:** Automatically stage and commit approved changes (`feat(harness): [ID] Title`).
-- **Rollback on Exhausted Retries:** Execute `git reset --hard HEAD` and `git clean -fd` after each exhausted round. Start over up to `max_restarts` times with a clean Git checkpoint and no prior error in the prompt.
+- **Checkpoint on Pass:** Automatically stage and commit approved implementation changes when configured (`feat(harness): [ID] Title`).
+- **Read-only specifications:** Preserve `specs/`, `.specs/`, and `.specify/`. For Spec Kit, the harness records completions in `.harness/speckit-progress.json`; use the original checklist as input.
+- **Rollback on Exhausted Retries:** Restore only writable paths from the last Git checkpoint. Keep specification directories and EvoHarness state out of rollback.
 
 ### 3. Audit & Evolve Rules (`evoharness audit`)
 

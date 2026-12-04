@@ -1,12 +1,14 @@
 """Seleciona lotes de tarefas do Spec Kit em ordem de dependências."""
 
+import hashlib
+import json
 import re
-from tempfile import NamedTemporaryFile
 from collections import defaultdict
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from core.models import Task
+from core.harness_files import write_snapshot
+from core.models import AcceptanceCriterion, SourceReference, Task
 
 
 _ID = r"T-?\d+"
@@ -16,20 +18,22 @@ _FLAT_TASK = re.compile(rf"^(?:\*\*)?({_ID})(?:\*\*)?:?\s+(.+)$")
 _DEPENDENCY = re.compile(rf"^\s*({_ID}[^→\n]*?)\s*(?:→|->)\s*({_ID}[^\n]*)$")
 _REFERENCE = re.compile(rf"({_ID})(?:\s*(?:\.{{2,3}}|…)\s*({_ID}))?")
 _FILE = re.compile(r"`([^`]+\.[a-zA-Z0-9]+)`")
+_CRITERION = re.compile(r"^\s*-\s*Aceite\s+\[([A-Za-z0-9_-]+)\]\s*:\s*(\S.*)$", re.IGNORECASE)
 
 
 @dataclass
 class _Entry:
     title: str
+    line: int
     checks: list[tuple[bool, str]] = field(default_factory=list)
-    check_lines: list[int] = field(default_factory=list)
+    criteria: list[tuple[str, str, int]] = field(default_factory=list)
 
 
 def _read_entries(lines: list[str]) -> dict[str, _Entry]:
     grouped = any(_HEADING.match(line) for line in lines)
     entries: dict[str, _Entry] = {}
     current = None
-    for index, line in enumerate(lines):
+    for number, line in enumerate(lines, start=1):
         heading = _HEADING.match(line)
         if line.lstrip().startswith("#"):
             current = None
@@ -37,7 +41,15 @@ def _read_entries(lines: list[str]) -> dict[str, _Entry]:
             task_id, title = heading.groups()
             if task_id in entries:
                 raise ValueError(f"Tarefa duplicada no Spec Kit: {task_id}")
-            current = entries[task_id] = _Entry(title)
+            current = entries[task_id] = _Entry(title, number)
+        if criterion := _CRITERION.match(line):
+            if current is None:
+                raise ValueError(f"Linha {number}: critério de aceite sem tarefa associada.")
+            criterion_id, description = criterion.groups()
+            if any(item[0].casefold() == criterion_id.casefold() for item in current.criteria):
+                raise ValueError(f"Linha {number}: critério de aceite duplicado: {criterion_id}.")
+            current.criteria.append((criterion_id, description.strip(), number))
+            continue
         checkbox = _CHECKBOX.match(line)
         if not checkbox:
             continue
@@ -46,43 +58,54 @@ def _read_entries(lines: list[str]) -> dict[str, _Entry]:
         if grouped:
             if current is not None:
                 current.checks.append((done, description))
-                current.check_lines.append(index)
             continue
         flat = _FLAT_TASK.match(description)
         if flat:
             task_id, description = flat.groups()
         else:
-            task_id = f"Tarefa-{len(entries) + 1}"
+            task_id = f"T{len(entries) + 1:02d}"
         if task_id in entries:
             raise ValueError(f"Tarefa duplicada no Spec Kit: {task_id}")
-        entries[task_id] = _Entry(description, [(done, description)], [index])
+        current = entries[task_id] = _Entry(description, number, [(done, description)])
     return entries
 
 
-def mark_speckit_task_complete(path: Path, task_id: str) -> None:
-    """Marca os itens da tarefa preservando a codificação e as quebras de linha."""
-    original = path.read_bytes()
-    lines = original.decode("utf-8-sig").splitlines(keepends=True)
-    entries = _read_entries([line.rstrip("\r\n") for line in lines])
-    entry = entries.get(task_id)
-    if entry is None or not entry.check_lines:
-        raise ValueError(f"Checklist da tarefa {task_id} não encontrado em {path}.")
-    for index, (done, _) in zip(entry.check_lines, entry.checks):
-        if not done:
-            lines[index] = lines[index].replace("[ ]", "[x]", 1)
-    encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
-    updated = "".join(lines).encode(encoding)
-    if updated == original:
-        return
-    with NamedTemporaryFile(dir=path.parent, delete=False) as temporary:
-        temporary_path = Path(temporary.name)
-    try:
-        temporary_path.write_bytes(updated)
-        if path.read_bytes() != original:
-            raise ValueError(f"{path} mudou durante a atualização da tarefa {task_id}.")
-        temporary_path.replace(path)
-    finally:
-        temporary_path.unlink(missing_ok=True)
+class SpecKitProgress:
+    """Registra aprovações para uma versão dos documentos, fora da especificação."""
+
+    def __init__(self, repo: Path, checklist: Path):
+        self.path = repo / ".harness/speckit-progress.json"
+        self.checklist = checklist.resolve()
+        self.revision = self._revision()
+        self.completed: set[str] = set()
+        entry = self._read().get(str(self.checklist), {})
+        if entry.get("revision") == self.revision:
+            self.completed = set(entry.get("completed", []))
+
+    def _revision(self) -> str:
+        digest = hashlib.sha256()
+        for path in (self.checklist, self.checklist.with_name("spec.md"), self.checklist.with_name("plan.md")):
+            digest.update(f"{path.name}\0".encode())
+            if path.is_file():
+                digest.update(hashlib.sha256(path.read_bytes()).digest())
+        return digest.hexdigest()
+
+    def _read(self) -> dict:
+        if not self.path.is_file():
+            return {}
+        return json.loads(self.path.read_text(encoding="utf-8"))
+
+    def complete(self, task_id: str) -> None:
+        if self.revision != self._revision():
+            raise ValueError("Os documentos mudaram durante o lote. Rode novamente com a nova versão.")
+        data = self._read()
+        key = str(self.checklist)
+        entry = data.get(key, {})
+        completed = set(entry.get("completed", [])) if entry.get("revision") == self.revision else set()
+        completed.add(task_id)
+        data[key] = {"revision": self.revision, "completed": sorted(completed)}
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        write_snapshot(self.path, json.dumps(data, indent=2, ensure_ascii=False))
 
 
 def _expand_references(text: str, known: set[str]) -> set[str]:
@@ -114,14 +137,20 @@ def _read_dependencies(lines: list[str], entries: dict[str, _Entry]) -> dict[str
     return dependencies
 
 
-def plan_speckit_batch(path: Path, size: int, verify_cmd: str = "") -> list[Task]:
+def plan_speckit_batch(
+    path: Path, size: int | None, verify_cmd: str = "", *, completed: set[str] | None = None,
+) -> list[Task]:
     """Seleciona até size tarefas, usando a ordem do documento para desempates."""
-    if size < 1:
+    if size is not None and size < 1:
         raise ValueError("--batch-size precisa ser maior que zero.")
     lines = path.read_text(encoding="utf-8-sig").splitlines()
     entries = _read_entries(lines)
     dependencies = _read_dependencies(lines, entries)
-    pending = [task_id for task_id, entry in entries.items() if any(not done for done, _ in entry.checks)]
+    completed = completed or set()
+    pending = [
+        task_id for task_id, entry in entries.items()
+        if task_id not in completed and any(not done for done, _ in entry.checks)
+    ]
     ready = set(entries) - set(pending)
     ordered = []
     while pending:
@@ -144,7 +173,12 @@ def plan_speckit_batch(path: Path, size: int, verify_cmd: str = "") -> list[Task
             id=task_id,
             title=entry.title[:60],
             objective=objective,
-            context_files=list(dict.fromkeys(shared + _FILE.findall(objective))),
+            context_files=list(dict.fromkeys(_FILE.findall(objective) + shared)),
             acceptance_cmd=verify_cmd,
+            origin=SourceReference(str(path), task_id, entry.line),
+            criteria=[
+                AcceptanceCriterion(criterion_id, description, origin=SourceReference(str(path), task_id, number))
+                for criterion_id, description, number in entry.criteria
+            ],
         ))
     return tasks

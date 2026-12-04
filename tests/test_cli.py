@@ -8,12 +8,16 @@ e audit, verificando exit codes, commits automáticos, telemetria e melhorias ge
 
 import json
 import os
+import shutil
 import subprocess
 import sys
+import time
 from pathlib import Path
 import pytest
 
 from harness import _build_run_config, build_parser, main
+from core.models import RunConfig
+from core.telemetry import TelemetryStore
 
 
 def _setup_repo(tmp_path: Path) -> Path:
@@ -121,6 +125,8 @@ def test_cli_speckit_file_runs_matching_verification_once(tmp_path):
 
     assert main(["run", "--repo", str(repo), "--speckit", "specs/tasks.md", "--verify", verify]) == 0
     assert (repo / ".harness/verified").exists()
+    assert (feature / "tasks.md").read_text(encoding="utf-8").startswith("- [ ]")
+    assert main(["run", "--repo", str(repo), "--speckit", "specs/tasks.md", "--verify", verify]) == 0
 
 
 def test_cli_speckit_without_path_uses_project_resolver(tmp_path, capsys):
@@ -147,8 +153,30 @@ def test_cli_speckit_without_path_uses_project_resolver(tmp_path, capsys):
     assert str(tasks) in capsys.readouterr().err
 
 
+def test_speckit_resumes_official_checklist_without_writing_to_it(tmp_path, capsys):
+    tasks = tmp_path / "specs/tasks.md"
+    tasks.parent.mkdir()
+    original = b"- [ ] T001 Primeiro\r\n- [ ] T002 Segundo\r\n\r\nT001 -> T002\r\n"
+    tasks.write_bytes(original)
+    args = [
+        "run", "--repo", str(tmp_path), "--speckit", "specs/tasks.md", "--batch-size", "1",
+        "--agent-cmd", "agent-not-needed {prompt_file}", "--verify", f'"{sys.executable}" -c "pass"',
+        "--no-commit", "--no-rollback",
+    ]
+
+    assert main(args) == 0
+    assert "Tarefa 1/1 [T001] aprovada" in capsys.readouterr().out
+    assert main(args) == 0
+    assert "Tarefa 1/1 [T002] aprovada" in capsys.readouterr().out
+    assert main(args) == 0
+    assert "Nenhuma tarefa pendente" in capsys.readouterr().out
+    assert tasks.read_bytes() == original
+    assert list(tasks.parent.iterdir()) == [tasks]
+
+
 @pytest.mark.parametrize("verify_exit", [0, 1])
-def test_speckit_batch_updates_only_approved_task_without_commit(tmp_path, verify_exit):
+@pytest.mark.parametrize("batch_flags", [[], ["--batch-size", "1"]])
+def test_speckit_group_records_only_approved_task_without_writing_checklist(tmp_path, verify_exit, batch_flags):
     tasks = tmp_path / "tasks.md"
     original = (
         b"# Checklist\r\n- [ ] Revisar\r\n"
@@ -156,19 +184,25 @@ def test_speckit_batch_updates_only_approved_task_without_commit(tmp_path, verif
         b"#### T-002: Cliente\r\n- [ ] Criar"
     )
     tasks.write_bytes(original)
+    if not batch_flags:
+        original = original.replace(b"- [ ] Criar", b"- [x] Criar")
+        tasks.write_bytes(original)
     (tmp_path / "agent.py").write_text("pass\n", encoding="utf-8")
     (tmp_path / "verify.py").write_text(f"raise SystemExit({verify_exit})\n", encoding="utf-8")
 
     assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--batch-size", "1",
+        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", *batch_flags,
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
         "--verify", f'"{sys.executable}" verify.py',
         "--max-retries", "1", "--no-commit", "--no-rollback",
     ]) == verify_exit
-    expected = original if verify_exit else original.replace(
-        b"- [ ] Iniciar\r\n- [ ] Testar", b"- [x] Iniciar\r\n- [x] Testar"
-    )
-    assert tasks.read_bytes() == expected
+    assert tasks.read_bytes() == original
+    state = tmp_path / ".harness/speckit-progress.json"
+    if verify_exit:
+        assert not state.exists()
+    else:
+        progress = json.loads(state.read_text(encoding="utf-8"))
+        assert next(iter(progress.values()))["completed"] == ["T-001"]
 
 
 def test_speckit_recovers_after_agent_timeout_and_logs_stage_timings(tmp_path):
@@ -194,7 +228,7 @@ def test_speckit_recovers_after_agent_timeout_and_logs_stage_timings(tmp_path):
     ]
 
     assert main(args) == 0
-    assert tasks.read_text(encoding="utf-8").startswith("- [x]")
+    assert tasks.read_text(encoding="utf-8").startswith("- [ ]")
     log_path = repo / ".harness/run_log.json"
     result = json.loads(log_path.read_text(encoding="utf-8"))["results"][0]
     attempt = result["attempts"][0]
@@ -202,33 +236,297 @@ def test_speckit_recovers_after_agent_timeout_and_logs_stage_timings(tmp_path):
     assert attempt["agent_duration_sec"] > 0
     assert attempt["validation_durations_sec"]["acceptance"] >= 0
 
-    tasks.write_text("- [ ] T001 Criar resultado\n", encoding="utf-8")
+    revised = "# Documentação revisada\n- [ ] T001 Criar resultado\n"
+    tasks.write_text(revised, encoding="utf-8")
     assert main(args) == 0
     result = json.loads(log_path.read_text(encoding="utf-8"))["results"][0]
     assert result["attempts"] == []
     assert result["preflight_durations_sec"]["acceptance"] >= 0
-    assert tasks.read_text(encoding="utf-8").startswith("- [x]")
+    assert tasks.read_text(encoding="utf-8") == revised
 
 
-def test_cli_keeps_running_when_agent_output_cannot_be_encoded(tmp_path):
+@pytest.mark.parametrize("errors", ["strict", "surrogateescape"])
+def test_cli_keeps_running_when_agent_output_cannot_be_encoded(tmp_path, errors):
     (tmp_path / "agent.py").write_text(
-        "import sys\nsys.stdout.buffer.write(bytes.fromhex('e286920a'))\n",
+        "import sys\nfrom pathlib import Path\n"
+        "sys.stdout.buffer.write(bytes.fromhex('e286920a'))\nPath('ready').touch()\n",
         encoding="utf-8",
     )
+    (tmp_path / "verify.py").write_text("from pathlib import Path\nassert Path('ready').exists()\n", encoding="utf-8")
     cli = Path(__file__).resolve().parents[1] / "harness.py"
     result = subprocess.run(
         [
             sys.executable, str(cli), "run", "--repo", str(tmp_path), "--task", "Teste",
             "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+            "--verify", f'"{sys.executable}" verify.py',
             "--no-commit", "--no-rollback",
         ],
         capture_output=True, encoding="ascii",
-        env={**os.environ, "PYTHONIOENCODING": "ascii:strict"},
+        env={**os.environ, "PYTHONIOENCODING": f"ascii:{errors}"},
         timeout=15,
     )
     assert result.returncode == 0, result.stderr
     assert r"\u2192" in result.stdout
     assert (tmp_path / ".harness/run_log.json").exists()
+
+
+def test_backlog_contract_retries_with_specific_criterion_evidence(tmp_path):
+    backlog = tmp_path / "backlog.yaml"
+    (tmp_path / "check.py").write_text(
+        "from pathlib import Path\nimport sys\n"
+        "answer = Path('answer.txt')\n"
+        "if sys.argv[1] == 'result': assert answer.exists() and answer.read_text() == '42', 'esperado 42'\n"
+        "else: print('comportamento preservado')\n",
+        encoding="utf-8",
+    )
+    backlog.write_text(
+        "tasks:\n"
+        "  - id: T001\n"
+        "    objective: Produzir o resultado solicitado\n"
+        "    preserve: [Manter a entrada existente]\n"
+        "    out_of_scope: [Redesenhar a interface]\n"
+        "    criteria:\n"
+        "      - id: result\n"
+        "        description: Salvar o valor 42\n"
+        f"        acceptance_cmd: '\"{sys.executable}\" check.py result'\n"
+        "      - id: compatibility\n"
+        "        description: Preservar comportamento existente\n"
+        f"        acceptance_cmd: '\"{sys.executable}\" check.py compatibility'\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "agent.py").write_text(
+        "from pathlib import Path\nimport sys\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "assert '[result]' in prompt and 'esperado 42' in prompt\n"
+        "assert 'Manter a entrada existente' in prompt and 'Redesenhar a interface' in prompt\n"
+        "Path('answer.txt').write_text('42')\n",
+        encoding="utf-8",
+    )
+    assert main([
+        "run", "--repo", str(tmp_path), "--tasks-file", str(backlog),
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"', "--no-commit", "--no-rollback",
+    ]) == 0
+    result = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))["results"][0]
+    assert result["contract"]["criteria"][0]["origin"]["location"] == "tasks[0].criteria[0]"
+    assert [item["status"] for item in result["preflight_criteria_results"]] == ["FAILED", "PASSED"]
+    assert [item["status"] for item in result["criteria_results"]] == ["PASSED", "PASSED"]
+    assert result["criteria_results"][1]["output"] == "comportamento preservado"
+
+
+def test_speckit_blocks_when_one_criterion_has_no_evidence(tmp_path, capsys):
+    tasks = tmp_path / "specs/tasks.md"
+    tasks.parent.mkdir()
+    original = (
+        "- [ ] T001 Calcular resultado\n"
+        "  - Aceite [C01]: Valor correto\n"
+        "  - Aceite [C02]: Interface preservada\n"
+        "- [ ] T002 Próxima tarefa\n"
+    )
+    tasks.write_text(original, encoding="utf-8")
+    checks = tmp_path / "tests/acceptance"
+    checks.mkdir(parents=True)
+    (checks / "T001-C01.py").write_text("print('valor comprovado')\n", encoding="utf-8")
+    args = [
+        "run", "--repo", str(tmp_path), "--speckit", "specs/tasks.md", "--batch-size", "1",
+        "--agent-cmd", "agent-not-needed {prompt_file}", "--no-commit", "--no-rollback",
+    ]
+    assert main(args) == 1
+    data = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))
+    result = data["results"][0]
+    assert data["summary"]["blocked_tasks"] == 1
+    assert result["status"] == "BLOCKED"
+    assert result["attempts"] == []
+    assert [(item["criterion_id"], item["status"]) for item in result["criteria_results"]] == [
+        ("C01", "PASSED"), ("C02", "INCONCLUSIVE"),
+    ]
+    assert result["contract"]["criteria"][1]["origin"]["line"] == 3
+    assert not (tmp_path / ".harness/speckit-progress.json").exists()
+    assert "[C02] inconclusivo" in capsys.readouterr().out
+
+    (checks / "T001-C02.py").write_text("raise SystemExit(2)\n", encoding="utf-8")
+    assert main(args) == 1
+    result = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))["results"][0]
+    assert result["status"] == "BLOCKED"
+    assert result["criteria_results"][1]["exit_code"] == 2
+    assert result["attempts"] == []
+
+    (checks / "T001-C02.py").write_text("print('interface comprovada')\n", encoding="utf-8")
+    assert main(args) == 0
+    assert tasks.read_text(encoding="utf-8") == original
+    assert (tmp_path / ".harness/speckit-progress.json").is_file()
+
+
+def test_successful_regression_suite_does_not_replace_task_acceptance(tmp_path, capsys):
+    assert main([
+        "run", "--repo", str(tmp_path), "--task", "Entregar resultado",
+        "--agent-cmd", "agent-not-needed {prompt_file}", "--verify-suite", f'"{sys.executable}" -c "pass"',
+        "--no-commit", "--no-rollback",
+    ]) == 1
+    result = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))["results"][0]
+    assert result["status"] == "BLOCKED"
+    assert result["criteria_results"][0]["status"] == "INCONCLUSIVE"
+    assert result["attempts"] == []
+    assert "[objetivo] inconclusivo" in capsys.readouterr().out
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js indisponível")
+@pytest.mark.parametrize("spec_kit", [True, False])
+def test_discovers_acceptance_and_uses_failure_to_retry_with_or_without_speckit(tmp_path, spec_kit):
+    repo = _setup_repo(tmp_path)
+    tasks = repo / "tasks.md"
+    original = "#### T-001: Calcular valor\n- [ ] Implementar o resultado\n"
+    if spec_kit:
+        tasks.write_text(original, encoding="utf-8")
+    task_id = "T-001" if spec_kit else "T01"
+    test_path = f"tests/{task_id}.test.js"
+    constitution = repo / ".specify/memory/constitution.md"
+    constitution.parent.mkdir(parents=True)
+    constitution.write_text("Regra exclusiva da integração.", encoding="utf-8")
+    (repo / "package.json").write_text("{}", encoding="utf-8")
+    test_code = (
+        f"require('node:test')('{task_id}: resultado', () => {{ "
+        "const assert = require('node:assert/strict'); "
+        "assert.ok(require('node:fs').existsSync('calc.js'), 'resultado ausente'); "
+        "assert.equal(require('../calc'), 42, 'resultado incorreto'); });"
+    )
+    (repo / "agent.py").write_text(
+        "from pathlib import Path\n"
+        "import sys\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        f"assert ('Regra exclusiva da integração.' in prompt) is {spec_kit!r}\n"
+        "output = Path('calc.js')\n"
+        "if 'Etapa de teste primeiro' in prompt:\n"
+        "    assert not output.exists()\n"
+        f"    assert {test_path!r} in prompt\n"
+        "    Path('tests').mkdir()\n"
+        f"    Path({test_path!r}).write_text({test_code!r})\n"
+        "elif output.exists():\n"
+        "    assert 'resultado incorreto' in prompt\n"
+        "    output.write_text('module.exports = 42;')\n"
+        "else:\n"
+        "    assert 'resultado ausente' in prompt\n"
+        "    output.write_text('module.exports = 0;')\n",
+        encoding="utf-8",
+    )
+    source = ["--speckit", "tasks.md"] if spec_kit else ["--task", "Implementar o resultado", "--tdd"]
+    args = [
+        "run", "--repo", str(repo), *source,
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--max-retries", "2", "--no-commit", "--no-rollback",
+    ]
+    assert main(args) == 0
+    if spec_kit:
+        assert tasks.read_text(encoding="utf-8") == original
+    else:
+        assert not tasks.exists()
+    log_path = repo / ".harness/run_log.json"
+    log = json.loads(log_path.read_text(encoding="utf-8"))
+    attempts = log["results"][0]["attempts"]
+    assert [attempt["phase"] for attempt in attempts] == ["test_first", "implementation", "implementation"]
+    assert [attempt["passed"] for attempt in attempts] == [True, False, True]
+    assert "red_check" in attempts[0]["validation_durations_sec"]
+    assert log["summary"]["passed_by"]["after_retry"] == 1
+
+    if spec_kit:
+        tasks.write_text("# Documentação revisada\n" + original, encoding="utf-8")
+    assert main(args) == 0
+    log = json.loads(log_path.read_text(encoding="utf-8"))
+    assert log["summary"]["passed_by"]["preflight"] == 1
+    assert log["summary"]["total_attempts"] == 0
+
+
+def test_speckit_keeps_task_pending_if_the_agent_produces_no_acceptance(tmp_path):
+    tasks = tmp_path / "tasks.md"
+    original = "- [ ] T001 Implementar resultado\n"
+    tasks.write_text(original, encoding="utf-8")
+    (tmp_path / "agent.py").write_text("pass\n", encoding="utf-8")
+    assert main([
+        "run", "--repo", str(tmp_path), "--speckit", "tasks.md",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--max-retries", "1", "--no-commit", "--no-rollback",
+    ]) == 1
+    assert tasks.read_text(encoding="utf-8") == original
+    log = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))
+    assert log["results"][0]["attempts"][0]["stage_failed"] == "acceptance"
+
+
+def test_speckit_restores_checklist_if_worker_marks_it_early(tmp_path):
+    tasks = tmp_path / "tasks.md"
+    original = "- [ ] T001 Implementar resultado\n"
+    tasks.write_text(original, encoding="utf-8")
+    (tmp_path / "agent.py").write_text(
+        "from pathlib import Path\n"
+        "tasks = Path('tasks.md')\n"
+        "tasks.write_text(tasks.read_text().replace('[ ]', '[x]'))\n",
+        encoding="utf-8",
+    )
+    assert main([
+        "run", "--repo", str(tmp_path), "--speckit", "tasks.md",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--max-retries", "1", "--no-commit", "--no-rollback",
+    ]) == 1
+    assert tasks.read_text(encoding="utf-8") == original
+    log = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))
+    assert log["results"][0]["attempts"][0]["stage_failed"] == "agent_scope"
+
+
+@pytest.mark.parametrize("check_exit", [0, 1, 2])
+def test_speckit_does_not_start_implementation_without_functional_failure(tmp_path, check_exit):
+    tasks = tmp_path / "tasks.md"
+    original = "- [ ] T001 Implementar resultado\n"
+    tasks.write_text(original, encoding="utf-8")
+    (tmp_path / "agent.py").write_text(
+        "from pathlib import Path\n"
+        "import sys\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "assert 'Etapa de teste primeiro' in prompt\n"
+        "test = Path('tests/acceptance/T001.py')\n"
+        "test.parent.mkdir(parents=True)\n"
+        f"test.write_text('raise SystemExit({check_exit})')\n"
+        f"if {check_exit} == 1: Path('implementation.txt').write_text('Prematuro')\n",
+        encoding="utf-8",
+    )
+    assert main([
+        "run", "--repo", str(tmp_path), "--speckit", "tasks.md",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--max-retries", "1", "--no-commit", "--no-rollback",
+    ]) == 1
+    assert tasks.read_text(encoding="utf-8") == original
+    attempts = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))["results"][0]["attempts"]
+    assert [attempt["phase"] for attempt in attempts] == ["test_first"]
+    assert attempts[0]["passed"] is False
+    if check_exit == 1:
+        assert "implementation.txt" in attempts[0]["error_output"]
+        assert attempts[0]["validation_durations_sec"] == {}
+    else:
+        assert "red_check" in attempts[0]["validation_durations_sec"]
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js indisponível")
+def test_tap_acceptance_distinguishes_a_broken_node_test_from_an_assertion(tmp_path):
+    runner = Path(__file__).resolve().parents[1] / "adapters/tap_acceptance.py"
+    scenarios = tmp_path / "T001.test.js"
+    scenarios.write_text(
+        "const { describe, it } = require('node:test');\n"
+        "const assert = require('node:assert/strict');\n"
+        "describe('T001: suite', () => {\n"
+        "  it('T001: assertion', () => assert.equal(1, 2));\n"
+        "  it('T001: broken test', () => missingVariable);\n"
+        "});\n",
+        encoding="utf-8",
+    )
+    command = [
+        sys.executable, str(runner), "--prefix", "T001:", "--assertion-code", "ERR_ASSERTION",
+        "--", "node", "--test", "--test-reporter=tap", str(scenarios),
+    ]
+    broken = subprocess.run(command, cwd=tmp_path, capture_output=True)
+    assert broken.returncode == 2
+    scenarios.write_text(
+        scenarios.read_text(encoding="utf-8").replace("  it('T001: broken test', () => missingVariable);\n", ""),
+        encoding="utf-8",
+    )
+    red = subprocess.run(command, cwd=tmp_path, capture_output=True)
+    assert red.returncode == 1
 
 
 def test_speckit_batch_preview_selects_prerequisites_before_dependents(tmp_path, capsys):
@@ -292,3 +590,27 @@ def test_cli_audit_use_llm_invokes_configured_agent(tmp_path):
 
     assert main(["audit", "--repo", str(tmp_path), "--use-llm"]) == 0
     assert (tmp_path / ".harness/improvements.md").read_text(encoding="utf-8") == "LLM smoke report\n"
+def test_clean_previews_and_removes_only_owned_archives_and_stale_temporaries(tmp_path, capsys):
+    latest = TelemetryStore(tmp_path).save_run(RunConfig(), [])
+    directory = latest.parent
+    archive = next((directory / "runs").glob("*.json"))
+    config = directory / "config.yaml"
+    config.write_text("keep_runs: 0\n", encoding="utf-8")
+    progress = directory / "speckit-progress.json"
+    report = directory / "improvements.md"
+    custom = directory / "runs/manual.json"
+    recent = directory / ".evoharness-recent.tmp"
+    for path in (progress, report, custom, recent):
+        path.touch()
+    stale = directory / ".evoharness-stale.tmp"
+    stale.touch()
+    old = time.time() - 25 * 3600
+    os.utime(stale, (old, old))
+    args = ["clean", "--repo", str(tmp_path)]
+    assert main(args) == 0
+    assert archive.name in capsys.readouterr().out
+    assert archive.exists() and stale.exists()
+
+    assert main([*args, "--apply"]) == 0
+    assert not archive.exists() and not stale.exists()
+    assert all(path.exists() for path in (latest, config, progress, report, custom, recent))
