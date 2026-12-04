@@ -16,6 +16,7 @@ EvoHarness is independent of agent CLI, task source, and implementation technolo
 - Executing a single isolated task with an explicit verification command (`--task` + `--verify`) or automatic test-first verification (`--task` + `--tdd`).
 - Auditing past agent runs (`.harness/run_log.json`) to generate `.harness/improvements.md` and refine `AGENTS.md`, `CLAUDE.md`, or `constitution.md`.
 - Reviewing cleanup with `evoharness clean` and applying it with `evoharness clean --apply`. The `keep_runs` setting limits the archived reports.
+- Reviewing recurrent failure patterns with `evoharness learn`. Apply guidance with `learn --approve` only when the user explicitly approves it.
 - Configuring a target repository with `.harness/config.yaml` and `AGENTS.md` governance rules for OpenCode, Claude Code, or Codex CLI.
 
 ## Prerequisites & Repository Setup
@@ -63,6 +64,8 @@ Set `max_context_chars` to `12000`-`16000` when running local models on 8 GB VRA
   ```
 
 ### 2. Verify Atomic Guarantees
+
+When asked to run a batch from an interactive agent session, launch one EvoHarness command and let it manage task selection, retries, and validation. Use its exit status and recorded task results to report completion. If the shell returns while the process is still in the background, report the run as active or unconfirmed until its final result is available. Avoid launching another run, calling a worker CLI directly, or implementing tasks alongside EvoHarness.
 
 During `evoharness run`, enforce the following lifecycle for every task:
 

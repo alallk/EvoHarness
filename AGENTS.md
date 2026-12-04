@@ -7,4 +7,5 @@
 - Reuse um teste funcional que já reproduz a falha. Quando faltar cobertura, peça ao agente somente o teste, observe a falha e então implemente. Uma falha de ambiente pede diagnóstico. Preserve o teste como regressão e execute-o antes de aprovar a tarefa.
 - Trate critérios explícitos como obrigações independentes. Preserve a origem e a evidência de cada um. Um comando genérico de regressão não substitui a evidência de um critério inconclusivo.
 - Use o histórico para identificar padrões de falha e propor ajustes de contexto, granularidade ou validação. Alterações no próprio EvoHarness passam por revisão e testes.
+- Aplique orientações aprendidas após aprovação explícita e apenas à etapa relevante. Use o histórico como evidência e mantenha as verificações de aceite independentes.
 - Atualize o README, os exemplos de configuração e o guia aplicável quando mudar comandos, opções ou comportamento do EvoHarness.

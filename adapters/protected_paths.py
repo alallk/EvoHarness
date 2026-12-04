@@ -28,19 +28,25 @@ class _Entry:
 
 def _snapshot(repo: Path) -> dict[Path, _Entry]:
     entries = {}
-    ignored = {".git", ".harness", ".venv", "node_modules", "vendor", "dist", "build", "target"}
+    rules_path = Path(".harness/learned-rules.json")
+    ignored = {".git", ".venv", "node_modules", "vendor", "dist", "build", "target"}
     protected_names = set(PROTECTED_DIRECTORIES)
     for root, dirs, files in os.walk(repo):
         base = Path(root)
         relative = base.relative_to(repo)
-        protected = any(part.casefold() in protected_names for part in relative.parts)
+        protected = rules_path in (relative, *relative.parents) or any(
+            part.casefold() in protected_names for part in relative.parts
+        )
         if protected:
             entries[relative] = _Entry("directory", mode=S_IMODE(base.stat().st_mode))
+        elif relative == rules_path.parent:
+            dirs[:] = [name for name in dirs if name == rules_path.name]
+            files = [name for name in files if name == rules_path.name]
         else:
             dirs[:] = [name for name in dirs if name.casefold() not in ignored]
         for name in (*dirs, *files):
             path = base / name
-            if not protected and name.casefold() not in protected_names:
+            if not protected and relative / name != rules_path and name.casefold() not in protected_names:
                 continue
             if path.is_symlink():
                 entries[path.relative_to(repo)] = _Entry("link", os.readlink(path))
@@ -90,4 +96,4 @@ def preserve_specifications(repo: Path):
                 if original is not None and original.mode is not None:
                     (repo / path).chmod(original.mode)
             names = ", ".join(sorted(path.as_posix() for path in changed))
-            raise ProtectedPathError(f"Alteração em pasta de especificação protegida foi desfeita: {names}.")
+            raise ProtectedPathError(f"Alteração em pasta de especificação protegida ou estado reservado foi desfeita: {names}.")

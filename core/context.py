@@ -97,7 +97,10 @@ class ContextBuilder:
 
         return "\n\n".join(sections)
 
-    def build(self, task: Task, config: RunConfig, previous_error: str = "", *, test_first: bool = False) -> str:
+    def build(
+        self, task: Task, config: RunConfig, previous_error: str = "", *,
+        test_first: bool = False, learned_rules: dict[str, str] | None = None,
+    ) -> str:
         """
         <summary>
         Constrói o prompt completo e enxuto para uma tentativa de execução da tarefa.
@@ -117,6 +120,9 @@ class ContextBuilder:
         )
         template = template.replace("{execution_environment}", environment)
         rules_text = self._collect_rules(config.rules_files)
+        if learned_rules:
+            guidance = "\n".join(f"- {instruction}" for instruction in learned_rules.values())
+            rules_text += f"\n\n### Orientações aprovadas para este projeto\n{guidance}"
         constraints = list(task.constraints)
         constraints.extend(f"Preservar: {item}" for item in task.preserve)
         constraints.extend(f"Fora do escopo: {item}" for item in task.out_of_scope)

@@ -126,6 +126,8 @@ class AttemptRecord:
     agent_exit_code: int | None = None
     phase: str = "implementation"
     criteria_results: list[CriterionEvidence] = field(default_factory=list)
+    applied_rules: list[str] = field(default_factory=list)
+    learning_signals: list[str] = field(default_factory=list)
 
 
 @dataclass

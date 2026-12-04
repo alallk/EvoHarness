@@ -146,7 +146,17 @@ def resolve_speckit_tasks(repo: Path) -> Path:
     task_path = paths.get("TASKS") if isinstance(paths, dict) else None
     if not isinstance(task_path, str) or not task_path.strip():
         raise ValueError("O script do Spec Kit não retornou o caminho TASKS.")
+    feature_path = paths.get("FEATURE_DIR")
+    if not isinstance(feature_path, str) or not feature_path.strip():
+        raise ValueError("O script do Spec Kit não retornou FEATURE_DIR. Informe --speckit <caminho>.")
+    feature = (repo / feature_path).resolve()
     tasks = (repo / task_path).resolve()
+    roots = {repo.resolve(), *((repo / name).resolve() for name in ("specs", ".specs", ".specify"))}
+    if feature in roots or tasks != feature / "tasks.md":
+        raise ValueError(
+            f"O Spec Kit indicou {tasks} fora da lista de tarefas da feature. "
+            "Informe --speckit <caminho> com o tasks.md da feature."
+        )
     if not tasks.is_file():
         raise FileNotFoundError(f"Arquivo de tarefas indicado pelo Spec Kit não encontrado: {tasks}")
     return tasks

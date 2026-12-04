@@ -17,6 +17,7 @@ from adapters.runner import AgentRunner
 from adapters.task_acceptance import detect_task_acceptance
 from adapters.verifier import CheckResult, Verifier
 from core.context import ContextBuilder
+from core.learning import ProjectLearning, detect_signals
 from core.models import AttemptRecord, CriterionEvidence, RunConfig, Task, TaskResult
 from core.telemetry import TelemetryStore, classify_failure
 
@@ -83,6 +84,7 @@ class OrchestratorLoop:
         self.telemetry_store = telemetry_store or TelemetryStore(repo_path=self.repo_path)
         self.progress = progress
         self.on_task_passed = on_task_passed
+        self.learning = ProjectLearning(self.repo_path.resolve())
 
     def _report(self, message: str) -> None:
         if self.progress is not None:
@@ -286,10 +288,13 @@ class OrchestratorLoop:
         phase = "test_first" if test_first else "implementation"
         stage_label = "Criando aceite" if test_first else "Implementando"
         baseline = self.verifier.implementation_snapshot() if test_first else {}
+        learned_rules = self.learning.active(phase)
         for attempt_num in range(1, max_attempts + 1):
             attempt_start = time.perf_counter()
             self._report(f"Tentativa {attempt_num}/{max_attempts} ({stage_label}): preparando contexto")
-            prompt = self.context_builder.build(task, self.config, previous_error=previous_error, test_first=test_first)
+            prompt = self.context_builder.build(
+                task, self.config, previous_error=previous_error, test_first=test_first, learned_rules=learned_rules,
+            )
             protected_files = {Path(name): Path(name).read_bytes() for name in task.protected_files}
             with self._report_stage(f"Executando agente (limite: {self.config.timeout_sec}s)"):
                 agent_res = self.runner.run(prompt)
@@ -362,6 +367,8 @@ class OrchestratorLoop:
                     agent_exit_code=agent_res.exit_code,
                     phase=phase,
                     criteria_results=criteria_results,
+                    applied_rules=list(learned_rules),
+                    learning_signals=detect_signals(f"{agent_res.output}\n{error_out}", phase),
                 )
             )
             if passed:

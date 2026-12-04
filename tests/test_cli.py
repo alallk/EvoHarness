@@ -17,6 +17,7 @@ import pytest
 
 from harness import _build_run_config, build_parser, main
 from core.models import RunConfig
+from core.harness_files import project_run_lock
 from core.telemetry import TelemetryStore
 
 
@@ -135,7 +136,7 @@ def test_cli_speckit_without_path_uses_project_resolver(tmp_path, capsys):
     script.write_text(
         "import json, sys\n"
         "assert sys.argv[1:] == ['--json', '--paths-only']\n"
-        "print(json.dumps({'TASKS': 'specs/feature/tasks.md'}))\n",
+        "print(json.dumps({'FEATURE_DIR': 'specs/feature', 'TASKS': 'specs/feature/tasks.md'}))\n",
         encoding="utf-8",
     )
     tasks = tmp_path / "specs/feature/tasks.md"
@@ -148,9 +149,18 @@ def test_cli_speckit_without_path_uses_project_resolver(tmp_path, capsys):
     assert "0 tarefa(s) pendente(s)" in output
     assert not (script.parent / "__pycache__").exists()
 
+    root_tasks = tmp_path / "specs/tasks.md"
+    root_tasks.write_text("- [ ] T02 Outra lista\n", encoding="utf-8")
     tasks.unlink()
     assert main(["run", "--repo", str(tmp_path), "--speckit"]) == 1
     assert str(tasks) in capsys.readouterr().err
+    script.write_text(
+        """print('{"FEATURE_DIR": "specs", "TASKS": "specs/tasks.md"}')\n""",
+        encoding="utf-8",
+    )
+    assert main(["run", "--repo", str(tmp_path), "--speckit", "--batch-size", "1", "--plan-only"]) == 1
+    assert "fora da lista de tarefas da feature" in capsys.readouterr().err
+    assert root_tasks.read_text(encoding="utf-8") == "- [ ] T02 Outra lista\n"
 
 
 def test_speckit_resumes_official_checklist_without_writing_to_it(tmp_path, capsys):
@@ -614,3 +624,16 @@ def test_clean_previews_and_removes_only_owned_archives_and_stale_temporaries(tm
     assert main([*args, "--apply"]) == 0
     assert not archive.exists() and not stale.exists()
     assert all(path.exists() for path in (latest, config, progress, report, custom, recent))
+def test_run_rejects_second_process_and_releases_lock(tmp_path):
+    cli = Path(__file__).resolve().parents[1] / "harness.py"
+    command = [
+        sys.executable, str(cli), "run", "--repo", str(tmp_path), "--task", "Teste",
+        "--agent-cmd", "agent-not-needed {prompt_file}",
+        "--verify", f'"{sys.executable}" -c "pass"', "--no-commit", "--no-rollback",
+    ]
+    with project_run_lock(tmp_path):
+        second = subprocess.run(command, capture_output=True, timeout=10)
+        assert second.returncode == 1
+        assert b"ativa em" in second.stderr
+        assert not (tmp_path / ".harness/run_log.json").exists()
+    assert subprocess.run(command, capture_output=True, timeout=10).returncode == 0

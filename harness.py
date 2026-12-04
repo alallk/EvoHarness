@@ -12,13 +12,15 @@ from io import TextIOWrapper
 from pathlib import Path
 from typing import Any
 import yaml
+from statistics import mean
 
 from adapters.runner import AgentRunner
 from adapters.source import from_cli, from_yaml, resolve_speckit_tasks, speckit_tasks_file
 from adapters.speckit_batch import SpecKitProgress, plan_speckit_batch
 from core.auditor import HarnessAuditor
-from core.harness_files import cleanup_candidates
+from core.harness_files import cleanup_candidates, project_run_lock
 from core.installer import HARNESS_DIR, init_repository, sync_project_version
+from core.learning import RULES, ProjectLearning, compare_runs
 from core.loop import OrchestratorLoop
 from core.models import RunConfig
 from core.validation_defaults import detect_verify_suite
@@ -122,6 +124,53 @@ def _cmd_clean(args: argparse.Namespace) -> int:
     return 0
 
 
+def _cmd_learn(args: argparse.Namespace) -> int:
+    repo = args.repo.resolve()
+    if not repo.is_dir():
+        raise ValueError(f"Repositório não encontrado: {repo}.")
+    learning = ProjectLearning(repo)
+    if args.revoke is not None:
+        learning.revoke(args.revoke)
+        print(f"[EvoHarness] Orientação desativada: {args.revoke}.")
+        return 0
+
+    logs = learning.history()
+    findings = learning.findings(logs)
+    if args.approve is not None:
+        if args.approve not in findings and args.approve not in learning.approved:
+            raise ValueError("A orientação exige evidências em pelo menos duas rodadas. Execute learn para revisar.")
+        learning.approve(args.approve, findings.get(args.approve, []))
+        print(f"[EvoHarness] Orientação aprovada: {args.approve}.")
+        return 0
+
+    if not findings and not learning.approved:
+        print("[EvoHarness] Nenhum padrão conhecido confirmado em duas rodadas.")
+        return 0
+    for rule_id, rule in RULES.items():
+        evidence = findings.get(rule_id, [])
+        approved = learning.approved.get(rule_id)
+        if not evidence and approved is None:
+            continue
+        state = "aprovada" if learning.is_approved(rule_id) else "proposta"
+        print(f"[EvoHarness] {rule_id} ({state}) — {rule.title}")
+        print(f"  {rule.instruction}")
+        for run_id, task_id, attempt in (evidence or approved["evidence"]):
+            print(f"  Rodada {run_id}, tarefa {task_id}, tentativa {attempt}")
+        if not learning.is_approved(rule_id):
+            continue
+        before, after = compare_runs(logs, rule_id, approved["approved_at"])
+        if not before:
+            print("  Ainda sem execuções comparáveis com a orientação ativa.")
+            continue
+        print("  Comparação descritiva para as mesmas tarefas, modelos e verificações:")
+        for label, results in (("Antes", before), ("Depois", after)):
+            passed = sum(task["status"] == "PASSED" for task in results)
+            calls = mean(len(task["attempts"]) for task in results)
+            duration = mean(sum(attempt.get("duration_sec", 0) for attempt in task["attempts"]) for task in results)
+            print(f"  {label}: {passed}/{len(results)} aprovadas, {calls:.1f} chamadas e {duration:.1f}s por execução da tarefa.")
+    return 0
+
+
 def _cmd_init(args: argparse.Namespace) -> int:
     """
     <summary>
@@ -162,6 +211,13 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError("--batch-size e --plan-only exigem --speckit.")
     if args.plan_only and args.batch_size is None:
         raise ValueError("--plan-only exige --batch-size.")
+    if args.plan_only:
+        return _run_tasks(args, repo)
+    with project_run_lock(repo):
+        return _run_tasks(args, repo)
+
+
+def _run_tasks(args: argparse.Namespace, repo: Path) -> int:
     use_speckit_plan = args.speckit is not None
     if args.task:
         context_files = [c.strip() for c in args.context.split(",") if c.strip()] if args.context else []
@@ -347,6 +403,12 @@ def build_parser() -> argparse.ArgumentParser:
     clean_parser.add_argument("--keep-runs", type=int, help="Quantidade de rodadas arquivadas a manter.")
     clean_parser.add_argument("--apply", action="store_true", help="Remove os arquivos identificados pela limpeza.")
 
+    learn_parser = subparsers.add_parser("learn", help="Revisa orientações propostas a partir do histórico.")
+    learn_parser.add_argument("--repo", type=Path, default=Path("."), help="Caminho do repositório alvo.")
+    review = learn_parser.add_mutually_exclusive_group()
+    review.add_argument("--approve", choices=RULES, help="Aprova uma orientação para próximas execuções.")
+    review.add_argument("--revoke", choices=RULES, help="Desativa uma orientação anteriormente aprovada.")
+
     return parser
 
 
@@ -374,6 +436,11 @@ def main(argv: list[str] | None = None) -> int:
             return _cmd_audit(args)
         if args.command == "clean":
             return _cmd_clean(args)
+        if args.command == "learn":
+            return _cmd_learn(args)
+    except KeyboardInterrupt:
+        print("\n[EvoHarness] Execução interrompida pelo usuário.", file=sys.stderr)
+        return 130
     except Exception as exc:
         print(f"[EvoHarness] Erro: {exc}", file=sys.stderr)
         return 1

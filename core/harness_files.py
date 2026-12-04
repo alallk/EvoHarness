@@ -1,7 +1,10 @@
 """Arquivos temporários e retenção do histórico do EvoHarness."""
 
+import errno
+import os
 import re
 import time
+from contextlib import contextmanager
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
@@ -9,6 +12,29 @@ from tempfile import NamedTemporaryFile
 _ARCHIVE = re.compile(r"\d{8}T\d{12}Z-[0-9a-f]{32}\.json")
 _TEMP_PREFIX = ".evoharness-"
 _TEMP_MAX_AGE_SEC = 24 * 60 * 60
+
+
+@contextmanager
+def project_run_lock(repo: Path):
+    """Mantém uma única execução de tarefas ativa no projeto."""
+    path = repo.resolve() / ".harness/run.lock"
+    if path.resolve() != path or path.is_symlink():
+        raise ValueError(f"O arquivo de controle deve ficar dentro do projeto: {path}.")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a+b") as lock:
+        try:
+            if os.name == "nt":
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError as exc:
+            if exc.errno not in (errno.EACCES, errno.EAGAIN):
+                raise
+            raise RuntimeError(f"Já existe uma execução do EvoHarness ativa em {repo}.") from exc
+        yield
 
 
 def write_snapshot(path: Path, contents: str) -> None:
