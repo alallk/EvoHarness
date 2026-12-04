@@ -9,3 +9,4 @@
 - Use o histórico para identificar padrões de falha e propor ajustes de contexto, granularidade ou validação. Alterações no próprio EvoHarness passam por revisão e testes.
 - Aplique orientações aprendidas após aprovação explícita e apenas à etapa relevante. Use o histórico como evidência e mantenha as verificações de aceite independentes.
 - Atualize o README, os exemplos de configuração e o guia aplicável quando mudar comandos, opções ou comportamento do EvoHarness.
+- Depois de validar mudanças no EvoHarness, atualize a instalação local a partir deste repositório e verifique que o comando `evoharness` instalado usa o código atualizado.
