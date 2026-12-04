@@ -242,6 +242,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path) -> int:
                     print(f"    [{criterion.id}] {criterion.description}", flush=True)
         if args.plan_only:
             return 0
+        if progress.completed:
+            progress.complete(progress.completed)
         for task in tasks:
             task.protected_files = [str(speckit_path)]
     else:
@@ -264,8 +266,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path) -> int:
             config.verify_suite, _ = detect_verify_suite(repo)
 
     def complete_speckit_task(task):
-        progress.complete(task.id)
-        print(f"[EvoHarness] [{task.id}] conclusão registrada em {progress.path}.", flush=True)
+        progress.complete({task.id})
+        print(f"[EvoHarness] [{task.id}] marcada como concluída em {progress.checklist}.", flush=True)
 
     loop = OrchestratorLoop(
         repo, config,

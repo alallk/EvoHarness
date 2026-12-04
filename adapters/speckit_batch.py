@@ -25,7 +25,7 @@ _CRITERION = re.compile(r"^\s*-\s*Aceite\s+\[([A-Za-z0-9_-]+)\]\s*:\s*(\S.*)$", 
 class _Entry:
     title: str
     line: int
-    checks: list[tuple[bool, str]] = field(default_factory=list)
+    checks: list[tuple[bool, str, int]] = field(default_factory=list)
     criteria: list[tuple[str, str, int]] = field(default_factory=list)
 
 
@@ -57,7 +57,7 @@ def _read_entries(lines: list[str]) -> dict[str, _Entry]:
         done = mark.lower() == "x"
         if grouped:
             if current is not None:
-                current.checks.append((done, description))
+                current.checks.append((done, description, number))
             continue
         flat = _FLAT_TASK.match(description)
         if flat:
@@ -66,7 +66,7 @@ def _read_entries(lines: list[str]) -> dict[str, _Entry]:
             task_id = f"T{len(entries) + 1:02d}"
         if task_id in entries:
             raise ValueError(f"Tarefa duplicada no Spec Kit: {task_id}")
-        current = entries[task_id] = _Entry(description, number, [(done, description)])
+        current = entries[task_id] = _Entry(description, number, [(done, description, number)])
     return entries
 
 
@@ -76,6 +76,8 @@ class SpecKitProgress:
     def __init__(self, repo: Path, checklist: Path):
         self.path = repo / ".harness/speckit-progress.json"
         self.checklist = checklist.resolve()
+        if not self.checklist.is_relative_to(repo.resolve()):
+            raise ValueError("O arquivo de tarefas do Spec Kit precisa estar dentro do repositório.")
         self.revision = self._revision()
         self.completed: set[str] = set()
         entry = self._read().get(str(self.checklist), {})
@@ -95,15 +97,31 @@ class SpecKitProgress:
             return {}
         return json.loads(self.path.read_text(encoding="utf-8"))
 
-    def complete(self, task_id: str) -> None:
+    def complete(self, task_ids: set[str]) -> None:
         if self.revision != self._revision():
             raise ValueError("Os documentos mudaram durante o lote. Rode novamente com a nova versão.")
+        original = self.checklist.read_bytes()
+        lines = original.decode("utf-8-sig").splitlines(keepends=True)
+        entries = _read_entries([line.rstrip("\r\n") for line in lines])
+        for task_id in sorted(task_ids):
+            for done, _, number in entries[task_id].checks:
+                if not done:
+                    line = lines[number - 1]
+                    offset = _CHECKBOX.match(line).start(1)
+                    lines[number - 1] = line[:offset] + "x" + line[offset + 1:]
+        encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
+        updated = "".join(lines).encode(encoding)
+        if updated == original and task_ids <= self.completed:
+            return
+        if updated != original:
+            if self.revision != self._revision() or self.checklist.read_bytes() != original:
+                raise ValueError("Os documentos mudaram durante o lote. Rode novamente com a nova versão.")
+            write_snapshot(self.checklist, updated)
+            self.revision = self._revision()
+
         data = self._read()
-        key = str(self.checklist)
-        entry = data.get(key, {})
-        completed = set(entry.get("completed", [])) if entry.get("revision") == self.revision else set()
-        completed.add(task_id)
-        data[key] = {"revision": self.revision, "completed": sorted(completed)}
+        self.completed.update(task_ids)
+        data[str(self.checklist)] = {"revision": self.revision, "completed": sorted(self.completed)}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         write_snapshot(self.path, json.dumps(data, indent=2, ensure_ascii=False))
 
@@ -149,7 +167,7 @@ def plan_speckit_batch(
     completed = completed or set()
     pending = [
         task_id for task_id, entry in entries.items()
-        if task_id not in completed and any(not done for done, _ in entry.checks)
+        if task_id not in completed and any(not done for done, _, _ in entry.checks)
     ]
     ready = set(entries) - set(pending)
     ordered = []
@@ -165,7 +183,7 @@ def plan_speckit_batch(
     tasks = []
     for task_id in ordered[:size]:
         entry = entries[task_id]
-        remaining = [description for done, description in entry.checks if not done]
+        remaining = [description for done, description, _ in entry.checks if not done]
         objective = entry.title
         if remaining != [entry.title]:
             objective += "\n" + "\n".join(f"- {description}" for description in remaining)

@@ -73,7 +73,7 @@ During `evoharness run`, enforce the following lifecycle for every task:
 - **Test first:** For a Spec Kit task without an existing acceptance, the agent authors the test in its own phase. The harness must observe a functional failure before delegating implementation. Reuse the same test across retries and keep it as a regression check.
 - **Deterministic Validation:** Run `fast_check`, task-specific `acceptance_cmd` / `--verify`, and global `verify_suite`.
 - **Checkpoint on Pass:** Automatically stage and commit approved implementation changes when configured (`feat(harness): [ID] Title`).
-- **Read-only specifications:** Preserve `specs/`, `.specs/`, and `.specify/`. For Spec Kit, the harness records completions in `.harness/speckit-progress.json`; use the original checklist as input.
+- **Spec Kit handoff:** Agents and validation commands must preserve `specs/`, `.specs/`, and `.specify/`. Only EvoHarness marks approved checkboxes in the selected checklist. The user's regular agent handles the other Spec Kit steps.
 - **Rollback on Exhausted Retries:** Restore only writable paths from the last Git checkpoint. Keep specification directories and EvoHarness state out of rollback.
 
 ### 3. Audit & Evolve Rules (`evoharness audit`)

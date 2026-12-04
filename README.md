@@ -50,9 +50,11 @@ evoharness run --speckit --batch-size 3 --plan-only
 
 Retire `--plan-only` para executar o lote. Sem `--batch-size`, ele seleciona todas as tarefas pendentes. Para escolher outra feature, passe o caminho, como `--speckit "specs/001-feature/tasks.md"`.
 
-Na descoberta automática, o EvoHarness confere se o `tasks.md` fica na pasta da feature indicada pelo Spec Kit. Um `specs/tasks.md` solto não entra nessa seleção. O EvoHarness lê a lista e salva as aprovações em `.harness/speckit-progress.json`. Os checkboxes do documento ficam sob controle do Spec Kit.
+Use `--speckit` quando quiser delegar a implementação das tarefas ao EvoHarness. Ele usa o agente e o modelo configurados em `agent_cmd`. Continue usando seu agente padrão para criar a especificação, o plano e a lista de tarefas, e para as etapas seguintes. Em projetos sem Spec Kit, use `--task` ou `--tasks-file`.
 
-O EvoHarness salva as aprovações em `.harness/speckit-progress.json`. Ao repetir o comando, ele pula as tarefas já aprovadas para a mesma versão dos documentos. Os checkboxes oficiais ficam como estão. As pastas `specs/`, `.specs/` e `.specify/` são fontes de leitura e ficam fora dos commits e do rollback do EvoHarness.
+Na descoberta automática, o EvoHarness confere se o `tasks.md` fica na pasta da feature indicada pelo Spec Kit. Quando uma tarefa passa na validação, o EvoHarness troca seus checkboxes de `[ ]` para `[x]` e preserva o restante do arquivo. Tarefas reprovadas ou bloqueadas ficam pendentes. Na próxima execução, aprovações já registradas em `.harness/speckit-progress.json` são refletidas no checklist se os documentos ainda forem da mesma revisão. A prévia com `--plan-only` só lê os arquivos.
+
+As pastas `specs/`, `.specs/` e `.specify/` ficam fora dos commits automáticos e do rollback do EvoHarness. A marcação no `tasks.md` da feature fica disponível para o Spec Kit na pasta de trabalho.
 
 ### Rodar no OpenCode e interromper
 

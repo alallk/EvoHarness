@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 import pytest
 
+from adapters.speckit_batch import SpecKitProgress
 from harness import _build_run_config, build_parser, main
 from core.models import RunConfig
 from core.harness_files import project_run_lock
@@ -126,7 +127,7 @@ def test_cli_speckit_file_runs_matching_verification_once(tmp_path):
 
     assert main(["run", "--repo", str(repo), "--speckit", "specs/tasks.md", "--verify", verify]) == 0
     assert (repo / ".harness/verified").exists()
-    assert (feature / "tasks.md").read_text(encoding="utf-8").startswith("- [ ]")
+    assert (feature / "tasks.md").read_text(encoding="utf-8").startswith("- [x]")
     assert main(["run", "--repo", str(repo), "--speckit", "specs/tasks.md", "--verify", verify]) == 0
 
 
@@ -163,10 +164,10 @@ def test_cli_speckit_without_path_uses_project_resolver(tmp_path, capsys):
     assert root_tasks.read_text(encoding="utf-8") == "- [ ] T02 Outra lista\n"
 
 
-def test_speckit_resumes_official_checklist_without_writing_to_it(tmp_path, capsys):
+def test_speckit_resumes_using_the_official_checklist(tmp_path, capsys):
     tasks = tmp_path / "specs/tasks.md"
     tasks.parent.mkdir()
-    original = b"- [ ] T001 Primeiro\r\n- [ ] T002 Segundo\r\n\r\nT001 -> T002\r\n"
+    original = b"\xef\xbb\xbf- [ ] T001 Primeiro\r\n- [ ] T002 Segundo\n\r\nT001 -> T002"
     tasks.write_bytes(original)
     args = [
         "run", "--repo", str(tmp_path), "--speckit", "specs/tasks.md", "--batch-size", "1",
@@ -176,17 +177,37 @@ def test_speckit_resumes_official_checklist_without_writing_to_it(tmp_path, caps
 
     assert main(args) == 0
     assert "Tarefa 1/1 [T001] aprovada" in capsys.readouterr().out
+    assert tasks.read_bytes() == original.replace(b"[ ]", b"[x]", 1)
     assert main(args) == 0
     assert "Tarefa 1/1 [T002] aprovada" in capsys.readouterr().out
     assert main(args) == 0
     assert "Nenhuma tarefa pendente" in capsys.readouterr().out
-    assert tasks.read_bytes() == original
+    assert tasks.read_bytes() == original.replace(b"[ ]", b"[x]")
     assert list(tasks.parent.iterdir()) == [tasks]
+
+
+def test_speckit_syncs_legacy_approval_without_running_agent(tmp_path):
+    tasks = tmp_path / "specs/feature/tasks.md"
+    tasks.parent.mkdir(parents=True)
+    original = b"- [ ] T001 Primeiro\r\n"
+    tasks.write_bytes(original)
+    progress = SpecKitProgress(tmp_path, tasks)
+    progress.path.parent.mkdir()
+    progress.path.write_text(json.dumps({
+        str(tasks): {"revision": progress.revision, "completed": ["T001"]},
+    }), encoding="utf-8")
+    args = ["run", "--repo", str(tmp_path), "--speckit", str(tasks), "--batch-size", "1"]
+
+    assert main([*args, "--plan-only"]) == 0
+    assert tasks.read_bytes() == original
+    assert main(args) == 0
+    assert tasks.read_bytes() == original.replace(b"[ ]", b"[x]")
+    assert not (tmp_path / ".harness/run_log.json").exists()
 
 
 @pytest.mark.parametrize("verify_exit", [0, 1])
 @pytest.mark.parametrize("batch_flags", [[], ["--batch-size", "1"]])
-def test_speckit_group_records_only_approved_task_without_writing_checklist(tmp_path, verify_exit, batch_flags):
+def test_speckit_group_marks_only_approved_task(tmp_path, verify_exit, batch_flags):
     tasks = tmp_path / "tasks.md"
     original = (
         b"# Checklist\r\n- [ ] Revisar\r\n"
@@ -206,7 +227,10 @@ def test_speckit_group_records_only_approved_task_without_writing_checklist(tmp_
         "--verify", f'"{sys.executable}" verify.py',
         "--max-retries", "1", "--no-commit", "--no-rollback",
     ]) == verify_exit
-    assert tasks.read_bytes() == original
+    expected = original if verify_exit else original.replace(b"[ ] Iniciar", b"[x] Iniciar").replace(
+        b"[ ] Testar", b"[x] Testar",
+    )
+    assert tasks.read_bytes() == expected
     state = tmp_path / ".harness/speckit-progress.json"
     if verify_exit:
         assert not state.exists()
@@ -238,7 +262,7 @@ def test_speckit_recovers_after_agent_timeout_and_logs_stage_timings(tmp_path):
     ]
 
     assert main(args) == 0
-    assert tasks.read_text(encoding="utf-8").startswith("- [ ]")
+    assert tasks.read_text(encoding="utf-8").startswith("- [x]")
     log_path = repo / ".harness/run_log.json"
     result = json.loads(log_path.read_text(encoding="utf-8"))["results"][0]
     attempt = result["attempts"][0]
@@ -252,7 +276,7 @@ def test_speckit_recovers_after_agent_timeout_and_logs_stage_timings(tmp_path):
     result = json.loads(log_path.read_text(encoding="utf-8"))["results"][0]
     assert result["attempts"] == []
     assert result["preflight_durations_sec"]["acceptance"] >= 0
-    assert tasks.read_text(encoding="utf-8") == revised
+    assert tasks.read_text(encoding="utf-8") == revised.replace("[ ]", "[x]")
 
 
 @pytest.mark.parametrize("errors", ["strict", "surrogateescape"])
@@ -362,7 +386,7 @@ def test_speckit_blocks_when_one_criterion_has_no_evidence(tmp_path, capsys):
 
     (checks / "T001-C02.py").write_text("print('interface comprovada')\n", encoding="utf-8")
     assert main(args) == 0
-    assert tasks.read_text(encoding="utf-8") == original
+    assert tasks.read_text(encoding="utf-8") == original.replace("[ ]", "[x]", 1)
     assert (tmp_path / ".harness/speckit-progress.json").is_file()
 
 
@@ -426,7 +450,7 @@ def test_discovers_acceptance_and_uses_failure_to_retry_with_or_without_speckit(
     ]
     assert main(args) == 0
     if spec_kit:
-        assert tasks.read_text(encoding="utf-8") == original
+        assert tasks.read_text(encoding="utf-8") == original.replace("[ ]", "[x]")
     else:
         assert not tasks.exists()
     log_path = repo / ".harness/run_log.json"

@@ -37,14 +37,14 @@ def project_run_lock(repo: Path):
         yield
 
 
-def write_snapshot(path: Path, contents: str) -> None:
+def write_snapshot(path: Path, contents: str | bytes) -> None:
     temporary = NamedTemporaryFile(
-        mode="w", encoding="utf-8", dir=path.parent, prefix=_TEMP_PREFIX, suffix=".tmp", delete=False,
+        mode="wb", dir=path.parent, prefix=_TEMP_PREFIX, suffix=".tmp", delete=False,
     )
     temporary_path = Path(temporary.name)
     try:
         with temporary:
-            temporary.write(contents)
+            temporary.write(contents.encode("utf-8") if isinstance(contents, str) else contents)
         temporary_path.replace(path)
     finally:
         temporary_path.unlink(missing_ok=True)
