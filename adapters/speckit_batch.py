@@ -29,7 +29,7 @@ class _Entry:
     criteria: list[tuple[str, str, int]] = field(default_factory=list)
 
 
-def _read_entries(lines: list[str]) -> dict[str, _Entry]:
+def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry]:
     grouped = any(_HEADING.match(line) for line in lines)
     entries: dict[str, _Entry] = {}
     current = None
@@ -52,12 +52,16 @@ def _read_entries(lines: list[str]) -> dict[str, _Entry]:
             continue
         checkbox = _CHECKBOX.match(line)
         if not checkbox:
+            if strict and re.match(r"^\s*[-*+]\s*\[", line):
+                raise ValueError(f"Linha {number}: checkbox fora do formato de tarefas suportado.")
             continue
         mark, description = checkbox.groups()
         done = mark.lower() == "x"
         if grouped:
             if current is not None:
                 current.checks.append((done, description, number))
+            elif strict:
+                raise ValueError(f"Linha {number}: checkbox sem tarefa associada.")
             continue
         flat = _FLAT_TASK.match(description)
         if flat:
@@ -79,14 +83,18 @@ class SpecKitProgress:
         if not self.checklist.is_relative_to(repo.resolve()):
             raise ValueError("O arquivo de tarefas do Spec Kit precisa estar dentro do repositório.")
         self.revision = self._revision()
+        self._task_lines = self._signatures(self.checklist.read_bytes())
+        self._context = self._revision(include_checklist=False)
         self.completed: set[str] = set()
         entry = self._read().get(str(self.checklist), {})
         if entry.get("revision") == self.revision:
             self.completed = set(entry.get("completed", []))
 
-    def _revision(self) -> str:
+    def _revision(self, *, include_checklist: bool = True) -> str:
         digest = hashlib.sha256()
         for path in (self.checklist, self.checklist.with_name("spec.md"), self.checklist.with_name("plan.md")):
+            if path == self.checklist and not include_checklist:
+                continue
             digest.update(f"{path.name}\0".encode())
             if path.is_file():
                 digest.update(hashlib.sha256(path.read_bytes()).digest())
@@ -97,10 +105,22 @@ class SpecKitProgress:
             return {}
         return json.loads(self.path.read_text(encoding="utf-8"))
 
-    def complete(self, task_ids: set[str]) -> None:
-        if self.revision != self._revision():
-            raise ValueError("Os documentos mudaram durante o lote. Rode novamente com a nova versão.")
-        original = self.checklist.read_bytes()
+    @staticmethod
+    def _signatures(contents: bytes) -> dict[str, tuple]:
+        lines = contents.decode("utf-8-sig").splitlines()
+        entries = _read_entries(lines)
+        dependencies = _read_dependencies(lines, entries)
+        return {
+            task_id: (
+                lines[entry.line - 1],
+                tuple(lines[number - 1] for _, _, number in entry.checks + entry.criteria),
+                tuple(sorted(dependencies[task_id])),
+            )
+            for task_id, entry in entries.items()
+        }
+
+    @staticmethod
+    def _mark(original: bytes, task_ids: set[str]) -> bytes:
         lines = original.decode("utf-8-sig").splitlines(keepends=True)
         entries = _read_entries([line.rstrip("\r\n") for line in lines])
         for task_id in sorted(task_ids):
@@ -110,20 +130,60 @@ class SpecKitProgress:
                     offset = _CHECKBOX.match(line).start(1)
                     lines[number - 1] = line[:offset] + "x" + line[offset + 1:]
         encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
-        updated = "".join(lines).encode(encoding)
+        return "".join(lines).encode(encoding)
+
+    def publication(self, task_id: str) -> dict:
+        original = self.checklist.read_bytes()
+        self.validate({task_id}, allow_other_edits=True, contents=original)
+        return {
+            "path": str(self.checklist),
+            "context": self._context,
+            "before": hashlib.sha256(original).hexdigest(),
+            "after": hashlib.sha256(self._mark(original, {task_id})).hexdigest(),
+        }
+
+    def recover_publication(self, task_id: str, publication: dict) -> None:
+        contents = self.checklist.read_bytes()
+        digest = hashlib.sha256(contents).hexdigest()
+        if self._context != publication["context"] or digest not in (publication["before"], publication["after"]):
+            raise ValueError("A fonte mudou após o preparo. Reconcilie o checklist antes de retomar.")
+        self.complete({task_id}, allow_other_edits=True, expected=contents)
+
+    def complete(
+        self, task_ids: set[str], *, allow_other_edits: bool = False, expected: bytes | None = None,
+    ) -> None:
+        original = self.checklist.read_bytes()
+        if expected is not None and expected != original:
+            raise ValueError("O checklist mudou durante a recuperação.")
+        self.validate(task_ids, allow_other_edits=allow_other_edits, contents=original)
+        updated = self._mark(original, task_ids)
         if updated == original and task_ids <= self.completed:
             return
         if updated != original:
-            if self.revision != self._revision() or self.checklist.read_bytes() != original:
+            if self.checklist.read_bytes() != original:
                 raise ValueError("Os documentos mudaram durante o lote. Rode novamente com a nova versão.")
             write_snapshot(self.checklist, updated)
             self.revision = self._revision()
+            signatures = self._signatures(updated)
+            self._task_lines.update({task_id: signatures[task_id] for task_id in task_ids})
 
         data = self._read()
         self.completed.update(task_ids)
         data[str(self.checklist)] = {"revision": self.revision, "completed": sorted(self.completed)}
         self.path.parent.mkdir(parents=True, exist_ok=True)
         write_snapshot(self.path, json.dumps(data, indent=2, ensure_ascii=False))
+
+    def validate(
+        self, task_ids: set[str], *, allow_other_edits: bool = False, contents: bytes | None = None,
+    ) -> None:
+        if not allow_other_edits and self.revision != self._revision():
+            raise ValueError("Os documentos mudaram durante o lote. Rode novamente com a nova versão.")
+        if allow_other_edits and self._context != self._revision(include_checklist=False):
+            raise ValueError("A especificação ou o plano mudaram durante o lote.")
+        current = self._signatures(self.checklist.read_bytes() if contents is None else contents)
+        for task_id in task_ids:
+            if task_id not in current or self._task_lines.get(task_id) != current[task_id]:
+                raise ValueError(f"A linha da tarefa {task_id} mudou em {self.checklist}.")
 
 
 def _expand_references(text: str, known: set[str]) -> set[str]:
@@ -156,13 +216,13 @@ def _read_dependencies(lines: list[str], entries: dict[str, _Entry]) -> dict[str
 
 
 def plan_speckit_batch(
-    path: Path, size: int | None, verify_cmd: str = "", *, completed: set[str] | None = None,
+    path: Path, size: int | None, verify_cmd: str = "", *, completed: set[str] | None = None, strict: bool = False,
 ) -> list[Task]:
     """Seleciona até size tarefas, usando a ordem do documento para desempates."""
     if size is not None and size < 1:
         raise ValueError("--batch-size precisa ser maior que zero.")
     lines = path.read_text(encoding="utf-8-sig").splitlines()
-    entries = _read_entries(lines)
+    entries = _read_entries(lines, strict=strict)
     dependencies = _read_dependencies(lines, entries)
     completed = completed or set()
     pending = [
@@ -170,6 +230,7 @@ def plan_speckit_batch(
         if task_id not in completed and any(not done for done, _, _ in entry.checks)
     ]
     ready = set(entries) - set(pending)
+    initially_ready = ready.copy()
     ordered = []
     while pending:
         next_task = next((task_id for task_id in pending if dependencies[task_id] <= ready), None)
@@ -193,9 +254,16 @@ def plan_speckit_batch(
             objective=objective,
             context_files=list(dict.fromkeys(_FILE.findall(objective) + shared)),
             acceptance_cmd=verify_cmd,
-            origin=SourceReference(str(path), task_id, entry.line),
+            dependencies=sorted(dependencies[task_id] - initially_ready),
+            origin=SourceReference(str(path), task_id, entry.line, lines[entry.line - 1]),
+            source_format="speckit",
+            original_text="\n".join(dict.fromkeys([
+                lines[entry.line - 1], *(lines[number - 1] for _, _, number in entry.checks + entry.criteria),
+            ])),
             criteria=[
-                AcceptanceCriterion(criterion_id, description, origin=SourceReference(str(path), task_id, number))
+                AcceptanceCriterion(
+                    criterion_id, description, origin=SourceReference(str(path), task_id, number, lines[number - 1]),
+                )
                 for criterion_id, description, number in entry.criteria
             ],
         ))

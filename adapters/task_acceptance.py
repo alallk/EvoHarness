@@ -1,5 +1,6 @@
 """Descoberta de aceites por convenção, separada da orquestração."""
 
+import ast
 import re
 import sys
 from pathlib import Path
@@ -52,3 +53,42 @@ def test_authoring_instructions(repo: Path, task_id: str) -> str:
         "nativa do projeto. Retorne 0 se o cenário passar, 1 se a expectativa funcional falhar "
         "e 2 em caso de dependência ou configuração ausente."
     )
+
+
+def new_test_has_assertion(repo: Path, paths: set[str]) -> bool:
+    """Reconhece asserções estruturais nos formatos usados pela descoberta nativa."""
+    for name in sorted(paths):
+        path = repo / name
+        if not path.is_file() or not name.startswith("tests/"):
+            continue
+        content = path.read_text(encoding="utf-8", errors="replace")
+        if path.suffix == ".py":
+            try:
+                nodes = ast.walk(ast.parse(content))
+                for node in nodes:
+                    if isinstance(node, ast.Assert):
+                        test = node.test
+                        if isinstance(test, ast.Compare) and all(
+                            ast.dump(test.left) == ast.dump(operand) for operand in test.comparators
+                        ):
+                            continue
+                        if any(isinstance(value, (ast.Name, ast.Call, ast.Attribute)) for value in ast.walk(test)):
+                            return True
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                        if (
+                            node.func.attr.startswith("assert")
+                            and any(not isinstance(argument, ast.Constant) for argument in node.args)
+                            and (len(node.args) < 2 or ast.dump(node.args[0]) != ast.dump(node.args[1]))
+                        ):
+                            return True
+            except SyntaxError:
+                pass
+        elif path.suffix == ".js":
+            for match in re.finditer(r"^\s*assert(?:\.[A-Za-z]+)?\s*\(([^\n]+)\)", content, re.MULTILINE):
+                operands = [operand.strip() for operand in match[1].split(",", 2)]
+                if (len(operands) < 2 or operands[0] != operands[1]) and not all(
+                    re.fullmatch(r"""true|false|null|undefined|\d+(?:\.\d+)?|(['"]).*\1""", operand)
+                    for operand in operands[:2]
+                ):
+                    return True
+    return False

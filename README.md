@@ -111,6 +111,28 @@ Um teste de **aceite** verifica o resultado pedido por uma tarefa. Uma **suíte 
 
 Se o agente atingir o limite de tempo, o EvoHarness pode testar o trabalho que ele deixou e aprovar a tarefa se o aceite e as demais verificações passarem.
 
+### Executar em uma branch isolada
+
+```powershell
+evoharness run --isolated --task "Corrigir o resultado da calculadora" --verify "pytest -q tests/test_calculadora.py"
+evoharness run --isolated --speckit --batch-size 1
+evoharness run --resume ID_DA_EXECUCAO
+```
+
+`--isolated` exige um repositório Git com commit inicial, branch ativa e árvore limpa. Cada tarefa usa uma branch e uma worktree próprias. O agente encerra com um envelope JSON contendo `status_proposto`, `arquivos_alterados`, `resumo_alteracao` e `hipotese_ou_duvida`. O EvoHarness confere os caminhos com o Git, aplica os limites do diff, executa novamente os aceites sobre a árvore candidata e integra via fast-forward. No Spec Kit, atualiza o checklist depois da integração e mantém a marcação como alteração local.
+
+`--non-interactive` também ativa a execução isolada e exige um caminho de validação executável, incluindo descoberta e criação de aceites com `--tdd` ou Spec Kit. Use `{prompt_file}` no comando do agente. O orçamento de contexto é medido em caracteres. Em caso de conflito, consulte o registro em `.harness/state/` e a worktree indicada no relatório. `--resume` recupera a publicação de um candidato já validado, incluindo o checklist e a limpeza da branch.
+
+O perfil `host` é o padrão. No Linux com Bubblewrap, `--execution-profile sandbox` ativa a execução isolada e coloca agente e aceites em namespaces sem rede, com a worktree gravável e diretórios de runtime do sistema somente para leitura. O agente precisa funcionar offline com os recursos disponíveis na worktree e no runtime.
+
+Quando há uma intenção de rollback gravada, `--resume` restaura o checkpoint da tentativa interrompida. Uma execução parcial pode ser retomada com o mesmo ID se o contrato, o commit base, a fonte e a árvore preservada continuarem correspondendo ao registro.
+
+Em uma sessão isolada interativa, um comando de aceite fora da allowlist exige aprovação registrada, válida para a tarefa atual. Em execução desassistida ele fica inconclusivo.
+
+No YAML, `dependencies` lista IDs de pré-requisitos e `allowed_paths` lista padrões de caminhos autorizados para o diff isolado. Um critério com `required: false` tem seu resultado registrado e pode permanecer sem evidência. O objetivo da tarefa continua exigindo aceite. Use `--batch-policy skip-dependents` para continuar pelas tarefas independentes ou `--batch-policy fail-fast` para parar na primeira falha.
+
+Para um critério subjetivo em YAML, use `human_review: true` sem `acceptance_cmd`. Em um terminal interativo com `--isolated`, a decisão é registrada junto ao identificador da árvore candidata. `--non-interactive` rejeita essas tarefas antes de criar a branch.
+
 ### Verificar mais de um critério
 
 Se a tarefa tiver dois critérios, você pode guardar um teste para cada um:
@@ -160,6 +182,12 @@ Edite `.harness/config.yaml` dentro do projeto. Estas são as opções mais usad
 | `auto_commit` | Se o EvoHarness cria um commit ao aprovar uma tarefa. |
 | `rollback_on_fail` | Se restaura os arquivos graváveis ao esgotar as tentativas. |
 | `keep_runs` | Quantas rodadas antigas guarda. O padrão é 20. |
+| `isolated` | Ativa branches e worktrees dedicadas por tarefa. `init` grava `true`; configurações antigas que omitem a chave mantêm o fluxo anterior. |
+| `max_changed_files` | Limite de arquivos por tentativa isolada. Padrão 20. |
+| `max_changed_lines` | Limite da soma de linhas adicionadas e removidas. Padrão 1000. |
+| `max_subdivisions` | Níveis de subdivisão de critérios quando uma tentativa isolada excede contexto ou diff. Padrão 2. |
+| `allowed_commands` | Comandos literais de aceite declarados em arquivos de tarefas autorizados no perfil isolado. `--verify`, verificações do projeto e aceites descobertos pelos adaptadores já são autorizados. |
+| `execution_profile` | `host` por padrão. `sandbox` exige Linux com Bubblewrap. |
 
 `verify_suite: ""` é válido. Com Spec Kit ou TDD, o EvoHarness tenta encontrar uma suíte se o campo estiver vazio. Para definir uma na criação da configuração, use `init --verify-suite "npm test"`, por exemplo.
 
@@ -175,6 +203,10 @@ Nesse exemplo, o EvoHarness seleciona uma tarefa, tenta até três vezes por rod
 Veja todas as opções em `evoharness run --help` ou consulte o [exemplo de configuração](core/assets/config.example.yaml).
 
 ## Ver logs e melhorar as próximas rodadas
+
+Use `evoharness audit --history` para consolidar falhas recorrentes por fase e levantar hipóteses com base nas execuções arquivadas. O relatório fica em `.harness/history-audit.md`.
+
+`evoharness audit --benchmark BASE.json CANDIDATO.json CAOS.xml` compara rodadas equivalentes e evidências JUnit de caos. O resultado exige menos chamadas ao agente, nenhuma tarefa antes aprovada regressando e os casos `merge_conflict`, `malformed_json`, `orphan_timeout` e `concurrent_checklist` aprovados no relatório. Os artefatos versionados por hash ficam em `.harness/benchmarks/`. A promoção de orientações continua sujeita a aprovação explícita.
 
 `.harness/run_log.json` guarda a rodada mais recente. O histórico fica em `.harness/runs/`. Use `keep_runs: 0` se quiser guardar só o último log. O progresso do Spec Kit fica em outro arquivo e continua disponível para retomar as tarefas.
 

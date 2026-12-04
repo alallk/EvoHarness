@@ -65,6 +65,13 @@ Set `max_context_chars` to `12000`-`16000` when running local models on 8 GB VRA
 
 ### 2. Verify Atomic Guarantees
 
+Use `evoharness run --isolated` for a dedicated Git branch and worktree per task. Start from a clean Git tree. Configure the agent to return only the requested JSON envelope. Check the execution record under `.harness/state/` when integration is interrupted. Use `evoharness run --resume ID` to finish publishing a previously validated candidate.
+
+Use `--batch-policy skip-dependents` to keep processing independent tasks after a failure. Backlog YAML can declare prerequisites in `dependencies`, allowed diff paths in `allowed_paths`, and optional criteria with `required: false`.
+Mark subjective criteria with `human_review: true` for an interactive isolated run. Use `audit --history` to inspect recurring failures across archived runs.
+Use `--execution-profile sandbox` on Linux with Bubblewrap for offline agent and acceptance processes.
+Use `audit --benchmark BASE.json CANDIDATE.json CHAOS.xml` to archive the outcome of a benchmark comparison before reviewing a policy or prompt change.
+
 When asked to run a batch from an interactive agent session, launch one EvoHarness command and let it manage task selection, retries, and validation. Use its exit status and recorded task results to report completion. If the shell returns while the process is still in the background, report the run as active or unconfirmed until its final result is available. Avoid launching another run, calling a worker CLI directly, or implementing tasks alongside EvoHarness.
 
 During `evoharness run`, enforce the following lifecycle for every task:

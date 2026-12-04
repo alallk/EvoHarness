@@ -16,6 +16,7 @@ from pathlib import Path
 
 from adapters.process import run_shell
 from adapters.protected_paths import ProtectedPathError, preserve_specifications
+from adapters.sandbox import sandbox_command
 
 
 _OPENCODE_COMMAND = re.compile(r'^(?:"[^"]*[\\/])?opencode(?:\.(?:exe|cmd|bat))?"?\s+run\b', re.IGNORECASE)
@@ -55,11 +56,13 @@ class AgentRunner:
     def __init__(
         self, repo_path: Path, command_template: str, timeout_sec: int = 180,
         *, on_output: Callable[[str], None] | None = None,
+        sandbox: str = "",
     ):
         self.repo_path = Path(repo_path)
         self.command_template = command_template
         self.timeout_sec = timeout_sec
         self.on_output = on_output
+        self.sandbox = sandbox
 
     def _build_command(self, prompt: str, prompt_file_path: Path) -> str:
         """
@@ -118,7 +121,8 @@ class AgentRunner:
 
             cmd = self._build_command(prompt, tmp_path)
             with preserve_specifications(self.repo_path):
-                proc = run_shell(cmd, self.repo_path, self.timeout_sec, handle_output)
+                invocation = sandbox_command(self.sandbox, self.repo_path, cmd, tmp_path) if self.sandbox else cmd
+                proc = run_shell(invocation, self.repo_path, self.timeout_sec, handle_output)
             elapsed = round(time.perf_counter() - start_time, 3)
             return AgentResult(
                 success=(proc.returncode == 0),

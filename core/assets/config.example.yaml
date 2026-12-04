@@ -28,6 +28,16 @@ verify_suite: ""
 # Rodadas arquivadas em .harness/runs. Zero mantém apenas run_log.json.
 keep_runs: 20
 
+# Execução em branch e worktree Git por tarefa, com integração em fast-forward.
+isolated: true
+max_changed_files: 20
+max_changed_lines: 1000
+max_subdivisions: 2
+# Aceites shell declarados em arquivos de tarefas que o perfil isolado pode executar.
+allowed_commands: []
+# Use sandbox em Linux para agente e testes offline via Bubblewrap.
+execution_profile: host
+
 # Tentativas por rodada (1 tentativa inicial + retentativas com log de erro).
 max_retries: 9
 # Recomeços adicionais por tarefa, com rollback antes de cada recomeço.

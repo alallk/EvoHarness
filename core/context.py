@@ -13,6 +13,10 @@ from adapters.task_acceptance import test_authoring_instructions
 from core.models import RunConfig, Task
 
 
+class ContextBudgetExceeded(ValueError):
+    """O conteúdo obrigatório não cabe na chamada ao agente."""
+
+
 class ContextBuilder:
     """
     <summary>
@@ -126,6 +130,8 @@ class ContextBuilder:
         constraints = list(task.constraints)
         constraints.extend(f"Preservar: {item}" for item in task.preserve)
         constraints.extend(f"Fora do escopo: {item}" for item in task.out_of_scope)
+        if task.allowed_paths:
+            constraints.append("Caminhos permitidos no diff: " + ", ".join(task.allowed_paths))
         constraints.append("Leia specs/, .specs/ e .specify/ como referência. Preserve todos os arquivos dessas pastas.")
         constraints.extend(f"Preserve o arquivo reservado ao orquestrador: {path}" for path in task.protected_files)
         constraints_text = "\n".join(f"- {constraint}" for constraint in constraints)
@@ -161,7 +167,7 @@ class ContextBuilder:
         files_budget = max(1000, config.max_context_chars - overhead)
         context_text = self._collect_context_files(task.context_files, files_budget)
 
-        return (
+        rendered = (
             template.replace("{rules}", rules_text)
             .replace("{task_id}", task.id)
             .replace("{title}", task.title)
@@ -170,3 +176,16 @@ class ContextBuilder:
             .replace("{context}", context_text)
             .replace("{previous_error}", error_text)
         )
+        if not config.isolated:
+            return rendered
+        envelope = (
+            '\nResponda exclusivamente com JSON com os campos status_proposto '
+            '(alteracao_aplicada, bloqueio_encontrado ou informacao_insuficiente), '
+            'arquivos_alterados (lista de caminhos relativos), resumo_alteracao '
+            '(texto curto) e hipotese_ou_duvida (texto ou null).\n'
+        )
+        if len(rendered) + len(envelope) > config.max_context_chars:
+            rendered = rendered.replace(context_text, "Consulte arquivos relevantes no workspace.", 1)
+        if len(rendered) + len(envelope) > config.max_context_chars:
+            raise ContextBudgetExceeded("O contexto obrigatório excede max_context_chars.")
+        return rendered + envelope

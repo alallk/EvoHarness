@@ -1,0 +1,216 @@
+import json
+import subprocess
+import sys
+
+import pytest
+
+from adapters.speckit_batch import SpecKitProgress
+from adapters.sandbox import sandbox_command
+from adapters.task_acceptance import new_test_has_assertion
+from adapters.verifier import Verifier
+from core import isolated
+from core.isolated import original_state
+from core.loop import _agent_envelope
+from harness import main
+
+
+def _git(repo, *args):
+    return subprocess.run(
+        ["git", *args], cwd=repo, check=True, capture_output=True, text=True,
+    ).stdout.strip()
+
+
+@pytest.mark.parametrize("failure", ["none", "publication", "merge_conflict", "rollback"])
+def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, monkeypatch, failure):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    (repo / "tasks.md").write_text("- [ ] T01 Atualizar resultado\n", encoding="utf-8")
+    (repo / "result.txt").write_text("old", encoding="utf-8")
+    (repo / "verify.py").write_text(
+        "from pathlib import Path\nraise SystemExit(Path('result.txt').read_text() != 'new')\n",
+        encoding="utf-8",
+    )
+    (repo / "agent.py").write_text(
+        "from pathlib import Path\n"
+        "import json\n"
+        "Path('result.txt').write_text('new')\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', "
+        "arquivos_alterados=['result.txt'], resumo_alteracao='Atualizado', hipotese_ou_duvida=None)))\n",
+        encoding="utf-8",
+    )
+    if failure == "rollback":
+        with (repo / "agent.py").open("a", encoding="utf-8") as handle:
+            handle.write(
+                f"marker = Path({str(tmp_path / 'agent-ran')!r})\n"
+                "if not marker.exists():\n"
+                "    marker.touch()\n"
+                "    print('saída fora do envelope')\n"
+            )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base")
+    branch = _git(repo, "branch", "--show-current")
+    base = _git(repo, "rev-parse", "HEAD")
+    args = [
+        "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--verify", f'"{sys.executable}" verify.py',
+    ]
+    if failure == "rollback":
+        restore = Verifier.restore_tree
+
+        def interrupted_rollback(*args):
+            raise RuntimeError("rollback interrompido")
+
+        monkeypatch.setattr(Verifier, "restore_tree", interrupted_rollback)
+        assert main(args) == 1
+        state_path, = (repo / ".harness/state").glob("*.json")
+        assert json.loads(state_path.read_text(encoding="utf-8"))["transition"] == "restoring_step"
+        monkeypatch.setattr(Verifier, "restore_tree", restore)
+        assert main(["run", "--repo", str(repo), "--resume", state_path.stem]) == 1
+        state = json.loads(state_path.read_text(encoding="utf-8"))
+        assert state["transition"] == "partial"
+        assert _git(state["worktree"], "status", "--porcelain") == ""
+        assert _git(repo, "rev-parse", "HEAD") == base
+        assert main(["run", "--repo", str(repo), "--resume", state_path.stem]) == 0
+        assert _git(repo, "show", "HEAD:result.txt") == "new"
+        assert (repo / "tasks.md").read_text(encoding="utf-8").startswith("- [x]")
+        return
+    if failure == "merge_conflict":
+        git = isolated.git
+
+        def refuse_merge(repo, *args):
+            if args[0] == "merge":
+                raise RuntimeError("fast-forward recusado")
+            return git(repo, *args)
+
+        monkeypatch.setattr(isolated, "git", refuse_merge)
+        assert main(args) == 1
+        assert _git(repo, "rev-parse", "HEAD") == base
+        assert (repo / "tasks.md").read_text(encoding="utf-8").startswith("- [ ]")
+        assert _git(repo, "branch", "--list", "evoharness/*")
+        return
+    if failure == "publication":
+        recover = SpecKitProgress.recover_publication
+
+        def fail_publication(*args):
+            raise ValueError("publicação interrompida")
+
+        monkeypatch.setattr(SpecKitProgress, "recover_publication", fail_publication)
+        assert main(args) == 1
+        assert (repo / "tasks.md").read_text(encoding="utf-8").startswith("- [ ]")
+        assert _git(repo, "show", "HEAD:result.txt") == "new"
+        state_path, = (repo / ".harness/state").glob("*.json")
+        monkeypatch.setattr(SpecKitProgress, "recover_publication", recover)
+        assert main(["run", "--repo", str(repo), "--resume", state_path.stem]) == 0
+    else:
+        assert main(args) == 0
+    assert _git(repo, "branch", "--show-current") == branch
+    assert _git(repo, "rev-parse", "HEAD") != base
+    assert _git(repo, "show", "HEAD:result.txt") == "new"
+    assert (repo / "tasks.md").read_text(encoding="utf-8").startswith("- [x]")
+    assert _git(repo, "show", "HEAD:tasks.md").startswith("- [ ]")
+    state_path, = (repo / ".harness/state").glob("*.json")
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["transition"] == "completed"
+    assert _git(repo, "branch", "--list", "evoharness/*") == ""
+
+
+def test_speckit_isolated_update_preserves_edits_to_other_tasks(tmp_path):
+    path = tmp_path / "tasks.md"
+    path.write_text("- [ ] T01 Primeira\n- [ ] T02 Outra\n", encoding="utf-8")
+    progress = SpecKitProgress(tmp_path, path)
+    path.write_text("- [ ] T01 Primeira\n- [ ] T02 Editada\n", encoding="utf-8")
+    progress.complete({"T01"}, allow_other_edits=True)
+    assert path.read_text(encoding="utf-8") == "- [x] T01 Primeira\n- [ ] T02 Editada\n"
+
+
+def test_isolated_rejects_dirty_repository_before_creating_branch(tmp_path):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    _git(tmp_path, "commit", "--allow-empty", "-m", "base")
+    (tmp_path / "local.txt").write_text("trabalho local", encoding="utf-8")
+    with pytest.raises(ValueError, match="alterações locais"):
+        original_state(tmp_path)
+    assert _git(tmp_path, "branch", "--list", "evoharness/*") == ""
+    assert (tmp_path / "local.txt").read_text(encoding="utf-8") == "trabalho local"
+
+
+def test_sandbox_passes_command_as_data_to_an_offline_namespace(tmp_path):
+    workspace = tmp_path / "worktree"
+    prompt = tmp_path / "prompt with spaces.md"
+    command = 'agent < "prompt with spaces.md"'
+    argv = sandbox_command("bwrap", workspace, command, prompt)
+    assert "--unshare-all" in argv
+    assert "--clearenv" in argv
+    bind = argv.index("--bind")
+    assert argv[bind + 1:bind + 3] == [str(workspace.resolve())] * 2
+    assert argv[-7:] == ["--ro-bind", str(prompt), str(prompt), "--", "/bin/sh", "-c", command]
+
+
+def test_isolated_splits_an_oversized_diff_by_criterion(tmp_path):
+    repo = tmp_path
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    executable = f'"{sys.executable}"'
+    (repo / "verify.py").write_text(
+        "from pathlib import Path\nimport sys\n"
+        "raise SystemExit(Path(sys.argv[1]).read_text() != 'ok')\n", encoding="utf-8",
+    )
+    (repo / "agent.py").write_text(
+        "from pathlib import Path\nimport json, sys\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "files = [name for label, name in [('C1', 'a.txt'), ('C2', 'b.txt')] if f'[{label}]' in prompt]\n"
+        "for name in files: Path(name).write_text('ok')\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=files, "
+        "resumo_alteracao='Atualizado', hipotese_ou_duvida=None)))\n", encoding="utf-8",
+    )
+    commands = [f"{executable} verify.py {name}" for name in ("a.txt", "b.txt")]
+    for name in ("a.txt", "b.txt"):
+        (repo / name).write_text("antes", encoding="utf-8")
+    (repo / "tasks.yaml").write_text(
+        "tasks:\n- id: T01\n  objective: Atualizar os resultados\n  criteria:\n"
+        + "".join(
+            f"  - id: C{i}\n    description: Atualizar resultado {i}\n"
+            f"    acceptance_cmd: '{command}'\n"
+            for i, command in enumerate(commands, start=1)
+        ), encoding="utf-8",
+    )
+    config = repo / "evo.yaml"
+    config.write_text(
+        "max_changed_files: 1\nallowed_commands:\n"
+        + "".join(f"- '{command}'\n" for command in commands), encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base")
+    assert main([
+        "run", "--repo", str(repo), "--isolated", "--tasks-file", "tasks.yaml",
+        "--config", str(config), "--agent-cmd", f'{executable} agent.py "{{prompt_file}}"',
+    ]) == 0
+    assert [_git(repo, "show", f"HEAD:{path}") for path in ("a.txt", "b.txt")] == ["ok", "ok"]
+    state_path, = (repo / ".harness/state").glob("*.json")
+    state = json.loads(state_path.read_text(encoding="utf-8"))
+    assert state["plan"] == [["C1"], ["C2"]]
+
+
+def test_malformed_json():
+    stage, _ = _agent_envelope("resultado: pronto", {"result.txt"})
+    assert stage == "agent_format"
+    stage, _ = _agent_envelope(json.dumps({
+        "status_proposto": "alteracao_aplicada", "arquivos_alterados": [],
+        "resumo_alteracao": "Pronto", "hipotese_ou_duvida": None,
+    }), {"result.txt"})
+    assert stage == "agent_scope"
+
+
+def test_assertion_audit_rejects_trivial_python_test(tmp_path):
+    path = tmp_path / "tests/test_behavior.py"
+    path.parent.mkdir()
+    path.write_text("def test_behavior():\n    assert value == value\n", encoding="utf-8")
+    assert not new_test_has_assertion(tmp_path, {"tests/test_behavior.py"})
+    path.write_text("def test_behavior():\n    assert calculate() == 7\n", encoding="utf-8")
+    assert new_test_has_assertion(tmp_path, {"tests/test_behavior.py"})

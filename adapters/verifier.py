@@ -16,9 +16,11 @@ from pathlib import Path
 
 from adapters.process import run_shell
 from adapters.protected_paths import PROTECTED_DIRECTORIES, WRITABLE_PATHSPEC, ProtectedPathError, preserve_specifications
+from adapters.sandbox import sandbox_command
+from core.redaction import redact
 
 
-_GIT_PATHS = (*WRITABLE_PATHSPEC, ":(exclude,glob,icase).harness/**")
+_GIT_PATHS = (*WRITABLE_PATHSPEC, ":(exclude,icase).harness", ":(exclude,glob,icase).harness/**")
 
 
 @dataclass
@@ -50,10 +52,21 @@ class Verifier:
     <param name="timeout_sec">Tempo limite máximo em segundos para cada comando de verificação.</param>
     """
 
-    def __init__(self, repo_path: Path, max_log_lines: int = 120, timeout_sec: int = 180):
+    def __init__(
+        self, repo_path: Path, max_log_lines: int = 120, timeout_sec: int = 180,
+        *, allowed_commands: set[str] | None = None,
+        sandbox: str = "",
+    ):
         self.repo_path = Path(repo_path)
         self.max_log_lines = max_log_lines
         self.timeout_sec = timeout_sec
+        self.allowed_commands = allowed_commands
+        self.sandbox = sandbox
+
+    def permit_discovered_command(self, command: str) -> str:
+        if command and self.allowed_commands is not None:
+            self.allowed_commands.add(command.strip())
+        return command
 
     def sanitize_output(self, raw_output: str) -> str:
         """
@@ -64,7 +77,7 @@ class Verifier:
         <param name="raw_output">Saída bruta capturada do comando de verificação.</param>
         <returns>Texto sanitizado dentro do limite configurado de linhas.</returns>
         """
-        lines = raw_output.strip().splitlines()
+        lines = redact(raw_output).strip().splitlines()
         if len(lines) <= self.max_log_lines:
             return "\n".join(lines)
 
@@ -88,15 +101,21 @@ class Verifier:
         """
         if not cmd or not cmd.strip():
             return CheckResult(passed=True, exit_code=0, output="", duration_sec=0.0)
+        if self.allowed_commands is not None and cmd.strip() not in self.allowed_commands:
+            return CheckResult(False, 2, "Comando de aceite ausente de allowed_commands.", 0.0)
 
         start = time.perf_counter()
         try:
             with preserve_specifications(self.repo_path):
-                proc = run_shell(cmd, self.repo_path, self.timeout_sec)
+                invocation = sandbox_command(self.sandbox, self.repo_path, cmd) if self.sandbox else cmd
+                proc = run_shell(invocation, self.repo_path, self.timeout_sec)
             elapsed = round(time.perf_counter() - start, 3)
+            exit_code = proc.returncode
+            if self.sandbox and proc.stdout.lstrip().startswith("bwrap:"):
+                exit_code = 2
             return CheckResult(
-                passed=(proc.returncode == 0),
-                exit_code=proc.returncode,
+                passed=(exit_code == 0),
+                exit_code=exit_code,
                 output=self.sanitize_output(proc.stdout),
                 duration_sec=elapsed,
             )
@@ -173,6 +192,35 @@ class Verifier:
                     snapshot[relative.as_posix()] = file_digest(stream, "sha256").hexdigest()
         return snapshot
 
+    def git_output(self, *args: str) -> str:
+        result = subprocess.run(
+            ["git", *args], cwd=self.repo_path, capture_output=True, encoding="utf-8", errors="replace",
+        )
+        if result.returncode:
+            raise RuntimeError(result.stderr.strip() or f"Falha em git {args[0]}.")
+        return result.stdout
+
+    def snapshot_tree(self) -> str:
+        self.git_output("add", "-A")
+        return self.git_output("write-tree").strip()
+
+    def changed_paths(self, before: str, after: str) -> set[str]:
+        return set(self.git_output("diff", "--no-renames", "--name-only", "-z", before, after).split("\0")[:-1])
+
+    def changed_lines(self, before: str, after: str) -> int:
+        numbers = self.git_output("diff", "--numstat", "-z", "--no-renames", before, after)
+        total = 0
+        for item in filter(None, numbers.split("\0")):
+            added, removed, _ = item.split("\t", 2)
+            if added == "-" or removed == "-":
+                raise ValueError("Alteração binária sem verificação de escopo.")
+            total += int(added) + int(removed)
+        return total
+
+    def restore_tree(self, tree: str) -> None:
+        self.git_output("add", "-A")
+        self.git_output("read-tree", "--reset", "-u", tree)
+
     def checkpoint(self, message: str) -> bool:
         """
         <summary>
@@ -182,12 +230,19 @@ class Verifier:
         <param name="message">Mensagem descritiva do commit de checkpoint.</param>
         <returns>True se um novo commit foi criado com sucesso; False caso contrário.</returns>
         """
-        if not self.has_changes():
+        status = self.git_output(
+            "status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--", *_GIT_PATHS,
+        )
+        paths = [f":(literal){line[3:]}" for line in status.split("\0") if line]
+        if not paths:
             return False
+        path_options = ["--pathspec-from-file=-", "--pathspec-file-nul"]
+        path_input = "\0".join(paths) + "\0"
 
         add_res = subprocess.run(
-            ["git", "add", "-A", "--", *_GIT_PATHS],
+            ["git", "add", "-A", *path_options],
             cwd=self.repo_path,
+            input=path_input,
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -198,8 +253,9 @@ class Verifier:
 
         with preserve_specifications(self.repo_path):
             commit_res = subprocess.run(
-                ["git", "commit", "--only", "-m", message, "--", *_GIT_PATHS],
+                ["git", "commit", "--only", "-m", message, *path_options],
                 cwd=self.repo_path,
+                input=path_input,
                 capture_output=True,
                 text=True,
                 encoding="utf-8",
