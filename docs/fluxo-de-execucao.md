@@ -34,6 +34,15 @@ flowchart TD
     I -->|"Continua inconclusiva"| J
     G --> L["Validar aceites e demais verificações"]
     G -->|"Agente pede reinício disponível"| A
+    D -->|"Agente propõe pré-requisito"| R{"Proposta válida e dentro da cota?"}
+    H -->|"Agente propõe pré-requisito"| R
+    G -->|"Agente propõe pré-requisito"| R
+    R -->|"Sim"| S["Executar atividade interna e conferir seu aceite"]
+    R -->|"Não"| J
+    S -->|"Descobriu outra dependência"| R
+    S -->|"Aceite aprovado"| T["Recomeçar pela validação inicial da atividade pai"]
+    S -->|"Aceite sem aprovação"| J
+    T --> A
     L -->|"Passou"| K
     L -->|"Falha com tentativas disponíveis"| G
     L -->|"Aceite obrigatório inconclusivo"| J
@@ -52,6 +61,12 @@ O registro `.harness/version.json` guarda a versão do pacote e o commit de orig
 Cada chamada ao agente e cada comando de validação usa a soma de `timeout_sec` e `extend_timeout_sec`. `--timeout` substitui o limite base e `--extend-timeout` substitui os segundos adicionais. O adicional padrão é zero.
 
 Com `agent_restart: true`, o agente pode pedir reinícios em qualquer etapa que o chame, até o limite de `max_agent_restarts` por tarefa. O padrão do limite é `1`. O EvoHarness registra cada decisão aceita como `agent_restart`, volta ao início da tarefa e revalida o estado atual dos arquivos. A próxima chamada recebe um prompt novo, com o resultado dessa validação.
+
+### Atividades internas
+
+A proposta interna identifica o critério obrigatório que ela destrava, o objetivo, o motivo e o comando para conferir o resultado. A chamada do agente pai termina antes de o filho rodar. O limite `max_internal_tasks` vale para toda a cadeia e tem padrão `3`. Cada proposta aceita consome uma vaga. Com `0`, o agente segue o fluxo comum.
+
+Quando o filho passa no aceite, o EvoHarness recomeça a atividade pai pela validação inicial no estado atual dos arquivos. Caso precise chamar o agente, usa um novo prompt com a evidência obtida. Se uma dependência falhar ou a cota impedir sua criação, a atividade original fica pendente. O log mantém os vínculos entre pais e filhos e as respectivas evidências. A aprovação e a publicação pertencem à tarefa original.
 
 ### Diagnóstico do aceite
 

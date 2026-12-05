@@ -117,6 +117,9 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
     max_agent_restarts = file_cfg.get("max_agent_restarts", RunConfig.max_agent_restarts)
     if type(max_agent_restarts) is not int or max_agent_restarts < 0:
         raise ValueError("max_agent_restarts deve ser um número inteiro maior ou igual a zero.")
+    max_internal_tasks = file_cfg.get("max_internal_tasks", RunConfig.max_internal_tasks)
+    if type(max_internal_tasks) is not int or max_internal_tasks < 0:
+        raise ValueError("max_internal_tasks deve ser um número inteiro maior ou igual a zero.")
     auto_commit = args.commit if args.commit is not None else bool(file_cfg.get("auto_commit", True))
     rollback_on_fail = args.rollback if args.rollback is not None else bool(file_cfg.get("rollback_on_fail", True))
     rules_files = file_cfg.get("rules_files", ["AGENTS.md", "CLAUDE.md", "constitution.md"])
@@ -148,6 +151,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         timeout_sec=timeout_sec,
         agent_restart=agent_restart,
         max_agent_restarts=max_agent_restarts,
+        max_internal_tasks=max_internal_tasks,
         auto_commit=auto_commit,
         rollback_on_fail=rollback_on_fail,
         rules_files=list(rules_files),

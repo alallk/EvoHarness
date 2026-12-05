@@ -129,7 +129,13 @@ class IsolatedLoop(OrchestratorLoop):
             self.config, auto_commit=False,
             max_agent_restarts=max(0, self.config.max_agent_restarts - used_agent_restarts),
         )
-        worker = OrchestratorLoop(worktree, worker_config, progress=self.progress, on_state=record)
+        used_internal_tasks = sum(
+            attempt.get("stage_failed") == "internal_task_requested" for attempt in state.get("attempts", [])
+        )
+        worker = OrchestratorLoop(
+            worktree, worker_config, progress=self.progress, on_state=record,
+            used_internal_tasks=used_internal_tasks,
+        )
         worker.learning = self.learning
         tracked = git(worktree, "ls-files", "-z").split("\0")[:-1]
         record(

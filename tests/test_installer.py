@@ -146,6 +146,7 @@ def test_init_generates_defaults_when_example_config_is_absent(tmp_path, monkeyp
         "max_restarts": 3,
         "agent_restart": False,
         "max_agent_restarts": 1,
+        "max_internal_tasks": 3,
         "max_context_chars": 14000,
         "max_log_lines": 120,
         "keep_runs": 20,

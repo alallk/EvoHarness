@@ -115,6 +115,7 @@ class RunConfig:
     sandbox_launcher: str = ""
     agent_restart: bool = False
     max_agent_restarts: int = 1
+    max_internal_tasks: int = 3
 
 
 @dataclass
@@ -149,6 +150,8 @@ class AttemptRecord:
     timestamp_utc: str = ""
     tree: str = ""
     agent_called: bool = True
+    task_id: str = ""
+    internal_task: dict[str, str] | None = None
 
 
 @dataclass

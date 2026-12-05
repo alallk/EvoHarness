@@ -22,7 +22,9 @@ def _git(repo, *args):
     ).stdout.strip()
 
 
-@pytest.mark.parametrize("failure", ["none", "publication", "merge_conflict", "rollback", "interrupt", "agent_restart"])
+@pytest.mark.parametrize("failure", [
+    "none", "publication", "merge_conflict", "rollback", "interrupt", "agent_restart", "internal_task",
+])
 def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, monkeypatch, failure):
     repo = tmp_path / "project"
     repo.mkdir()
@@ -54,6 +56,33 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
             "    print(json.dumps(dict(status_proposto='reiniciar_tarefa', arquivos_alterados=[], "
             "resumo_alteracao='Reavaliar', hipotese_ou_duvida=None)))\n"
             "    raise SystemExit(0)\n" + agent.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
+    if failure == "internal_task":
+        config = repo / ".harness/config.yaml"
+        config.parent.mkdir()
+        verify_dependency = f'"{sys.executable}" check_dependency.py'
+        config.write_text(json.dumps({"allowed_commands": [verify_dependency]}), encoding="utf-8")
+        (repo / "check_dependency.py").write_text(
+            "from pathlib import Path\nassert Path('dependency.txt').is_file()\n",
+            encoding="utf-8",
+        )
+        agent = repo / "agent.py"
+        agent.write_text(
+            "import json, sys\nfrom pathlib import Path\n"
+            "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+            "if '[T01-I1]' in prompt:\n"
+            "    Path('dependency.txt').touch()\n"
+            "    print(json.dumps(dict(status_proposto='alteracao_aplicada', "
+            "arquivos_alterados=['dependency.txt'], resumo_alteracao='Preparado', hipotese_ou_duvida=None)))\n"
+            "    raise SystemExit(0)\n"
+            "if not Path('dependency.txt').exists():\n"
+            f"    request = dict(title='Preparar', objective='Criar dependência', reason='Requisito do aceite', "
+            f"criterion_id='objetivo', acceptance_cmd={verify_dependency!r})\n"
+            "    print(json.dumps(dict(status_proposto='tarefa_interna', arquivos_alterados=[], "
+            "resumo_alteracao='', hipotese_ou_duvida=None, tarefa_interna=request)))\n"
+            "    raise SystemExit(0)\n"
+            + agent.read_text(encoding="utf-8"),
             encoding="utf-8",
         )
     if failure == "rollback":
@@ -147,6 +176,10 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
     assert state["transition"] == "completed"
     if failure == "agent_restart":
         assert [attempt["stage_failed"] for attempt in state["attempts"]] == ["agent_restart", "agent_restart", ""]
+    if failure == "internal_task":
+        assert _git(repo, "rev-list", "--count", f"{base}..HEAD") == "1"
+        assert [attempt["stage_failed"] for attempt in state["attempts"]] == ["internal_task_requested", "", "", ""]
+        assert state["result"]["status"] == "PASSED"
     assert _git(repo, "branch", "--list", "evoharness/*") == ""
 
 

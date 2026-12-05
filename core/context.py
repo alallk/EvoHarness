@@ -10,6 +10,7 @@ e o feedback de erro da tentativa anterior dentro do orçamento de caracteres.
 import os
 from pathlib import Path
 from adapters.task_acceptance import test_authoring_instructions
+from core.internal_tasks import PREFIX, STATUS
 from core.models import RunConfig, Task
 
 
@@ -104,7 +105,7 @@ class ContextBuilder:
     def build(
         self, task: Task, config: RunConfig, previous_error: str = "", *,
         test_first: bool = False, learned_rules: dict[str, str] | None = None,
-        diagnostic: bool = False, can_restart: bool = False,
+        diagnostic: bool = False, can_restart: bool = False, internal_tasks_left: int = 0,
     ) -> str:
         """
         <summary>
@@ -184,6 +185,20 @@ class ContextBuilder:
                 f"{reply} Se a resposta for não, prossiga com a etapa. "
                 "O EvoHarness controla quantos reinícios ainda estão disponíveis para a tarefa."
             )
+        if internal_tasks_left:
+            ids = ", ".join(criterion.id for criterion in task.acceptance_criteria()
+                            if criterion.required and not criterion.human_review)
+            protocol = (
+                f'Use status_proposto "{STATUS}", arquivos_alterados vazio e o campo "{STATUS}" com um objeto.'
+                if config.isolated else f"Encerre com uma linha iniciada por {PREFIX}seguida por um objeto JSON."
+            )
+            instructions += (
+                f"\nRestam {internal_tasks_left} atividades internas para a tarefa original. "
+                f"Se descobrir um pré-requisito indispensável para um critério ({ids}), "
+                "termine a chamada antes de editar e proponha uma atividade com aceite executável próprio. "
+                f"{protocol} Use title, objective, reason, criterion_id e acceptance_cmd, todos textuais. "
+                "O EvoHarness executará o pré-requisito antes de recomeçar esta atividade."
+            )
         template = template.replace("{work_instructions}", instructions)
         criteria = "\n".join(f"- [{criterion.id}] {criterion.description}" for criterion in task.criteria)
         template = template.replace("{criteria}", criteria or "O aceite se refere ao objetivo da tarefa.")
@@ -205,9 +220,10 @@ class ContextBuilder:
         if not config.isolated:
             return rendered
         restart_status = " ou reiniciar_tarefa" if can_restart else ""
+        internal_status = f" ou {STATUS}" if internal_tasks_left else ""
         envelope = (
             '\nResponda exclusivamente com JSON com os campos status_proposto '
-            f'(alteracao_aplicada, bloqueio_encontrado, informacao_insuficiente{restart_status}), '
+            f'(alteracao_aplicada, bloqueio_encontrado, informacao_insuficiente{restart_status}{internal_status}), '
             'arquivos_alterados (lista de caminhos relativos), resumo_alteracao '
             '(texto curto) e hipotese_ou_duvida (texto ou null).\n'
         )

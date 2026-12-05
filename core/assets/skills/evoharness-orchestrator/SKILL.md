@@ -36,6 +36,7 @@ max_retries: 9
 max_restarts: 3
 agent_restart: false
 max_agent_restarts: 1
+max_internal_tasks: 3
 max_context_chars: 14000
 max_log_lines: 120
 timeout_sec: 180
@@ -87,6 +88,7 @@ During `evoharness run`, enforce the following lifecycle for every task:
 - **Configuration migration:** The CLI reports an outdated config schema when loading run options. Use `evoharness init --migrate-config` to add the schema version and missing defaults to a legacy YAML file while preserving local settings and comments. The configuration schema version is independent of the package version and Git commit recorded in `.harness/version.json`.
 - **Acceptance execution errors:** When a required, authorized test cannot execute during initial validation, give the configured agent one diagnostic attempt. Preserve existing assertions and rerun the same acceptance checks. Continue to implementation on a functional failure and block if required evidence remains inconclusive.
 - **Agent-requested restart:** When `agent_restart` is enabled, use `max_agent_restarts` as the per-task limit. Start again at initial validation with the current files and record each accepted request in the run log.
+- **Internal prerequisites:** Propose an internal task when a separate acceptance can establish a prerequisite for a required criterion. End the parent call before the internal task runs. Use the same `max_internal_tasks` budget for the full chain, and restart the parent at initial validation after the prerequisite passes.
 - **CLI interruption:** Ctrl+C stops the active command tree and the batch, preserves unfinished work for inspection, and records an interrupted task in the run log. Treat exit code 130 as user cancellation.
 - **Checkpoint on Pass:** Automatically stage and commit approved implementation changes when configured (`feat(harness): [ID] Title`).
 - **Spec Kit handoff:** Agents and validation commands must preserve `specs/`, `.specs/`, and `.specify/`. Only EvoHarness marks approved checkboxes in the selected checklist. The user's regular agent handles the other Spec Kit steps.
