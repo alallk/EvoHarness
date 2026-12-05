@@ -2,6 +2,8 @@
 
 Melhorias propostas para entender como as tarefas são executadas, usar essa evidência para melhorar as próximas rodadas e facilitar o desenvolvimento com a CLI. As propostas se aplicam a projetos de qualquer tecnologia e a qualquer fonte de tarefas.
 
+Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos dois sentidos as dependências, os dados compartilhados e os critérios de conclusão que a mudança afetar. Identifique o que é pré-requisito e o que é integração posterior.
+
 | ID | Proposta | Estado | Dependência |
 | --- | --- | --- | --- |
 | MEL-01 | Estruturar as métricas de execução | Proposta | — |
@@ -21,6 +23,7 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - Registrar início, fim, duração, limite configurado e resultado por fase. Incluir código de saída, timeout, interrupção, recomeço e causa observada do bloqueio, quando disponíveis.
 - Registrar a identidade disponível do EvoHarness, do agente e do modelo, além dos limites e da política de execução efetivamente usados. Representar valores indisponíveis de forma explícita.
 - Manter o histórico legível por ferramentas, com retenção configurável e tratamento de informação sensível. Documentar campos, unidades e leitura de arquivos antigos.
+- Registrar os limites efetivos por fase e a origem da decisão de calibração de MEL-02.1, inclusive quando a CLI prevalecer. Expor esses dados ao dashboard de MEL-03.5 e associar a seleção de contexto de MEL-04 à tentativa em que foi usada.
 
 **Critérios de conclusão**
 
@@ -47,6 +50,27 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - O relatório indica quando há poucos dados ou quando duas amostras têm condições diferentes.
 - Uma mudança aprovada pode ser avaliada em rodadas equivalentes, com comparação de tempo, chamadas ao agente e resultado dos aceites.
 
+### MEL-02.1 · Calibração automática da execução
+
+**Objetivo.** Ajustar progressivamente as próximas rodadas com base no histórico do projeto, mantendo a qualidade do aceite.
+
+Usar os registros estruturados de MEL-01 como evidência das decisões. O app exibe os controles e a precedência em MEL-03.3 e consulta o valor efetivo e a justificativa em MEL-03.5. Nas comparações com MEL-04, indicar quando a seleção do contexto também mudou.
+
+- Calcular automaticamente, ao fim de cada rodada, mediana e P90 de duração por fase e tipo de comando. Cruzar esses dados com timeouts, aprovação na primeira tentativa, chamadas por tarefa aprovada, bloqueios de ambiente e aceites que passam após o timeout do agente.
+- Comparar amostras recentes de tarefas semelhantes, com modelo, fase e verificações compatíveis. Contabilizar timeouts separadamente. Com pouca evidência, manter o valor vigente e registrar o motivo.
+- Distinguir os sinais antes de agir. Timeouts recorrentes com avanço verificável podem justificar mais tempo. Falhas de ambiente pedem diagnóstico. Retentativas sem avanço podem indicar que a tarefa precisa de mais contexto ou de uma divisão em passos menores.
+- Controlar a calibração automática pela opção `auto_calibration` no YAML e pelas flags `--auto-calibration` e `--no-auto-calibration` no terminal. A flag da CLI prevalece na rodada. Sem flag, vale a configuração do projeto.
+- Se o usuário informar `--timeout` ou `--extend-timeout`, inclusive `--extend-timeout 0`, suspender a calibração para toda a execução. Usar os tempos resultantes da precedência normal entre CLI, YAML e padrões internos, mesmo se `--auto-calibration` também estiver presente. A telemetria registra que o tempo foi definido pelo usuário.
+- Quando estiver habilitada e nenhum tempo for informado na CLI, aplicar os ajustes dentro dos limites configurados e em passos pequenos. Preservar o YAML durante `run`. Mudanças de escopo e novas orientações para o agente continuam sujeitas à aprovação explícita.
+- Registrar o valor anterior, o valor efetivo, a amostra e a justificativa. Comparar o efeito em rodadas equivalentes e reverter o ajuste automático se os resultados dos aceites piorarem.
+
+**Critérios de conclusão**
+
+- Com histórico suficiente e calibração habilitada, o EvoHarness ajusta a janela de uma fase sem intervenção manual e mostra as evidências usadas.
+- Com amostra insuficiente ou falha de ambiente, mantém a janela vigente e registra a causa da decisão.
+- A calibração pode ser ligada ou desligada no YAML e na CLI. Uma flag explícita substitui o valor do YAML somente naquela rodada.
+- Uma execução com tempo explícito na CLI usa esse valor durante toda a rodada, sem aplicar ajustes automáticos. O YAML permanece intacto e cada aprovação continua sustentada pelos próprios aceites.
+
 ## MEL-03 · Criar o aplicativo de apoio do EvoHarness
 
 **Objetivo.** Oferecer um aplicativo independente para configurar projetos, preparar e acompanhar execuções e investigar resultados do EvoHarness. A CLI e a Skill continuam utilizáveis por conta própria. A primeira versão atende Windows, Linux e macOS, em português do Brasil por padrão e com opção de inglês.
@@ -66,6 +90,8 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 | MEL-03.7 | Dados, migrações e perfis portáveis | Os dados próprios do app ficam em YAML versionado fora dos repositórios, sem sincronização automática. Migrações criam backup, validam o resultado e preservam valores existentes. Novas opções entram com seus padrões. YAML inválido é preservado e pode ser recuperado a partir de uma cópia válida. Os padrões são 10 backups e 90 dias de histórico, com retenção configurável. A importação valida e mostra diferenças antes de substituir o perfil. A exportação omite segredos por padrão e exige confirmação para incluí-los. |
 | MEL-03.8 | Diagnóstico, ajuda e atualização do app | O diagnóstico apresenta a evidência, o impacto provável e os campos da correção proposta. A aplicação exige aprovação explícita e é seguida de validação. O app oferece documentação e ajuda contextual para CLI e Skill. Também verifica atualizações do próprio app e oferece a instalação, com decisão do usuário. |
 | MEL-03.9 | Ciclo de auditoria e aprendizado | Permite auditar o histórico, acompanhar sinais, revisar propostas, aprovar ou desativar orientações e avaliar o que mudou nas execuções. O app apresenta evidências e oferece as ações. O EvoHarness detecta os sinais, registra as decisões e aplica as orientações. |
+
+Quando MEL-02.1 estiver disponível, a preparação da execução expõe a opção de calibração e indica quando um tempo explícito impede seu uso na rodada. O dashboard consulta a telemetria de MEL-01 para exibir o limite efetivo e a justificativa registrada pelo EvoHarness.
 
 Os segredos ficam em texto plano no YAML local, conforme a especificação. A interface informa que os arquivos e backups podem conter valores legíveis e oculta esses valores nas prévias, telas comuns, registros, notificações e diagnósticos.
 
@@ -101,6 +127,7 @@ Os segredos ficam em texto plano no YAML local, conforme a especificação. A in
 - Priorizar correspondências exatas, como a mesma tarefa em uma nova tentativa. Verificar se os arquivos relevantes, as regras e os comandos de aceite continuam compatíveis com o registro antes de reaproveitá-lo.
 - Para uma tarefa parecida, comparar objetivo, critérios, componentes afetados e etapa. Usar os registros mais relevantes como pistas para investigação. Se os candidatos forem fracos ou o contexto tiver mudado, coletar contexto atualizado.
 - Registrar quais itens entraram no prompt e o motivo da seleção, descarte ou revalidação. Preservar os limites de contexto, a separação entre projetos e o tratamento de dados sensíveis.
+- Vincular essas decisões à tentativa no histórico de MEL-01. Na avaliação com MEL-02, identificar quais rodadas usaram o reaproveitamento e se também houve ajustes de tempo de MEL-02.1.
 - Manter os aceites executáveis como fonte de aprovação. Aplicar orientações aprendidas somente após aprovação explícita e na etapa em que se aplicam.
 
 **Critérios de conclusão**
