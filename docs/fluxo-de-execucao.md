@@ -42,6 +42,10 @@ flowchart TD
 
 O diagrama resume o fluxo por tarefa. No modo isolado, a publicação também depende da verificação da árvore candidata e de eventual revisão humana.
 
+Ao preparar a rodada, a CLI usa as opções explícitas, depois os valores de `.harness/config.yaml` e por fim os padrões internos. Os valores de linha de comando valem só para a rodada.
+
+Cada chamada ao agente e cada comando de validação usa a soma de `timeout_sec` e `extend_timeout_sec`. `--timeout` substitui o limite base e `--extend-timeout` substitui os segundos adicionais. O adicional padrão é zero.
+
 ### Diagnóstico do aceite
 
 Quando um aceite inicial obrigatório e autorizado retorna erro de execução, o EvoHarness chama o agente uma vez com um prompt de diagnóstico. A etapa pode corrigir a preparação do ambiente, as dependências ou as fixtures e deve preservar os comandos e as asserções do teste. Em seguida, o EvoHarness repete o aceite e decide com base no resultado observado.

@@ -298,6 +298,52 @@ def test_speckit_group_marks_only_approved_task(tmp_path, verify_exit, batch_fla
         assert next(iter(progress.values()))["completed"] == ["T-001"]
 
 
+@pytest.mark.parametrize(("extra_yaml", "timeout_args", "expected"), [
+    ({}, [], 180),
+    ({"extend_timeout_sec": 30}, [], 210),
+    ({"extend_timeout_sec": 30}, ["--extend-timeout", "60"], 240),
+    ({"extend_timeout_sec": 30}, ["--extend-timeout", "0"], 180),
+    ({"extend_timeout_sec": 30}, ["--timeout", "90", "--extend-timeout", "60"], 150),
+])
+def test_extend_timeout_combines_with_config_or_cli_limit(tmp_path, extra_yaml, timeout_args, expected):
+    args = build_parser().parse_args(["run", "--task", "Exemplo", *timeout_args])
+    config = _build_run_config(args, tmp_path, {"agent_cmd": "agent", "timeout_sec": 180, **extra_yaml})
+    assert config.timeout_sec == expected
+
+
+def test_extend_timeout_rejects_negative_seconds(tmp_path):
+    args = build_parser().parse_args(["run", "--task", "Exemplo", "--extend-timeout", "-1"])
+    with pytest.raises(ValueError, match="--extend-timeout"):
+        _build_run_config(args, tmp_path, {"agent_cmd": "agent"})
+
+
+def test_run_uses_yaml_defaults_and_cli_overrides_without_rewriting_yaml(tmp_path, capsys):
+    tasks = tmp_path / "tasks.md"
+    tasks.write_text("- [ ] T001 Primeira\n- [ ] T002 Segunda\n", encoding="utf-8")
+    settings = tmp_path / ".harness" / "config.yaml"
+    settings.parent.mkdir()
+    original = (
+        "agent_cmd: nao-executado\n"
+        f"""verify: '"{sys.executable}" check.py'\n"""
+        "timeout_sec: 10\nextend_timeout_sec: 5\n"
+        "batch_size: 1\nplan_only: true\nauto_commit: false\n"
+    ).encode("utf-8")
+    settings.write_bytes(original)
+    (tmp_path / "check.py").write_text("pass\n", encoding="utf-8")
+    args = ["run", "--repo", str(tmp_path), "--speckit", "tasks.md"]
+
+    assert main(args) == 0
+    preview = capsys.readouterr().out
+    assert "[T001]" in preview and "[T002]" not in preview
+    assert not (settings.parent / "run_log.json").exists()
+
+    assert main([*args, "--no-plan-only", "--batch-size", "2", "--extend-timeout", "0"]) == 0
+    log = json.loads((settings.parent / "run_log.json").read_text(encoding="utf-8"))
+    assert log["config"]["timeout_sec"] == 10
+    assert [item["status"] for item in log["results"]] == ["PASSED", "PASSED"]
+    assert settings.read_bytes() == original
+
+
 def test_speckit_recovers_after_agent_timeout_and_logs_stage_timings(tmp_path):
     repo = _setup_repo(tmp_path)
     tasks = repo / "tasks.md"

@@ -172,11 +172,12 @@ Quando o teste gera um relatório no formato TAP, o EvoHarness pode ler esse rel
 
 ## Configurar tempos e limites
 
-Edite `.harness/config.yaml` dentro do projeto. Estas são as opções mais usadas:
+O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A CLI usa primeiro a opção informada no comando, depois o valor do YAML e por fim o padrão interno se a chave estiver ausente. As opções da CLI valem só para a rodada e o comando `run` preserva o YAML. A fonte das tarefas, o caminho do repositório e o arquivo de configuração alternativo são selecionados na CLI.
 
 | Opção | O que controla |
 |---|---|
 | `timeout_sec` | Segundos por chamada ao agente ou por comando de validação. |
+| `extend_timeout_sec` | Segundos adicionais por comando, com padrão `0`. `--extend-timeout` substitui esse valor na rodada. |
 | `max_retries` | Tentativas por rodada, contando a primeira. |
 | `max_restarts` | Rodadas extras depois de um rollback. Use `0` para evitar recomeços. |
 | `max_context_chars` | Tamanho do contexto que vai para o agente. |
@@ -192,6 +193,14 @@ Edite `.harness/config.yaml` dentro do projeto. Estas são as opções mais usad
 | `max_subdivisions` | Níveis de subdivisão de critérios quando uma tentativa isolada excede contexto ou diff. Padrão 2. |
 | `allowed_commands` | Comandos literais de aceite declarados em arquivos de tarefas autorizados no perfil isolado. `--verify`, verificações do projeto e aceites descobertos pelos adaptadores já são autorizados. |
 | `execution_profile` | `host` por padrão. `sandbox` exige Linux com Bubblewrap. |
+| `verify` | Aceite padrão para tarefas sem comando ou critérios próprios. |
+| `context_files` | Lista de arquivos de contexto para tarefas avulsas. `--context` aceita uma lista separada por vírgulas. |
+| `tdd` | Habilita descoberta e criação de aceite. `null` ativa esse comportamento automaticamente no Spec Kit. |
+| `batch_size`, `plan_only` | Seleção do lote e prévia do Spec Kit. Com `batch_size: null`, seleciona todas as pendentes. |
+| `batch_policy` | Política do lote. `null` usa o comportamento padrão da fonte de tarefas. |
+| `non_interactive` | Ativa a execução isolada sem diálogo. |
+
+Com `timeout_sec: 180` e `extend_timeout_sec: 60`, cada comando tem 240 segundos. `evoharness run --speckit --batch-size 1 --extend-timeout 120` usa 300 segundos por comando. Passe `--extend-timeout 0` para usar só o limite base. Use `--no-plan-only` para executar um lote quando o YAML estiver configurado para prévia.
 
 `verify_suite: ""` é válido. Com Spec Kit ou TDD, o EvoHarness tenta encontrar uma suíte se o campo estiver vazio. Para definir uma na criação da configuração, use `init --verify-suite "npm test"`, por exemplo.
 

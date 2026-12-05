@@ -49,7 +49,28 @@ def _load_repo_config(repo: Path, config_path: Path | None = None) -> dict[str, 
 
 def _isolated_requested(args: argparse.Namespace, config: dict) -> bool:
     profile = args.execution_profile or config.get("execution_profile", "host")
-    return args.isolated or args.non_interactive or profile == "sandbox" or bool(config.get("isolated", False))
+    isolated = args.isolated if args.isolated is not None else config.get("isolated", False)
+    non_interactive = args.non_interactive if args.non_interactive is not None else config.get("non_interactive", False)
+    return isolated or non_interactive or profile == "sandbox"
+
+
+def _resolve_run_options(args: argparse.Namespace, config: dict) -> argparse.Namespace:
+    defaults = {
+        "batch_policy": config.get("batch_policy"),
+        "context": config.get("context_files", []),
+        "non_interactive": config.get("non_interactive", False),
+        "tdd": config.get("tdd"),
+        "verify": config.get("verify", ""),
+    }
+    if args.speckit is not None:
+        defaults.update(batch_size=config.get("batch_size"), plan_only=config.get("plan_only", False))
+    options = vars(args).copy()
+    options.update((key, value) for key, value in defaults.items() if options[key] is None)
+    if options["batch_policy"] not in (None, "fail-fast", "skip-dependents"):
+        raise ValueError("batch_policy deve ser fail-fast ou skip-dependents.")
+    if options["batch_size"] is not None and type(options["batch_size"]) is not int:
+        raise ValueError("batch_size deve ser um número inteiro.")
+    return argparse.Namespace(**options)
 
 
 def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | None = None) -> RunConfig:
@@ -64,7 +85,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
     if file_cfg is None:
         file_cfg = _load_repo_config(repo, args.config)
 
-    agent_cmd = args.agent_cmd or file_cfg.get("agent_cmd")
+    agent_cmd = args.agent_cmd if args.agent_cmd is not None else file_cfg.get("agent_cmd")
     if not agent_cmd:
         raise ValueError(
             "Nenhum 'agent_cmd' definido. Informe --agent-cmd ou configure .harness/config.yaml."
@@ -72,6 +93,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
 
     fast_check = args.fast_check if args.fast_check is not None else file_cfg.get("fast_check", "")
     verify_suite = args.verify_suite if args.verify_suite is not None else file_cfg.get("verify_suite", "")
+    verify = args.verify if args.verify is not None else file_cfg.get("verify", "")
     max_retries = _retry_limit(args.max_retries, file_cfg.get("max_retries"), RunConfig.max_retries)
     max_restarts = _retry_limit(args.max_restarts, file_cfg.get("max_restarts"), RunConfig.max_restarts)
     max_context_chars = (
@@ -81,10 +103,14 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
     )
     max_log_lines = args.max_log_lines if args.max_log_lines is not None else int(file_cfg.get("max_log_lines", 120))
     timeout_sec = args.timeout if args.timeout is not None else int(file_cfg.get("timeout_sec", 180))
-    auto_commit = False if args.no_commit else bool(file_cfg.get("auto_commit", True))
-    rollback_on_fail = False if args.no_rollback else bool(file_cfg.get("rollback_on_fail", True))
+    extra_timeout = args.extend_timeout if args.extend_timeout is not None else file_cfg.get("extend_timeout_sec", 0)
+    if type(extra_timeout) is not int or extra_timeout < 0:
+        raise ValueError("--extend-timeout e extend_timeout_sec exigem um número inteiro de segundos maior ou igual a zero.")
+    timeout_sec += extra_timeout
+    auto_commit = args.commit if args.commit is not None else bool(file_cfg.get("auto_commit", True))
+    rollback_on_fail = args.rollback if args.rollback is not None else bool(file_cfg.get("rollback_on_fail", True))
     rules_files = file_cfg.get("rules_files", ["AGENTS.md", "CLAUDE.md", "constitution.md"])
-    if args.rules:
+    if args.rules is not None:
         rules_files = [rule.strip() for rule in args.rules.split(",") if rule.strip()]
     allowed_commands = file_cfg.get("allowed_commands", [])
     if not isinstance(allowed_commands, list) or not all(isinstance(cmd, str) for cmd in allowed_commands):
@@ -104,7 +130,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         max_changed_files=_retry_limit(None, file_cfg.get("max_changed_files"), RunConfig.max_changed_files),
         max_changed_lines=_retry_limit(None, file_cfg.get("max_changed_lines"), RunConfig.max_changed_lines),
         max_subdivisions=_retry_limit(None, file_cfg.get("max_subdivisions"), RunConfig.max_subdivisions),
-        allowed_commands=[command.strip() for command in (*allowed_commands, args.verify or "") if command.strip()],
+        allowed_commands=[command.strip() for command in (*allowed_commands, verify or "") if command.strip()],
         execution_profile=profile,
         sandbox_launcher=sandbox_launcher() if profile == "sandbox" else "",
         max_context_chars=max_context_chars,
@@ -232,30 +258,41 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"[EvoHarness] Erro: repositório não encontrado: {repo}", file=sys.stderr)
         return 1
 
+    file_cfg = {} if args.resume else _load_repo_config(repo, args.config)
+    if not args.resume:
+        args = _resolve_run_options(args, file_cfg)
+
     if (args.batch_size is not None or args.plan_only) and args.speckit is None:
         raise ValueError("--batch-size e --plan-only exigem --speckit.")
     if args.plan_only and args.batch_size is None:
         raise ValueError("--plan-only exige --batch-size.")
     if args.plan_only:
-        return _run_tasks(args, repo)
+        return _run_tasks(args, repo, file_cfg)
     with project_run_lock(repo):
         if args.resume:
             return resume_execution(repo, args.resume)
-        return _run_tasks(args, repo)
+        return _run_tasks(args, repo, file_cfg)
 
 
-def _run_tasks(args: argparse.Namespace, repo: Path) -> int:
+def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -> int:
     use_speckit_plan = args.speckit is not None
-    file_cfg = _load_repo_config(repo, args.config)
+    use_tdd = args.tdd if args.tdd is not None else use_speckit_plan
     isolated = _isolated_requested(args, file_cfg)
     if args.task:
-        context_files = [c.strip() for c in args.context.split(",") if c.strip()] if args.context else []
+        context = args.context.split(",") if isinstance(args.context, str) else args.context
+        if not isinstance(context, list) or not all(isinstance(path, str) for path in context):
+            raise ValueError("context_files deve ser uma lista de caminhos.")
+        context_files = [path.strip() for path in context if path.strip()]
         tasks = from_cli(args.task, files=context_files, verify_cmd=args.verify or "")
     elif args.tasks_file:
         tasks_path = Path(args.tasks_file)
         if not tasks_path.is_absolute():
             tasks_path = repo / tasks_path
         tasks = from_yaml(tasks_path, strict=args.non_interactive)
+        if args.verify:
+            for task in tasks:
+                if not task.acceptance_cmd and not task.criteria:
+                    task.acceptance_cmd = args.verify
     elif args.speckit is not None:
         speckit_path = (
             speckit_tasks_file(repo / args.speckit) if args.speckit else resolve_speckit_tasks(repo)
@@ -306,7 +343,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path) -> int:
             for task in tasks:
                 if not task.objective.strip() or (
                     not task.criteria and not task.acceptance_cmd.strip()
-                    and not (args.tdd or use_speckit_plan)
+                    and not use_tdd
                 ):
                     raise ValueError(f"{task.id}: informe objetivo e aceite executável para --non-interactive.")
                 declared = [task.acceptance_cmd, *(criterion.acceptance_cmd for criterion in task.criteria)]
@@ -317,7 +354,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path) -> int:
             print(f"[EvoHarness] Skill atualizada: {skill_path}", flush=True)
     if use_speckit_plan:
         config.rules_files.insert(0, ".specify/memory/constitution.md")
-    if use_speckit_plan or args.tdd:
+    if use_tdd:
         for task in tasks:
             task.auto_acceptance = not task.acceptance_cmd.strip() or bool(task.criteria and config.isolated)
         if args.verify_suite is None and not config.verify_suite.strip():
@@ -456,17 +493,17 @@ def build_parser() -> argparse.ArgumentParser:
         help="Arquivo ou diretório do Spec Kit. Sem caminho, usa a feature ativa.",
     )
     run_parser.add_argument("--batch-size", type=int, help="Seleciona até N tarefas do Spec Kit por dependência.")
-    run_parser.add_argument("--plan-only", action="store_true", help="Exibe a seleção do lote sem executar agentes.")
+    run_parser.add_argument("--plan-only", action=argparse.BooleanOptionalAction, help="Exibe a seleção do lote sem executar agentes.")
 
     run_parser.add_argument("--agent-cmd", type=str, default=None, help="Comando template do agente CLI.")
     run_parser.add_argument("--fast-check", type=str, default=None, help="Comando rápido de lint/compilação.")
     run_parser.add_argument("--verify", type=str, default=None, help="Comando de validação/testes.")
     run_parser.add_argument(
-        "--tdd", action="store_true",
+        "--tdd", action=argparse.BooleanOptionalAction,
         help="Descobre ou cria o aceite antes da implementação. Ativo por padrão no modo Spec Kit.",
     )
     run_parser.add_argument("--verify-suite", help="Suíte global de validação.")
-    run_parser.add_argument("--context", type=str, default="", help="Arquivos de contexto separados por vírgula.")
+    run_parser.add_argument("--context", type=str, help="Arquivos de contexto separados por vírgula.")
     run_parser.add_argument("--rules", help="Arquivos de regras separados por vírgula.")
     run_parser.add_argument("--max-log-lines", type=int, help="Limite de linhas de log por falha.")
     run_parser.add_argument("--max-retries", type=int, default=None, help="Tentativas por rodada, incluindo a inicial (padrão: 9).")
@@ -474,11 +511,17 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--keep-runs", type=int, help="Limite de rodadas arquivadas (padrão: 20).")
     run_parser.add_argument("--max-context-chars", type=int, default=None, help="Orçamento máximo de caracteres no prompt.")
     run_parser.add_argument("--timeout", "--timeout-sec", type=int, default=None, help="Timeout por execução em segundos.")
-    run_parser.add_argument("--no-commit", action="store_true", help="Desativa commits automáticos ao passar.")
-    run_parser.add_argument("--no-rollback", action="store_true", help="Desativa rollback automático ao falhar.")
-    run_parser.add_argument("--isolated", action="store_true", help="Usa uma branch e worktree dedicadas por tarefa.")
+    run_parser.add_argument(
+        "--extend-timeout", type=int, metavar="SEGUNDOS",
+        help="Acrescenta segundos ao limite de cada chamada ao agente ou comando de validação.",
+    )
+    run_parser.add_argument("--commit", action=argparse.BooleanOptionalAction, help="Controla commits automáticos ao passar.")
+    run_parser.add_argument("--rollback", action=argparse.BooleanOptionalAction, help="Controla rollback automático ao falhar.")
+    run_parser.add_argument("--isolated", action=argparse.BooleanOptionalAction, help="Usa uma branch e worktree dedicadas por tarefa.")
     run_parser.add_argument("--execution-profile", choices=("host", "sandbox"), help="Perfil de execução do agente e aceites.")
-    run_parser.add_argument("--non-interactive", action="store_true", help="Ativa a execução isolada sem diálogo.")
+    interaction = run_parser.add_mutually_exclusive_group()
+    interaction.add_argument("--non-interactive", action="store_true", default=None, help="Ativa a execução isolada sem diálogo.")
+    interaction.add_argument("--interactive", dest="non_interactive", action="store_false", help="Permite diálogos em um terminal interativo.")
     run_parser.add_argument("--batch-policy", choices=("fail-fast", "skip-dependents"), help="Política após falha no lote.")
 
     # Subcomando: audit

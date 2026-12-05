@@ -2,6 +2,7 @@
 # EvoHarness — Arquivo de Configuração de Referência (.harness/config.yaml)
 # Copie este arquivo para <seu-repositorio>/.harness/config.yaml e ajuste
 # os comandos de build/teste conforme a stack do projeto.
+# Opções explícitas de run prevalecem para a rodada sem editar este arquivo.
 # ==============================================================================
 
 # Template de invocação do agente CLI (suporta {prompt_file} ou {prompt}).
@@ -18,6 +19,9 @@ agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 #   Node:   'npx tsc --noEmit'
 fast_check: ""
 
+# Aceite padrão para tarefas sem comando ou critérios próprios.
+verify: ""
+
 # Suíte de verificação global executada após o acceptance_cmd de cada tarefa.
 # Exemplos:
 #   Python: 'pytest -q'
@@ -28,8 +32,19 @@ verify_suite: ""
 # Rodadas arquivadas em .harness/runs. Zero mantém apenas run_log.json.
 keep_runs: 20
 
+# Valor nulo usa a política padrão da fonte de tarefas.
+batch_policy: null
+# Opções do lote do Spec Kit. Valor nulo seleciona todas as tarefas pendentes.
+batch_size: null
+plan_only: false
+# Valor nulo ativa descoberta e criação de aceite apenas no Spec Kit.
+tdd: null
+# Contexto padrão para tarefas avulsas.
+context_files: []
+
 # Execução em branch e worktree Git por tarefa, com integração em fast-forward.
 isolated: true
+non_interactive: false
 max_changed_files: 20
 max_changed_lines: 1000
 max_subdivisions: 2
@@ -55,6 +70,8 @@ max_log_lines: 120
 # O diagnóstico de um erro no aceite inicial usa o mesmo limite.
 # Ctrl+C encerra o comando ativo e registra a interrupção do lote.
 timeout_sec: 180
+# Segundos adicionais por comando. --extend-timeout substitui este valor na rodada.
+extend_timeout_sec: 0
 
 # Cria commit Git local automaticamente a cada tarefa aprovada.
 auto_commit: true
