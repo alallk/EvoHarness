@@ -109,6 +109,8 @@ O `--tdd` também funciona com `--tasks-file`.
 
 Quando um teste obrigatório já configurado e autorizado retorna um erro de execução no aceite inicial, o EvoHarness chama o agente uma vez para diagnosticar e corrigir a preparação do teste, preservando as asserções. Em seguida repete o aceite. Se a execução revelar uma falha funcional, segue para a implementação com esse erro. Se continuar inconclusiva, bloqueia a tarefa. O log preserva o resultado inicial e registra a tentativa de diagnóstico separadamente.
 
+Veja os campos de evidência e os estados da CLI no [fluxo de execução](docs/fluxo-de-execucao.md).
+
 Um teste de **aceite** verifica o resultado pedido por uma tarefa. Uma **suíte de regressão** verifica se o que já funcionava continua funcionando. Os dois podem ser usados na mesma execução.
 
 Se o agente atingir o limite de tempo, o EvoHarness pode testar o trabalho que ele deixou e aprovar a tarefa se o aceite e as demais verificações passarem.
