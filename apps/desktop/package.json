@@ -16,7 +16,7 @@
     "test:e2e": "npm run build && cargo build --locked --manifest-path src-tauri/Cargo.toml --features e2e --target-dir src-tauri/target/e2e && wdio run tests/e2e/wdio.conf.ts"
   },
   "dependencies": {
-    "@tauri-apps/api": "2.11.0",
+    "@tauri-apps/api": "2.13.0",
     "i18next": "27.2.11",
     "react": "19.3.1",
     "react-dom": "19.3.1",
