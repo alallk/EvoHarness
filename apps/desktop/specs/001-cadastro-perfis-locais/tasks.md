@@ -134,8 +134,3 @@ As tarefas abaixo registram as lacunas observadas após a implementação da fas
 - [X] T037 **HIGH · F07** Concluir T024–T025 e verificar importação para o escopo escolhido com prévia sanitizada e backup, exportação com exclusão padrão de segredos e consentimento distinto para incluí-los, e preservação de opções incompatíveis como inativas. Origem: RF-13–RF-16, A15–A18 e CS-04 (missing).
 - [X] T038 **HIGH · F08** Concluir T026 e integrar `i18next` e `react-i18next` com recursos locais, padrão e fallback `pt-BR`, preferência `en` persistida e teste de paridade das chaves. Origem: RF-18, A20, CS-06 e decisão de interface do plano (missing).
 - [ ] T039 **HIGH · F09** Concluir T027–T030 reutilizando os runners existentes. Registrar a evidência de A01–A20 por cenário, incluindo os contratos com CLI real, a independência da CLI e da Skill, as regressões de armazenamento e sigilo e os fluxos críticos em Windows e Linux. Origem: RF-17–RF-18, CS-01–CS-06, Constituição I–VI e decisões de plataforma e testes do plano (partial).
-
-## Expansão futura opcional
-
-O backlog do Desktop registra o macOS como expansão posterior. Seu planejamento
-e sua validação serão definidos se o suporte for priorizado.

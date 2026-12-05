@@ -16,7 +16,7 @@ e inspeção do EvoHarness. Comandos Tauri tipados ligam as camadas.
 | Interface | React, TypeScript e Vite. Recursos locais de tradução via i18next e react-i18next. Idioma inicial e fallback `pt-BR`, opção persistida `en`. |
 | Persistência | YAML com Serde, `schema_version`, raiz via `dirs::config_local_dir()` e publicação atômica por arquivo. |
 | Integração | IPC tipado por `invoke` e eventos. CLI como processo externo e Skill como inspeção somente leitura. |
-| Plataforma | Windows e Linux são as plataformas da primeira versão. O macOS é uma expansão futura opcional. Distribuição pública, assinatura e publicação ficam para a entrega de distribuição. |
+| Plataforma | A entrega 001 cobre Windows com WebView2 e Linux com WebKitGTK, da implementação ao aceite nativo. Distribuição pública, assinatura e publicação ficam para a entrega de distribuição. |
 | Operação | Uso local sem sincronização. Consultas a disco e processos assíncronas para manter a interface responsiva. |
 | Testes | Rust unitário e integração, contratos com CLI real, testes de interface com Vitest e fluxos nativos com WebdriverIO e plugin Tauri restrito ao build de teste. |
 
@@ -91,4 +91,3 @@ as evidências dos dois sistemas no aceite. As dependências estão no
 A camada de domínio é testável sem WebView. A camada IPC converte dados e restringe
 operações. Uma raiz local por usuário e documentos separados por escopo limitam o
 impacto de corrupção e remoção. O desenho dispensa alterações na constituição.
-

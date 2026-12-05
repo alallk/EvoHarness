@@ -64,9 +64,7 @@ de um lock produziria estados sem prova.
 
 **Decisão** Rodar unitários e integração com Cargo e automatizar jornadas nativas com
 WebdriverIO usando o serviço Tauri embutido no build de teste em Windows e Linux.
-Validar também o binário real e a raiz de dados em cada plataforma. O driver Tauri
-externo tem cobertura diferente no macOS. O plugin de testes fica ausente do binário
-de produção.
+Validar o binário real da CLI e a raiz de dados em Windows e Linux. O plugin de
+testes fica ausente do binário de produção.
 [WebDriver no Tauri](https://v2.tauri.app/develop/tests/webdriver/),
 [pré-requisitos por plataforma](https://v2.tauri.app/start/prerequisites/).
-

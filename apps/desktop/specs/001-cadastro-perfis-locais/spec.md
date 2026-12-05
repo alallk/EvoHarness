@@ -220,7 +220,7 @@ importar arquivos válidos, inválidos e com opções incompatíveis.
 
 ## Premissas e limites
 
-- O macOS é uma expansão futura opcional, com escopo e aceite próprios quando for priorizado.
+- A entrega 001 cobre Windows e Linux.
 
 - A inicialização do EvoHarness e da regra do Git é uma operação da CLI no modo CLI. No modo
   Skill, o assistente registra o projeto e orienta o usuário a configurar a Skill quando

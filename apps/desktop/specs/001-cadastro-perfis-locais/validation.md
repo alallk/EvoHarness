@@ -12,7 +12,7 @@ Os contratos nativos também usaram uma instalação isolada anterior, versão 0
 - Rust e CLI real. `cargo test --locked --manifest-path src-tauri/Cargo.toml -- --include-ignored` com os executáveis atual e anterior configurados.
 - Interface. `npm run typecheck`, `npm run test` e `npm run test:e2e`, com a CLI 0.4.0 configurada no runner nativo.
 - Linux. Executei as suítes em Debian 12 no Docker Desktop com WebKitGTK e Xvfb. O ambiente e as evidências estão registrados abaixo.
-- Escopo do aceite. Windows e Linux conforme a Constituição 2.0.0. O macOS ficou no backlog opcional.
+- Escopo do aceite. Windows e Linux conforme a Constituição 2.0.0.
 
 ## Evidências por cenário
 
