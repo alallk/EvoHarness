@@ -58,6 +58,45 @@ def test_progress_reports_long_stage_and_stops_at_completion(tmp_path, monkeypat
     assert messages[1].startswith("Executando agente (em andamento")
 
 
+@pytest.mark.parametrize("repaired_exit_code", [0, 1, 2])
+def test_diagnoses_inconclusive_acceptance_before_implementation(tmp_path, repaired_exit_code):
+    (tmp_path / "check.py").write_text(
+        "from pathlib import Path\n"
+        "if not Path('ready').exists():\n"
+        "    print('Dependencia indisponivel')\n"
+        "    raise SystemExit(2)\n"
+        "raise SystemExit(int(Path('result').read_text()))\n",
+        encoding="utf-8",
+    )
+    result_file = tmp_path / "result"
+    result_file.write_text(str(repaired_exit_code))
+    loop = OrchestratorLoop(tmp_path, RunConfig(auto_commit=False, rollback_on_fail=False))
+    prompts = []
+
+    def agent(prompt):
+        prompts.append(prompt)
+        if len(prompts) == 1:
+            (tmp_path / "ready").touch()
+        else:
+            result_file.write_text("0")
+        return AgentResult(True, 0, "", 0.01)
+
+    loop.runner.run = agent
+    task = Task("T01", "Validar serviço", "Entregar resultado", acceptance_cmd=f'"{sys.executable}" check.py')
+    result = loop.run_all([task])[0]
+
+    assert result.preflight_criteria_results[0].exit_code == 2
+    assert "Diagnostique por que o aceite não conseguiu executar" in prompts[0]
+    assert "Dependencia indisponivel" in prompts[0]
+    assert "check.py" in prompts[0]
+    assert result.attempts[0].criteria_results[0].exit_code == repaired_exit_code
+    assert result.status == ("BLOCKED" if repaired_exit_code == 2 else "PASSED")
+    assert result.criteria_results[0].exit_code == (2 if repaired_exit_code == 2 else 0)
+    assert [attempt.phase for attempt in result.attempts] == (
+        ["diagnostic", "implementation"] if repaired_exit_code == 1 else ["diagnostic"]
+    )
+
+
 @pytest.mark.parametrize(
     ("rollback", "succeeds", "expected_rounds"),
     [

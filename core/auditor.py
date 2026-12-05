@@ -9,7 +9,11 @@ gerando recomendações acionáveis em .harness/improvements.md.
 
 import json
 from collections import Counter
+from collections import Counter
 from pathlib import Path
+from core.harness_files import write_snapshot
+from core.learning import ProjectLearning
+from core.redaction import redact
 from adapters.runner import AgentRunner
 
 
@@ -62,6 +66,33 @@ class HarnessAuditor:
             for item in log_data.get("results", [])
             if item.get("status") != "PASSED" or len(item.get("attempts", [])) > 1
         ]
+
+    def generate_history_report(self) -> Path:
+        """Consolida padrões observados nas execuções arquivadas do projeto."""
+        history = ProjectLearning(self.repo_path).history()
+        if not history:
+            raise ValueError("Não há execuções no histórico para auditar.")
+        outcomes = Counter()
+        signals = Counter()
+        for run in history:
+            for task in run.get("results", []):
+                for attempt in task.get("attempts", []):
+                    stage = attempt.get("stage_failed")
+                    if stage:
+                        outcomes[(attempt.get("phase", "implementation"), stage)] += 1
+                    signals.update(attempt.get("learning_signals", []))
+        lines = ["# Auditoria do histórico", "", f"Execuções analisadas: {len(history)}.", ""]
+        lines.extend(f"- `{phase}` / `{stage}`: {count} tentativas." for (phase, stage), count in outcomes.most_common())
+        if signals:
+            lines.extend(["", "## Hipóteses para validar", ""])
+            lines.extend(
+                f"- `{signal}`: medir se a orientação correspondente reduz a frequência "
+                f"do sinal (observado {count} vezes), mantendo os aceites e o modelo comparáveis."
+                for signal, count in signals.most_common()
+            )
+        path = self.repo_path / ".harness" / "history-audit.md"
+        write_snapshot(path, "\n".join(lines) + "\n")
+        return path
 
     def build_audit_prompt(self) -> str:
         """
@@ -208,5 +239,5 @@ class HarnessAuditor:
 
         out_path = self.repo_path / output_rel_path
         out_path.parent.mkdir(parents=True, exist_ok=True)
-        out_path.write_text(res.output.strip() + "\n", encoding="utf-8")
+        out_path.write_text(redact(res.output.strip()) + "\n", encoding="utf-8")
         return out_path

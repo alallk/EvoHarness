@@ -1,8 +1,53 @@
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 import pytest
+
+from adapters.tap_acceptance import classify_tap
+
+
+@pytest.mark.parametrize(("body", "expected"), [
+    ("test('criterion', () => assert.equal(2, 2));", 0),
+    ("test('criterion', () => assert.equal(2, 3));", 1),
+    ("test('criterion', () => { throw new Error('setup'); });", 2),
+    ("test.skip('criterion', () => {});", 2),
+    ("test('criterion', () => assert.fail('mismatch')); test('fixture', () => { throw new Error('setup'); });", 2),
+])
+def test_node_tap_evaluates_leaf_tests_inside_selected_suite(tmp_path, body, expected):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js indisponível")
+    script = tmp_path / "acceptance.mjs"
+    script.write_text(
+        "import { describe, test } from 'node:test';\n"
+        "import assert from 'node:assert/strict';\n"
+        f"describe('T001: target', () => describe('criteria', () => {{ {body} }}));\n"
+        "test('unrelated', () => {});\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [node, "--test", "--test-reporter=tap", str(script)], capture_output=True, encoding="utf-8",
+    )
+    assert classify_tap(result.stdout, result.returncode, "T001:", "ERR_ASSERTION") == expected
+
+
+def test_node_tap_does_not_count_tests_in_an_unrelated_suite(tmp_path):
+    node = shutil.which("node")
+    if node is None:
+        pytest.skip("Node.js indisponível")
+    script = tmp_path / "acceptance.mjs"
+    script.write_text(
+        "import { describe, test } from 'node:test';\n"
+        "describe('T001: target', () => test.skip('ignored', () => {}));\n"
+        "describe('T002: unrelated', () => test('passes', () => {}));\n",
+        encoding="utf-8",
+    )
+    result = subprocess.run(
+        [node, "--test", "--test-reporter=tap", str(script)], capture_output=True, encoding="utf-8", check=True,
+    )
+    assert classify_tap(result.stdout, result.returncode, "T001:", "ERR_ASSERTION") == 2
 
 
 @pytest.mark.parametrize(

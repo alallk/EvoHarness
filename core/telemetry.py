@@ -14,6 +14,7 @@ from pathlib import Path
 from uuid import uuid4
 from core.harness_files import cleanup_candidates, write_snapshot
 from core.models import AttemptRecord, RunConfig, TaskResult
+from core.redaction import redact_fields
 
 
 def classify_failure(attempts: list[AttemptRecord]) -> str:
@@ -112,6 +113,7 @@ class TelemetryStore:
         run_id = f"{timestamp:%Y%m%dT%H%M%S%fZ}-{uuid4().hex}"
 
         payload = {
+            "schema_version": 1,
             "run_id": run_id,
             "timestamp_utc": timestamp.isoformat(),
             "config": asdict(config),
@@ -120,15 +122,19 @@ class TelemetryStore:
                 "passed_tasks": passed,
                 "failed_tasks": sum(r.status == "FAILED" for r in results),
                 "blocked_tasks": sum(r.status == "BLOCKED" for r in results),
+                "partial_tasks": sum(r.status == "PARTIAL" for r in results),
+                "skipped_tasks": sum(r.status == "SKIPPED" for r in results),
+                "interrupted_tasks": sum(r.status == "INTERRUPTED" for r in results),
                 "first_try_passed": first_try,
                 "total_attempts": total_attempts,
+                "agent_calls": sum(attempt.agent_called for result in results for attempt in result.attempts),
                 "success_rate": round((passed / total) if total else 0.0, 4),
                 "passed_by": completed_by,
             },
             "results": serialized_results,
         }
 
-        contents = json.dumps(payload, indent=2, ensure_ascii=False)
+        contents = json.dumps(redact_fields(payload), indent=2, ensure_ascii=False)
         if config.keep_runs:
             runs_dir = directory / "runs"
             runs_dir.mkdir(exist_ok=True)

@@ -10,7 +10,12 @@ e o feedback de erro da tentativa anterior dentro do orçamento de caracteres.
 import os
 from pathlib import Path
 from adapters.task_acceptance import test_authoring_instructions
+from core.internal_tasks import PREFIX, STATUS
 from core.models import RunConfig, Task
+
+
+class ContextBudgetExceeded(ValueError):
+    """O conteúdo obrigatório não cabe na chamada ao agente."""
 
 
 class ContextBuilder:
@@ -100,6 +105,7 @@ class ContextBuilder:
     def build(
         self, task: Task, config: RunConfig, previous_error: str = "", *,
         test_first: bool = False, learned_rules: dict[str, str] | None = None,
+        diagnostic: bool = False, can_restart: bool = False, internal_tasks_left: int = 0,
     ) -> str:
         """
         <summary>
@@ -126,6 +132,8 @@ class ContextBuilder:
         constraints = list(task.constraints)
         constraints.extend(f"Preservar: {item}" for item in task.preserve)
         constraints.extend(f"Fora do escopo: {item}" for item in task.out_of_scope)
+        if task.allowed_paths:
+            constraints.append("Caminhos permitidos no diff: " + ", ".join(task.allowed_paths))
         constraints.append("Leia specs/, .specs/ e .specify/ como referência. Preserve todos os arquivos dessas pastas.")
         constraints.extend(f"Preserve o arquivo reservado ao orquestrador: {path}" for path in task.protected_files)
         constraints_text = "\n".join(f"- {constraint}" for constraint in constraints)
@@ -137,7 +145,20 @@ class ContextBuilder:
             else "Primeira tentativa (sem erros anteriores)."
         )
 
-        if test_first:
+        if diagnostic:
+            commands = "\n".join(dict.fromkeys(
+                f"- {criterion.acceptance_cmd}" for criterion in task.acceptance_criteria()
+                if criterion.acceptance_cmd.strip()
+            ))
+            instructions = (
+                "Diagnostique por que o aceite não conseguiu executar. Corrija apenas a preparação "
+                "do ambiente, dependências ou fixtures necessárias para executar o teste existente. "
+                "Faça a preparação funcionar no próprio comando de aceite, inclusive a limpeza de "
+                "recursos temporários. Preserve as asserções, os comandos e os requisitos do produto. "
+                "Se houver um impedimento externo, informe a causa. O EvoHarness repetirá o aceite.\n"
+                f"Comandos de aceite:\n{commands}"
+            )
+        elif test_first:
             instructions = (
                 "Etapa de teste primeiro. Edite apenas o teste de aceite e suas fixtures em tests/. "
                 "Reproduza o requisito ou defeito por uma interface normal do projeto. "
@@ -152,6 +173,32 @@ class ContextBuilder:
             )
             if task.acceptance_cmd.strip():
                 instructions += f" O EvoHarness validará com: {task.acceptance_cmd}"
+        if can_restart:
+            reply = (
+                'Responda pelo envelope JSON com status_proposto "reiniciar_tarefa" e arquivos_alterados vazio.'
+                if config.isolated
+                else "Termine com a linha exata EVOHARNESS_RESTART_TASK como resposta final."
+            )
+            instructions += (
+                "\nAntes de editar, avalie se faz sentido reiniciar a execução desta tarefa "
+                "com uma nova validação inicial. Se a resposta for sim, preserve os arquivos. "
+                f"{reply} Se a resposta for não, prossiga com a etapa. "
+                "O EvoHarness controla quantos reinícios ainda estão disponíveis para a tarefa."
+            )
+        if internal_tasks_left:
+            ids = ", ".join(criterion.id for criterion in task.acceptance_criteria()
+                            if criterion.required and not criterion.human_review)
+            protocol = (
+                f'Use status_proposto "{STATUS}", arquivos_alterados vazio e o campo "{STATUS}" com um objeto.'
+                if config.isolated else f"Encerre com uma linha iniciada por {PREFIX}seguida por um objeto JSON."
+            )
+            instructions += (
+                f"\nRestam {internal_tasks_left} atividades internas para a tarefa original. "
+                f"Se descobrir um pré-requisito indispensável para um critério ({ids}), "
+                "termine a chamada antes de editar e proponha uma atividade com aceite executável próprio. "
+                f"{protocol} Use title, objective, reason, criterion_id e acceptance_cmd, todos textuais. "
+                "O EvoHarness executará o pré-requisito antes de recomeçar esta atividade."
+            )
         template = template.replace("{work_instructions}", instructions)
         criteria = "\n".join(f"- [{criterion.id}] {criterion.description}" for criterion in task.criteria)
         template = template.replace("{criteria}", criteria or "O aceite se refere ao objetivo da tarefa.")
@@ -161,7 +208,7 @@ class ContextBuilder:
         files_budget = max(1000, config.max_context_chars - overhead)
         context_text = self._collect_context_files(task.context_files, files_budget)
 
-        return (
+        rendered = (
             template.replace("{rules}", rules_text)
             .replace("{task_id}", task.id)
             .replace("{title}", task.title)
@@ -170,3 +217,18 @@ class ContextBuilder:
             .replace("{context}", context_text)
             .replace("{previous_error}", error_text)
         )
+        if not config.isolated:
+            return rendered
+        restart_status = " ou reiniciar_tarefa" if can_restart else ""
+        internal_status = f" ou {STATUS}" if internal_tasks_left else ""
+        envelope = (
+            '\nResponda exclusivamente com JSON com os campos status_proposto '
+            f'(alteracao_aplicada, bloqueio_encontrado, informacao_insuficiente{restart_status}{internal_status}), '
+            'arquivos_alterados (lista de caminhos relativos), resumo_alteracao '
+            '(texto curto) e hipotese_ou_duvida (texto ou null).\n'
+        )
+        if len(rendered) + len(envelope) > config.max_context_chars:
+            rendered = rendered.replace(context_text, "Consulte arquivos relevantes no workspace.", 1)
+        if len(rendered) + len(envelope) > config.max_context_chars:
+            raise ContextBudgetExceeded("O contexto obrigatório excede max_context_chars.")
+        return rendered + envelope

@@ -14,6 +14,7 @@ class SourceReference:
     path: str
     location: str = ""
     line: int | None = None
+    excerpt: str = ""
 
 
 @dataclass(frozen=True)
@@ -22,6 +23,8 @@ class AcceptanceCriterion:
     description: str
     acceptance_cmd: str = ""
     origin: SourceReference | None = None
+    required: bool = True
+    human_review: bool = False
 
 
 @dataclass(frozen=True)
@@ -61,9 +64,15 @@ class Task:
     criteria: list[AcceptanceCriterion] = field(default_factory=list)
     preserve: list[str] = field(default_factory=list)
     out_of_scope: list[str] = field(default_factory=list)
+    dependencies: list[str] = field(default_factory=list)
+    allowed_paths: list[str] = field(default_factory=list)
+    source_format: str = ""
+    original_text: str = ""
 
     def acceptance_criteria(self) -> list[AcceptanceCriterion]:
-        return self.criteria or [AcceptanceCriterion("objetivo", self.objective, self.acceptance_cmd, self.origin)]
+        if self.criteria and (any(criterion.required for criterion in self.criteria) or self.acceptance_cmd):
+            return self.criteria
+        return [AcceptanceCriterion("objetivo", self.objective, self.acceptance_cmd, self.origin), *self.criteria]
 
 
 @dataclass
@@ -97,6 +106,16 @@ class RunConfig:
     rollback_on_fail: bool = True
     max_restarts: int = 3
     keep_runs: int = 20
+    isolated: bool = False
+    max_changed_files: int = 20
+    max_changed_lines: int = 1000
+    max_subdivisions: int = 2
+    allowed_commands: list[str] = field(default_factory=list)
+    execution_profile: str = "host"
+    sandbox_launcher: str = ""
+    agent_restart: bool = False
+    max_agent_restarts: int = 1
+    max_internal_tasks: int = 3
 
 
 @dataclass
@@ -128,6 +147,11 @@ class AttemptRecord:
     criteria_results: list[CriterionEvidence] = field(default_factory=list)
     applied_rules: list[str] = field(default_factory=list)
     learning_signals: list[str] = field(default_factory=list)
+    timestamp_utc: str = ""
+    tree: str = ""
+    agent_called: bool = True
+    task_id: str = ""
+    internal_task: dict[str, str] | None = None
 
 
 @dataclass
@@ -138,7 +162,7 @@ class TaskResult:
     </summary>
     <param name="task_id">Identificador da tarefa executada.</param>
     <param name="title">Título da tarefa executada.</param>
-    <param name="status">Estado final (PASSED, FAILED, BLOCKED, SKIPPED).</param>
+    <param name="status">Estado final (PASSED, FAILED, BLOCKED, SKIPPED, PARTIAL, INTERRUPTED).</param>
     <param name="attempts">Lista ordenada das tentativas realizadas.</param>
     <param name="diagnosis">Classificação automática da causa de atrito ou falha.</param>
     """

@@ -45,6 +45,8 @@ def write_snapshot(path: Path, contents: str | bytes) -> None:
     try:
         with temporary:
             temporary.write(contents.encode("utf-8") if isinstance(contents, str) else contents)
+            temporary.flush()
+            os.fsync(temporary.fileno())
         temporary_path.replace(path)
     finally:
         temporary_path.unlink(missing_ok=True)

@@ -4,33 +4,69 @@ import argparse
 import re
 import subprocess
 import sys
+from dataclasses import dataclass, field
+
+
+@dataclass
+class _Subtest:
+    indent: int
+    name: str
+    leaves: list[str] = field(default_factory=list)
+    selected: list[str] = field(default_factory=list)
 
 
 def classify_tap(output: str, returncode: int, prefix: str, assertion_code: str) -> int:
     if re.search(r"^[ \t]*Bail out!", output, re.MULTILINE):
         return 2
-    scenarios = re.compile(
-        r"^(?P<indent>[ \t]*)(?P<failed>not )?ok \d+ - " + re.escape(prefix) + r"[^\n]*$",
-        re.MULTILINE,
+    records = re.compile(
+        r"^(?P<indent>[ \t]*)(?:# Subtest: (?P<header>[^\r\n]+)|"
+        r"(?P<failed>not )?ok \d+ - (?P<name>[^\r\n]+))\r?$", re.MULTILINE,
     )
     assertion_pattern = re.compile(
         rf"^[ \t]*code:[ \t]*(['\"]?){re.escape(assertion_code)}\1[ \t]*$", re.MULTILINE,
     )
     outcomes = []
-    for match in scenarios.finditer(output):
-        if re.search(r" # (?:SKIP|TODO)\b", match.group(), re.IGNORECASE):
+    pending: list[_Subtest] = []
+    for match in records.finditer(output):
+        depth = len(match["indent"].expandtabs())
+        while pending and pending[-1].indent > depth:
+            pending.pop()
+        if match["header"] is not None:
+            if pending and pending[-1].indent == depth:
+                pending.pop()
+            pending.append(_Subtest(depth, match["header"]))
             continue
+        name, *directive = re.split(r" # (?:SKIP|TODO)\b", match["name"], maxsplit=1, flags=re.IGNORECASE)
+        frame = pending.pop() if pending and pending[-1].indent == depth else None
+        if directive:
+            continue
+        if frame is not None and frame.name != name:
+            frame = None
         indentation = re.escape(match["indent"] + "  ")
         diagnostics = re.match(
-            rf"\n{indentation}---\n(.*?)^{indentation}\.\.\.$",
+            rf"\n{indentation}---\r?\n(.*?)^{indentation}\.\.\.\r?$",
             output[match.end():],
             re.DOTALL | re.MULTILINE,
         )
         details = diagnostics[1] if diagnostics else ""
-        if re.search(r"^\s*type: 'suite'\s*$", details, re.MULTILINE):
-            continue
-        assertion = bool(assertion_pattern.search(details))
-        outcomes.append("passed" if not match["failed"] else "assertion" if assertion else "error")
+        suite = re.search(r"^[ \t]*type: 'suite'[ \t]*\r?$", details, re.MULTILINE)
+        leaves = frame.leaves if frame else []
+        selected = frame.selected if frame else []
+        if match["failed"]:
+            if not (leaves and re.search(r"^[ \t]*failureType: 'subtestsFailed'[ \t]*\r?$", details, re.MULTILINE)):
+                leaf = "assertion" if not suite and assertion_pattern.search(details) else "error"
+                leaves.append(leaf)
+                if selected and leaf == "error":
+                    selected.append(leaf)
+        elif not suite and not leaves:
+            leaves.append("passed")
+        if name.startswith(prefix):
+            selected = leaves
+        if pending:
+            pending[-1].leaves.extend(leaves)
+            pending[-1].selected.extend(selected)
+        else:
+            outcomes.extend(selected)
     if returncode == 0 and outcomes and all(outcome == "passed" for outcome in outcomes):
         return 0
     if returncode == 1 and "assertion" in outcomes and "error" not in outcomes:
@@ -62,4 +98,6 @@ def main() -> int:
 
 
 if __name__ == "__main__":
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     raise SystemExit(main())

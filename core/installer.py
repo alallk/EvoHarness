@@ -10,13 +10,13 @@ diretório padrão de cada agente e inicializa .harness/config.yaml e .gitignore
 import json
 import re
 import shutil
-import tomllib
 from dataclasses import dataclass, field
 from hashlib import sha256
-from importlib.metadata import version
 from pathlib import Path
 
-from core.harness_files import write_snapshot
+from core.config_schema import CONFIG_SCHEMA_VERSION, migrate_config
+from core.harness_files import project_run_lock, write_snapshot
+from core.release import release_info
 from core.validation_defaults import detect_verify_suite
 
 
@@ -51,6 +51,7 @@ class InitResult:
     detected_agents: list[str] = field(default_factory=list)
     installed_skills: list[Path] = field(default_factory=list)
     config_created: bool = False
+    config_migrated: bool = False
     gitignore_updated: bool = False
     verify_suite: str | None = None
     validation_notice: str | None = None
@@ -95,41 +96,42 @@ def _resolve_assets_root() -> Path:
     return Path(__file__).resolve().parent / "assets"
 
 
-def sync_project_version(repo: Path) -> list[Path]:
-    """Atualiza apenas skills instaladas e identificadas pelo EvoHarness."""
+def sync_project_version(repo: Path, *, update_skills: bool = True) -> list[Path]:
+    """Registra a instalação e atualiza as skills gerenciadas quando permitido."""
     manifest = repo / HARNESS_DIR / "version.json"
     if manifest.resolve() != manifest or manifest.is_symlink():
         raise ValueError(f"O registro de versão deve ficar dentro do repositório: {manifest}")
     previous = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
-    project = Path(__file__).resolve().parents[1] / "pyproject.toml"
-    if project.is_file():
-        release = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
-    else:
-        release = version("evoharness")
-
-    source = _resolve_assets_root() / "skills/evoharness-orchestrator/SKILL.md"
-    contents = source.read_bytes()
-    digest = sha256(contents).hexdigest()
-    known_paths = sorted({profile["skill_rel_path"] for profile in AGENT_PROFILES.values()})
-    managed = {}
+    managed = previous.get("managed_skills", {})
     updated = []
-    for name in known_paths:
-        target = repo / name
-        if target.resolve() != target or target.is_symlink():
-            continue
-        last_digest = previous.get("managed_skills", {}).get(name)
-        actual = sha256(target.read_bytes()).hexdigest() if target.is_file() else None
-        if actual == digest:
-            managed[name] = digest
-        elif last_digest and (actual == last_digest or not target.exists()):
-            target.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, target)
-            managed[name] = digest
-            updated.append(target)
-        elif last_digest:
-            managed[name] = last_digest
+    if update_skills:
+        source = _resolve_assets_root() / "skills/evoharness-orchestrator/SKILL.md"
+        digest = sha256(source.read_bytes()).hexdigest()
+        known_paths = sorted({profile["skill_rel_path"] for profile in AGENT_PROFILES.values()})
+        managed = {}
+        for name in known_paths:
+            target = repo / name
+            if target.resolve() != target or target.is_symlink():
+                continue
+            last_digest = previous.get("managed_skills", {}).get(name)
+            actual = sha256(target.read_bytes()).hexdigest() if target.is_file() else None
+            if actual == digest:
+                managed[name] = digest
+            elif last_digest and (actual == last_digest or not target.exists()):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, target)
+                managed[name] = digest
+                updated.append(target)
+            elif last_digest:
+                managed[name] = last_digest
 
-    current = {"version": release, "managed_skills": managed}
+    identity = release_info()
+    current = {**identity, "managed_skills": managed}
+    previous_identity = {key: previous.get(key) for key in identity}
+    if previous_identity["version"] and previous_identity != identity:
+        current["previous_installation"] = previous_identity
+    elif "previous_installation" in previous:
+        current["previous_installation"] = previous["previous_installation"]
     if current != previous:
         manifest.parent.mkdir(parents=True, exist_ok=True)
         write_snapshot(manifest, json.dumps(current, indent=2, ensure_ascii=False) + "\n")
@@ -192,11 +194,34 @@ def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_su
         config = example.read_text(encoding="utf-8")
     else:
         config = (
+            f"config_schema_version: {CONFIG_SCHEMA_VERSION}\n"
             "agent_cmd: ''\n"
+            "fast_check: ''\n"
+            "verify: ''\n"
             "verify_suite: ''\n"
+            "context_files: []\n"
+            "tdd: null\n"
+            "batch_size: null\n"
+            "batch_policy: null\n"
+            "plan_only: false\n"
+            "non_interactive: false\n"
             "max_retries: 9\n"
             "max_restarts: 3\n"
+            "agent_restart: false\n"
+            "max_agent_restarts: 1\n"
+            "max_internal_tasks: 3\n"
             "max_context_chars: 14000\n"
+            "max_log_lines: 120\n"
+            "keep_runs: 20\n"
+            "timeout_sec: 180\n"
+            "extend_timeout_sec: 0\n"
+            "isolated: false\n"
+            "execution_profile: host\n"
+            "max_changed_files: 20\n"
+            "max_changed_lines: 1000\n"
+            "max_subdivisions: 2\n"
+            "allowed_commands: []\n"
+            "rules_files: [AGENTS.md, CLAUDE.md, constitution.md]\n"
             "auto_commit: true\n"
             "rollback_on_fail: true\n"
         )
@@ -216,6 +241,7 @@ def init_repository(
     force: bool = False,
     *,
     verify_suite: str | None = None,
+    migrate: bool = False,
 ) -> InitResult:
     """
     <summary>
@@ -240,6 +266,14 @@ def init_repository(
     target_agents = _select_agents(repo, agent)
     result = InitResult(repo=repo, detected_agents=target_agents)
     target_config = repo / HARNESS_DIR / "config.yaml"
+    if migrate and force:
+        raise ValueError("Escolha a migração ou a recriação da configuração.")
+    if migrate and (target_config.is_symlink() or target_config.resolve() != target_config):
+        raise ValueError(f"Migre apenas a configuração local do projeto: {target_config}.")
+    if migrate and target_config.exists():
+        template = assets_root / "config.example.yaml"
+        with project_run_lock(repo):
+            result.config_migrated = migrate_config(target_config, template)
     if force or not target_config.exists():
         if verify_suite is None:
             verify_suite, result.validation_notice = detect_verify_suite(repo)

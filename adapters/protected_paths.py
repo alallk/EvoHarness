@@ -62,8 +62,12 @@ def _snapshot(repo: Path) -> dict[Path, _Entry]:
 def preserve_specifications(repo: Path):
     """Rejeita alterações detectadas após um comando e restaura os documentos."""
     before = _snapshot(repo)
+    interrupted = False
     try:
         yield
+    except KeyboardInterrupt:
+        interrupted = True
+        raise
     finally:
         after = _snapshot(repo)
         changed = [path for path in before.keys() | after.keys() if before.get(path) != after.get(path)]
@@ -95,5 +99,6 @@ def preserve_specifications(repo: Path):
                 original = before.get(path)
                 if original is not None and original.mode is not None:
                     (repo / path).chmod(original.mode)
-            names = ", ".join(sorted(path.as_posix() for path in changed))
-            raise ProtectedPathError(f"Alteração em pasta de especificação protegida ou estado reservado foi desfeita: {names}.")
+            if not interrupted:
+                names = ", ".join(sorted(path.as_posix() for path in changed))
+                raise ProtectedPathError(f"Alteração em pasta de especificação protegida ou estado reservado foi desfeita: {names}.")

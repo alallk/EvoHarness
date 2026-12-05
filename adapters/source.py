@@ -38,12 +38,14 @@ def from_cli(objective: str, files: list[str] | None = None, verify_cmd: str = "
             objective=clean_obj,
             context_files=list(files) if files else [],
             acceptance_cmd=verify_cmd,
-            origin=SourceReference("--task"),
+            origin=SourceReference("--task", excerpt=objective),
+            source_format="text",
+            original_text=objective,
         )
     ]
 
 
-def from_yaml(yaml_path: Path) -> list[Task]:
+def from_yaml(yaml_path: Path, *, strict: bool = False) -> list[Task]:
     """
     <summary>
     Carrega uma lista de tarefas a partir de um arquivo YAML genérico independente de metodologia.
@@ -58,6 +60,8 @@ def from_yaml(yaml_path: Path) -> list[Task]:
     data = yaml.safe_load(path.read_text(encoding="utf-8")) or {}
     if not isinstance(data, dict):
         raise ValueError("O backlog YAML deve conter um mapa com a chave 'tasks'.")
+    if strict and set(data) != {"tasks"}:
+        raise ValueError("O backlog desassistido deve declarar apenas a chave tasks.")
     raw_tasks = data.get("tasks", [])
     if not isinstance(raw_tasks, list):
         raise ValueError("A chave 'tasks' no arquivo YAML deve ser uma lista.")
@@ -68,11 +72,20 @@ def from_yaml(yaml_path: Path) -> list[Task]:
             raise ValueError(f"Item {idx} no YAML inválido: campo obrigatório 'objective' ausente.")
         if not isinstance(item["objective"], str) or not item["objective"].strip():
             raise ValueError(f"Item {idx} no YAML exige um objetivo textual.")
+        if strict:
+            unknown = set(item) - {
+                "id", "title", "objective", "context_files", "acceptance_cmd", "constraints",
+                "preserve", "out_of_scope", "dependencies", "allowed_paths", "criteria",
+            }
+            if unknown:
+                raise ValueError(f"Item {idx} contém campos não interpretados: {', '.join(map(str, unknown))}.")
+            if not all(isinstance(item.get(name, ""), str) for name in ("id", "title", "acceptance_cmd")):
+                raise ValueError(f"Item {idx} exige id, title e acceptance_cmd textuais quando declarados.")
 
         location = f"tasks[{idx - 1}]"
-        origin = SourceReference(str(path), location)
+        origin = SourceReference(str(path), location, excerpt=item["objective"])
         lists = {}
-        for name in ("context_files", "constraints", "preserve", "out_of_scope"):
+        for name in ("context_files", "constraints", "preserve", "out_of_scope", "dependencies", "allowed_paths"):
             values = item.get(name, [])
             if not isinstance(values, list) or not all(isinstance(value, str) for value in values):
                 raise ValueError(f"{location}.{name} deve ser uma lista de textos.")
@@ -86,20 +99,27 @@ def from_yaml(yaml_path: Path) -> list[Task]:
             reference = f"{location}.criteria[{position}]"
             if not isinstance(criterion, dict):
                 raise ValueError(f"{reference} deve conter id e description.")
+            if strict and set(criterion) - {"id", "description", "acceptance_cmd", "required", "human_review"}:
+                raise ValueError(f"{reference} contém campos não interpretados.")
             criterion_id = criterion.get("id")
             description = criterion.get("description")
             command = criterion.get("acceptance_cmd", "")
+            required = criterion.get("required", True)
+            human_review = criterion.get("human_review", False)
             if (
                 not isinstance(criterion_id, str) or not re.fullmatch(r"[A-Za-z0-9_-]+", criterion_id)
                 or not isinstance(description, str) or not description.strip()
-                or not isinstance(command, str)
+                or not isinstance(command, str) or not isinstance(required, bool)
+                or not isinstance(human_review, bool) or (human_review and command.strip())
             ):
                 raise ValueError(f"{reference} exige id e description válidos e acceptance_cmd textual, se informado.")
             if criterion_id.casefold() in seen_ids:
                 raise ValueError(f"{location}: critério duplicado: {criterion_id}.")
             seen_ids.add(criterion_id.casefold())
             criteria.append(AcceptanceCriterion(
-                criterion_id, description.strip(), command.strip(), SourceReference(str(path), reference),
+                criterion_id, description.strip(), command.strip(),
+                SourceReference(str(path), reference, excerpt=description),
+                required, human_review,
             ))
 
         tasks.append(
@@ -110,10 +130,28 @@ def from_yaml(yaml_path: Path) -> list[Task]:
                 acceptance_cmd=str(item.get("acceptance_cmd", "")),
                 origin=origin,
                 criteria=criteria,
+                source_format="yaml",
+                original_text=item["objective"],
                 **lists,
             )
         )
-    return tasks
+    if len({task.id for task in tasks}) != len(tasks):
+        raise ValueError("O backlog contém IDs de tarefa duplicados.")
+    pending = {task.id: task for task in tasks}
+    known = set(pending)
+    completed: set[str] = set()
+    ordered = []
+    for task in tasks:
+        unknown = set(task.dependencies) - known
+        if unknown:
+            raise ValueError(f"{task.id}: dependências desconhecidas: {', '.join(sorted(unknown))}.")
+    while pending:
+        ready = next((task for task in pending.values() if set(task.dependencies) <= completed), None)
+        if ready is None:
+            raise ValueError(f"Dependências circulares no backlog: {', '.join(pending)}.")
+        ordered.append(pending.pop(ready.id))
+        completed.add(ready.id)
+    return ordered
 
 
 def resolve_speckit_tasks(repo: Path) -> Path:
@@ -202,6 +240,8 @@ def from_speckit(feature_dir: Path, default_verify_cmd: str = "") -> list[Task]:
                 objective=desc,
                 context_files=combined_files,
                 acceptance_cmd=default_verify_cmd,
+                source_format="speckit",
+                original_text=line,
             )
         )
 
