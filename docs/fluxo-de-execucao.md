@@ -44,6 +44,8 @@ O diagrama resume o fluxo por tarefa. No modo isolado, a publicação também de
 
 Ao preparar a rodada, a CLI usa as opções explícitas, depois os valores de `.harness/config.yaml` e por fim os padrões internos. Os valores de linha de comando valem só para a rodada.
 
+O registro `.harness/version.json` guarda a versão do pacote e o commit de origem da instalação, quando disponível. O YAML usa uma `config_schema_version` independente. A CLI avisa sobre um esquema antigo ao carregar a configuração da rodada. `init --migrate-config` acrescenta a versão e os padrões ausentes a arquivos antigos, preservando valores e comentários. A execução normal só lê a configuração.
+
 Cada chamada ao agente e cada comando de validação usa a soma de `timeout_sec` e `extend_timeout_sec`. `--timeout` substitui o limite base e `--extend-timeout` substitui os segundos adicionais. O adicional padrão é zero.
 
 ### Diagnóstico do aceite

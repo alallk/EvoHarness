@@ -5,6 +5,10 @@
 # Opções explícitas de run prevalecem para a rodada sem editar este arquivo.
 # ==============================================================================
 
+# Versão do formato do YAML. run avisa quando o esquema está desatualizado.
+# Use evoharness init --migrate-config para migrar o YAML do projeto.
+config_schema_version: 1
+
 # Template de invocação do agente CLI (suporta {prompt_file} ou {prompt}).
 # Exemplos:
 #   OpenCode (local/Ollama): 'opencode run --standalone < "{prompt_file}"'

@@ -131,6 +131,7 @@ def test_init_generates_defaults_when_example_config_is_absent(tmp_path, monkeyp
 
     config = yaml.safe_load((repo / CONFIG_PATH).read_text(encoding="utf-8"))
     assert config == {
+        "config_schema_version": 1,
         "agent_cmd": 'codex --ask-for-approval never exec --ephemeral --sandbox workspace-write - < "{prompt_file}"',
         "fast_check": "",
         "verify": "",
@@ -157,6 +158,86 @@ def test_init_generates_defaults_when_example_config_is_absent(tmp_path, monkeyp
         "rules_files": ["AGENTS.md", "CLAUDE.md", "constitution.md"],
         "auto_commit": True,
         "rollback_on_fail": True,
+    }
+
+
+@pytest.mark.parametrize("contents", [
+    b'# comentario\r\ntimeout_sec: 240 # limite local\r\ncustom: "valor pessoal"\r\n...\r\n',
+    b'{timeout_sec: 240, custom: "valor pessoal",} # comentario\n',
+])
+def test_migrate_config_preserves_values_comments_and_layout(tmp_path, contents):
+    config = tmp_path / CONFIG_PATH
+    config.parent.mkdir()
+    config.write_bytes(contents)
+
+    assert main(["init", "--repo", str(tmp_path), "--agent", "codex"]) == 0
+    assert config.read_bytes() == contents
+    assert main(["init", "--repo", str(tmp_path), "--agent", "codex", "--migrate-config"]) == 0
+    migrated = config.read_bytes()
+    assert b"# comentario" in migrated
+    if b"\r\n" in contents:
+        assert migrated.startswith(contents.removesuffix(b"...\r\n"))
+        assert migrated.endswith(b"...\r\n")
+        assert b"\n" not in migrated.replace(b"\r\n", b"")
+    values = yaml.safe_load(migrated)
+    assert values["timeout_sec"] == 240
+    assert values["custom"] == "valor pessoal"
+    assert values["extend_timeout_sec"] == 0
+    assert values["isolated"] is False
+    assert values["config_schema_version"] == 1
+    assert main(["init", "--repo", str(tmp_path), "--agent", "codex", "--migrate-config"]) == 0
+    assert config.read_bytes() == migrated
+
+
+def test_future_config_schema_is_rejected_without_rewriting(tmp_path, capsys):
+    config = tmp_path / CONFIG_PATH
+    config.parent.mkdir()
+    contents = b"config_schema_version: 99\n"
+    config.write_bytes(contents)
+    assert main(["init", "--repo", str(tmp_path), "--migrate-config"]) == 1
+    assert "mais recente" in capsys.readouterr().err
+    assert main(["run", "--repo", str(tmp_path), "--task", "Teste"]) == 1
+    assert "mais recente" in capsys.readouterr().err
+    assert config.read_bytes() == contents
+
+
+def test_run_reports_legacy_schema_until_explicit_migration(tmp_path, capsys):
+    config = tmp_path / CONFIG_PATH
+    config.parent.mkdir()
+    original = b"# minhas configuracoes\nagent_cmd: unused\nauto_commit: false\n"
+    config.write_bytes(original)
+    args = [
+        "run", "--repo", str(tmp_path), "--task", "Teste",
+        "--verify", f'"{sys.executable}" -c "pass"',
+    ]
+
+    assert main(args) == 0
+    warning = capsys.readouterr().err
+    assert "Esquema YAML desatualizado" in warning
+    assert "evoharness init --migrate-config" in warning
+    assert config.read_bytes() == original
+
+    assert main(["init", "--repo", str(tmp_path), "--migrate-config"]) == 0
+    migrated = config.read_bytes()
+    capsys.readouterr()
+    assert main(args) == 0
+    assert "Esquema YAML desatualizado" not in capsys.readouterr().err
+    assert config.read_bytes() == migrated
+
+
+def test_manifest_preserves_previous_commit_at_same_package_version(tmp_path, monkeypatch):
+    first = {"version": "0.1.0", "commit": "a" * 40, "dirty": False}
+    second = {**first, "commit": "b" * 40}
+    manifest = tmp_path / ".harness/version.json"
+    monkeypatch.setattr(installer, "release_info", lambda: first)
+    installer.sync_project_version(tmp_path, update_skills=False)
+    assert json.loads(manifest.read_text(encoding="utf-8")) == {**first, "managed_skills": {}}
+
+    monkeypatch.setattr(installer, "release_info", lambda: second)
+    installer.sync_project_version(tmp_path, update_skills=False)
+    installer.sync_project_version(tmp_path, update_skills=False)
+    assert json.loads(manifest.read_text(encoding="utf-8")) == {
+        **second, "previous_installation": first, "managed_skills": {},
     }
 
 

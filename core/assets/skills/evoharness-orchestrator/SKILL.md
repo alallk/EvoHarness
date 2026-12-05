@@ -28,6 +28,7 @@ Before running `evoharness` inside a target repository, ensure:
 3. `.harness/config.yaml` exists in the repository root with calibrated limits:
 
 ```yaml
+config_schema_version: 1
 agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 fast_check: "python -m py_compile src/*.py"
 verify_suite: "pytest -q"
@@ -81,6 +82,7 @@ During `evoharness run`, enforce the following lifecycle for every task:
 - **Test first:** For a Spec Kit task without an existing acceptance, the agent authors the test in its own phase. The harness must observe a functional failure before delegating implementation. Reuse the same test across retries and keep it as a regression check.
 - **Deterministic Validation:** Run `fast_check`, task-specific `acceptance_cmd` / `--verify`, and global `verify_suite`.
 - **Run configuration:** Explicit CLI options override their YAML defaults for the current run. Preserve the project YAML when running tasks. The command limit is `timeout_sec + extend_timeout_sec`. Use `--timeout` to override the base and `--extend-timeout` to override the extra seconds.
+- **Configuration migration:** The CLI reports an outdated config schema when loading run options. Use `evoharness init --migrate-config` to add the schema version and missing defaults to a legacy YAML file while preserving local settings and comments. The configuration schema version is independent of the package version and Git commit recorded in `.harness/version.json`.
 - **Acceptance execution errors:** When a required, authorized test cannot execute during initial validation, give the configured agent one diagnostic attempt. Preserve existing assertions and rerun the same acceptance checks. Continue to implementation on a functional failure and block if required evidence remains inconclusive.
 - **CLI interruption:** Ctrl+C stops the active command tree and the batch, preserves unfinished work for inspection, and records an interrupted task in the run log. Treat exit code 130 as user cancellation.
 - **Checkpoint on Pass:** Automatically stage and commit approved implementation changes when configured (`feat(harness): [ID] Title`).

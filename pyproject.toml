@@ -44,7 +44,7 @@ include-package-data = true
 include = ["core*", "adapters*"]
 
 [tool.setuptools.package-data]
-core = ["assets/skills/evoharness-orchestrator/SKILL.md", "assets/config.example.yaml", "assets/prompts/*.md"]
+core = ["assets/skills/evoharness-orchestrator/SKILL.md", "assets/config.example.yaml", "assets/prompts/*.md", "_build_info.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

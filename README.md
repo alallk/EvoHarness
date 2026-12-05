@@ -252,7 +252,15 @@ evoharness clean --keep-runs 0 --apply
 
 O primeiro comando mostra a prévia. O segundo remove rodadas que passaram do limite e arquivos temporários do EvoHarness com pelo menos 24 horas. O terceiro remove todo o histórico arquivado e preserva o último log. A limpeza também preserva a configuração, o progresso e seus arquivos pessoais.
 
-O EvoHarness registra sua versão em `.harness/version.json`. Ao executar tarefas, ele pode atualizar os guias que instalou e que continuam iguais aos originais. Guias editados manualmente são preservados.
+O EvoHarness registra a versão do pacote, o hash Git de origem em `commit` e o indicador de alterações locais em `dirty`, no arquivo `.harness/version.json`. Quando a identidade muda, `previous_installation` guarda a identidade anterior. Instalações sem metadados de origem registram `commit: null`. Ao executar tarefas, o EvoHarness pode atualizar os guias gerenciados que continuam iguais aos originais. Guias editados manualmente são preservados.
+
+O YAML tem sua própria `config_schema_version`. O comando `run` avisa quando encontra um esquema antigo e continua usando padrões internos para opções ausentes. Para incluir a versão do esquema e os padrões no arquivo, execute:
+
+```powershell
+evoharness init --migrate-config
+```
+
+A migração preserva valores, comentários e chaves personalizadas. Rodar tarefas continua sem regravar o YAML. Uma configuração com esquema mais recente exige uma instalação que entenda esse esquema.
 
 ## Para quem desenvolve o EvoHarness
 

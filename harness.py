@@ -22,6 +22,7 @@ from adapters.source import from_cli, from_yaml, resolve_speckit_tasks, speckit_
 from adapters.speckit_batch import SpecKitProgress, plan_speckit_batch
 from core.auditor import HarnessAuditor
 from core.benchmark import evaluate_benchmark
+from core.config_schema import CONFIG_SCHEMA_VERSION, SCHEMA_KEY, validate_config_schema
 from core.harness_files import cleanup_candidates, project_run_lock
 from core.installer import HARNESS_DIR, init_repository, sync_project_version
 from core.isolated import IsolatedLoop, original_state, resume_execution
@@ -44,7 +45,10 @@ def _load_repo_config(repo: Path, config_path: Path | None = None) -> dict[str, 
     if not cfg_path.exists():
         return {}
     raw = yaml.safe_load(cfg_path.read_text(encoding="utf-8"))
-    return raw if isinstance(raw, dict) else {}
+    if not isinstance(raw, dict):
+        return {}
+    validate_config_schema(raw)
+    return raw
 
 
 def _isolated_requested(args: argparse.Namespace, config: dict) -> bool:
@@ -230,12 +234,18 @@ def _cmd_init(args: argparse.Namespace) -> int:
     <param name="args">Argumentos parseados do subcomando init.</param>
     <returns>Código de saída do processo.</returns>
     """
-    res = init_repository(repo=args.repo, agent=args.agent, force=args.force, verify_suite=args.verify_suite)
+    res = init_repository(
+        repo=args.repo, agent=args.agent, force=args.force,
+        verify_suite=args.verify_suite, migrate=args.migrate_config,
+    )
     print(f"[EvoHarness] Agentes detectados: {', '.join(res.detected_agents)}")
     for skill_path in res.installed_skills:
         print(f"[EvoHarness] Skill instalada em: {skill_path}")
     if res.config_created:
         print(f"[EvoHarness] Configuração criada em: {res.repo / HARNESS_DIR / 'config.yaml'}")
+    elif args.migrate_config:
+        action = "Configuração migrada" if res.config_migrated else "Configuração já atualizada"
+        print(f"[EvoHarness] {action} em: {res.repo / HARNESS_DIR / 'config.yaml'}")
     if res.verify_suite:
         print(f"[EvoHarness] Validação: {res.verify_suite}")
     if res.validation_notice:
@@ -258,8 +268,21 @@ def _cmd_run(args: argparse.Namespace) -> int:
         print(f"[EvoHarness] Erro: repositório não encontrado: {repo}", file=sys.stderr)
         return 1
 
-    file_cfg = {} if args.resume else _load_repo_config(repo, args.config)
+    project_config = repo / HARNESS_DIR / "config.yaml"
+    config_path = args.config if args.config is not None else project_config
+    file_cfg = {} if args.resume else _load_repo_config(repo, config_path)
     if not args.resume:
+        if config_path.is_file() and file_cfg.get(SCHEMA_KEY, 0) < CONFIG_SCHEMA_VERSION:
+            guidance = (
+                "Para atualizar, execute evoharness init --migrate-config no diretório do projeto."
+                if config_path.resolve() == project_config
+                else "Consulte o YAML de referência para atualizar esse arquivo alternativo."
+            )
+            print(
+                f"[EvoHarness] Esquema YAML desatualizado em {config_path}. "
+                f"Esquema disponível: {CONFIG_SCHEMA_VERSION}. {guidance}",
+                file=sys.stderr, flush=True,
+            )
         args = _resolve_run_options(args, file_cfg)
 
     if (args.batch_size is not None or args.plan_only) and args.speckit is None:
@@ -349,6 +372,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
                 declared = [task.acceptance_cmd, *(criterion.acceptance_cmd for criterion in task.criteria)]
                 if any(command.strip() and command.strip() not in authorized for command in declared):
                     raise ValueError(f"{task.id}: existe um comando de aceite fora de allowed_commands.")
+        sync_project_version(repo, update_skills=False)
     else:
         for skill_path in sync_project_version(repo):
             print(f"[EvoHarness] Skill atualizada: {skill_path}", flush=True)
@@ -470,10 +494,15 @@ def build_parser() -> argparse.ArgumentParser:
         default="auto",
         help="Agente alvo para instalar a skill (padrão: auto).",
     )
-    init_parser.add_argument(
+    config_action = init_parser.add_mutually_exclusive_group()
+    config_action.add_argument(
         "--force",
         action="store_true",
         help="Sobrescreve SKILL.md e .harness/config.yaml caso já existam.",
+    )
+    config_action.add_argument(
+        "--migrate-config", action="store_true",
+        help="Atualiza o esquema do YAML local, preservando comentários e valores existentes.",
     )
     init_parser.add_argument("--verify-suite", help="Define o comando de validação ao gerar o YAML.")
 
