@@ -1,0 +1,32 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main",
+  "description": "Local EvoHarness Desktop window",
+  "local": true,
+  "windows": ["main"],
+  "permissions": [
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
+    "allow-get-app-state",
+    "allow-list-recovery-issues",
+    "allow-list-recovery-options",
+    "allow-preview-restore",
+    "allow-confirm-operation",
+    "allow-cancel-operation",
+    "allow-preview-project-removal",
+    "allow-resume-project-removal",
+    "allow-preview-profile-import",
+    "allow-preview-profile-export",
+    "allow-list-projects",
+    "allow-update-project",
+    "allow-get-profile",
+    "allow-save-profile",
+    "allow-set-profile-scope",
+    "allow-save-settings",
+    "allow-validate-project-path",
+    "allow-inspect-cli",
+    "allow-install-cli",
+    "allow-inspect-skill",
+    "allow-register-project"
+  ]
+}

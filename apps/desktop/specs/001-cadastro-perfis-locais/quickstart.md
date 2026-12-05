@@ -19,12 +19,35 @@ npm run test:e2e
 npm run tauri dev
 ```
 
-Os nomes dos scripts acima são as entradas a criar durante a implementação.
+As versões de Node.js e Rust estão fixadas em `.nvmrc` e `rust-toolchain.toml`.
+`npm run tauri dev` abre a janela usando o servidor local do Vite em
+`127.0.0.1:1420`. O comando `npm run test:e2e` compila os arquivos estáticos e
+abre a variante com a feature Cargo `e2e`, que habilita o WebDriver local e
+recebe uma raiz temporária. O runner remove essa raiz ao terminar. Se a porta
+`4445` estiver ocupada, defina `TAURI_WEBDRIVER_PORT` com uma porta livre.
+
 Execute os testes nativos em cada sistema, com sessão gráfica no E2E. Para validar
 o contrato real, instale o EvoHarness atualizado do checkout em ambiente Python
 isolado e aponte o app para esse executável. Repita com a versão anterior sem o
 contrato, PATH vazio, candidato inválido e timeout injetado. Use a CLI real para
 validar as pós-condições de `init`. Reserve simuladores para falhas controladas.
+
+## Contrato com executáveis instalados
+
+Aponte `EVOHARNESS_DESKTOP_TEST_CLI` para a CLI atual e
+`EVOHARNESS_DESKTOP_TEST_LEGACY_CLI` para uma instalação anterior sem o contrato,
+em ambientes Python separados. A mesma CLI atual é usada na jornada nativa de cadastro.
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml --test cli_native_contract -- --ignored
+npm run test:e2e
+```
+
+Os testes de contrato com binário instalado ficam separados da suíte comum.
+A jornada nativa com a CLI é executada quando `EVOHARNESS_DESKTOP_TEST_CLI` está
+definida. Os demais testes da janela usam repositórios temporários e a raiz
+isolada do runner. Consulte a [validação registrada](validation.md) para a
+cobertura observada e as plataformas pendentes.
 
 ## Matriz de evidências
 

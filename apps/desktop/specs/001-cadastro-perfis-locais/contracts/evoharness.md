@@ -7,13 +7,12 @@
    argumentos separados, tempo limite e captura limitada de saída. Evite shell e expansão
    de texto do usuário. Permita indicar manualmente a CLI quando a sessão gráfica tiver um
    PATH diferente do terminal.
-2. A CLI atual expõe `--help` e `init --help` com `--repo`, mas não anuncia a própria versão
-   por `--version`. A entrega depende de um contrato novo e somente leitura no EvoHarness,
-   proposto como `evoharness capabilities --json`. Esta operação retorna
-   `contract_version: 1`, `product: "evoharness"`, `version` semântica e uma lista de
-   capacidades identificadas e versionadas, incluindo `init-repo:1` quando o contrato de
-   inicialização estiver disponível. O plano de tarefas deve tratar esta dependência antes
-   de declarar versões compatíveis. Teste a CLI instalada a partir da distribuição local.
+2. A CLI 0.4.0 expõe `evoharness capabilities --json` como consulta somente leitura.
+   A resposta contém `contract_version: 1`, `product: "evoharness"`, `version` semântica
+   e uma lista de capacidades versionadas. `init-repo:1` identifica o contrato de
+   inicialização. Valide o contrato antes de declarar a versão compatível.
+   `.harness/version.json` registra a instalação que atuou no projeto. Ajuda textual
+   e metadados desacoplados do binário são insuficientes para validar a versão atual.
 3. Classifique como ausente se nenhum candidato for encontrado, erro de invocação para
    permissão, falha de processo ou timeout, incompatível se produto, formato, versão ou
    capacidade não forem aceitos e utilizável somente com todos os dados reconhecidos.
@@ -48,3 +47,12 @@ não comprova atividade. Nesta entrega, sem fonte adicional reconhecida, mostre 
 atual indisponível e cubra o ramo positivo com fonte contratual de teste. Documente
 essa limitação na interface e mantenha o cadastro e as instruções de configuração
 disponíveis.
+
+### Fonte de evidência 1
+
+O leitor reconhece `.harness/desktop-skill-state.json` local ao repositório. O objeto
+contém `contract_version: 1`, `source: "evoharness-skill"`, identidade nativa do
+diretório Git em `repository: { volume, file }`, `run_id`, `state` e `observed_at`
+em RFC 3339. O estado `running` exige `valid_until` posterior à consulta, com
+janela máxima de cinco minutos desde a observação. `completed`, `failed` e
+`interrupted` são resultados históricos. O guia atual não gera essa fonte.
