@@ -117,6 +117,117 @@ fn current_and_previous_cli_are_classified_and_skill_mode_stays_independent() {
             .join(".agents/skills/evoharness-orchestrator/SKILL.md")
             .is_file()
     );
+
+    let fixtures = [
+        (
+            first.as_path(),
+            ["--task", "Verify the Python fixture"],
+            "python -m unittest acceptance",
+            "acceptance.py",
+            "import unittest\nclass Acceptance(unittest.TestCase):\n    def test_value(self): self.assertEqual(2 + 2, 4)\n",
+        ),
+        (
+            second.as_path(),
+            ["--tasks-file", "backlog.yaml"],
+            "node --test acceptance.cjs",
+            "acceptance.cjs",
+            "require('node:test')('fixture', () => require('node:assert/strict').equal(2 + 2, 4));\n",
+        ),
+    ];
+    for (repo, source, verify, check_file, check_source) in fixtures {
+        std::fs::write(repo.join(check_file), check_source).unwrap();
+        std::fs::write(
+            repo.join("backlog.yaml"),
+            "tasks:\n  - id: T001\n    objective: Verify the Node fixture\n",
+        )
+        .unwrap();
+        for directory in ["specs", ".specs", ".specify"] {
+            std::fs::create_dir(repo.join(directory)).unwrap();
+            std::fs::write(
+                repo.join(directory).join("local.md"),
+                b"committed baseline\n",
+            )
+            .unwrap();
+        }
+        std::fs::write(
+            repo.join("specs/tasks.md"),
+            "- [ ] T901 Verify the selected task\n",
+        )
+        .unwrap();
+        for args in [
+            vec!["add", "."],
+            vec![
+                "-c",
+                "user.name=EvoHarness fixture",
+                "-c",
+                "user.email=fixture@example.test",
+                "commit",
+                "-qm",
+                "Fixture",
+            ],
+        ] {
+            assert!(
+                Command::new("git")
+                    .current_dir(repo)
+                    .args(args)
+                    .output()
+                    .unwrap()
+                    .status
+                    .success()
+            );
+        }
+        for directory in ["specs", ".specs", ".specify"] {
+            std::fs::write(repo.join(directory).join("local.md"), b"local edit\r\n").unwrap();
+        }
+
+        for source in [source, ["--speckit", "specs/tasks.md"]] {
+            let result = Command::new(&cli)
+                .current_dir(repo)
+                .arg("run")
+                .args(source)
+                .args([
+                    "--verify",
+                    verify,
+                    "--verify-suite",
+                    verify,
+                    "--fast-check",
+                    "git --version",
+                    "--agent-cmd",
+                    "git --version",
+                    "--max-retries",
+                    "1",
+                    "--no-commit",
+                    "--no-isolated",
+                    "--no-tdd",
+                ])
+                .output()
+                .unwrap();
+            assert!(
+                result.status.success(),
+                "installed CLI rejected {}: {} {}",
+                source[0],
+                String::from_utf8_lossy(&result.stdout),
+                String::from_utf8_lossy(&result.stderr)
+            );
+            let log: serde_json::Value =
+                serde_json::from_slice(&std::fs::read(repo.join(".harness/run_log.json")).unwrap())
+                    .unwrap();
+            let results = log["results"].as_array().unwrap();
+            assert_eq!(results.len(), 1);
+            assert_eq!(results[0]["status"], "PASSED");
+            for directory in ["specs", ".specs", ".specify"] {
+                assert_eq!(
+                    std::fs::read(repo.join(directory).join("local.md")).unwrap(),
+                    b"local edit\r\n"
+                );
+            }
+        }
+        assert_eq!(
+            std::fs::read(repo.join("specs/tasks.md")).unwrap(),
+            b"- [x] T901 Verify the selected task\n",
+        );
+    }
+
     let options = installation_options();
     assert_eq!(options.platform, std::env::consts::OS);
     assert!(options.manual_command.ends_with("-m pip install ."));

@@ -76,7 +76,8 @@ executar A15–A18 sem acesso à instalação real da CLI para os casos simulado
 ## Fase 8 · Validação de contrato e fluxos críticos
 
 As execuções no Windows e em Linux com WebKitGTK e Xvfb estão registradas em
-[validation.md](validation.md). A matriz macOS e as evidências restantes de
+[validation.md](validation.md). O contrato ampliado de T027 passou nos dois
+sistemas para as três fontes de tarefas da CLI. A matriz macOS e as evidências restantes de
 independência da Skill e do portão final permanecem abertas.
 
 - [X] T026 [P] Finalizar as traduções e a validação de chaves em `src/locales/pt-BR.json`, `src/locales/en.json` e `src/locales/i18n.test.ts`. Depende de T017, T020, T023 e T025. **Aceite A20** Toda chave usada pelos fluxos está nos dois idiomas. Uma sessão nova abre em pt-BR e o inglês escolhido é preservado após reabertura.

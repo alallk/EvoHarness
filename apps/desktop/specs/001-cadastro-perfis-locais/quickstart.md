@@ -43,7 +43,10 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml --test cli_native_contr
 npm run test:e2e
 ```
 
-Os testes de contrato com binário instalado ficam separados da suíte comum.
+Os testes de contrato com binário instalado ficam separados da suíte comum. Para
+A19, disponibilize `python` e `node` no PATH do runner. O teste usa repositórios
+temporários com `unittest` e `node --test` e executa as três fontes pela CLI
+instalada, sem chamar o agente configurado na fixture.
 A jornada nativa com a CLI é executada quando `EVOHARNESS_DESKTOP_TEST_CLI` está
 definida. Os demais testes da janela usam repositórios temporários e a raiz
 isolada do runner. Consulte a [validação registrada](validation.md) para a

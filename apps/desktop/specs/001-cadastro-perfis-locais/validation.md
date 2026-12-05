@@ -39,7 +39,7 @@ repetição das suítes e as verificações específicas dessa plataforma.
 | A16 | `profile_consent.rs`, `storage_atomic.rs` | Importação válida exigiu revisão. YAML inválido e mudança de conteúdo preservaram perfil. Regravação passou pelo commit com backup. |
 | A17 | `profile_consent.rs`, `cli_native_contract.rs` | Opção importada permaneceu armazenada e inativa. A capacidade `init-repo:1` autorizou apenas a inicialização sem flags de perfil. |
 | A18 | `ipc_contract.rs`, `profile_consent.rs`, `desktop.spec.ts` | Sentinela ausente de projeções e prévias, de saída IPC pública e do texto da tela. O aviso apareceu antes da transferência com segredos. |
-| A19 | `test_cli_capabilities.py`, `cli_native_contract.rs`, suíte Python | Dois projetos de tecnologias e agentes distintos foram tratados separadamente, e a CLI inicializou um novo projeto após encerrar o serviço Desktop. A matriz completa de fontes de tarefa e execução independente da Skill por agente segue pendente. |
+| A19 | `test_cli_capabilities.py`, `cli_native_contract.rs`, suíte Python | Dois projetos de tecnologias e agentes distintos foram tratados separadamente, e a CLI inicializou um novo projeto após encerrar o serviço Desktop. A CLI instalada 0.4.0 executou `--task` no projeto Python, `--tasks-file` no projeto Node e `--speckit` em ambos com o Desktop fechado. Os runners reais `unittest` e `node --test` aprovaram as tarefas. A execução preservou as edições locais em `specs/`, `.specs/` e `.specify/` byte a byte, com alteração restrita ao checkbox selecionado pelo Spec Kit. A fixture usa comando determinístico em vez de um agente com modelo. O uso independente da Skill com um agente real segue pendente. |
 | A20 | `desktop.spec.ts`, `ipc_contract.rs`, `storage_root.rs`, `storage_atomic.rs` | Windows verificou localização, idioma padrão e inglês após recarga, ACL da janela e substituição de arquivo. Execução Linux verificada com WebKitGTK e Xvfb. Matriz macOS pendente. |
 
 ## Execução Linux no Docker
@@ -64,8 +64,9 @@ de arquivos Git montados em modo somente leitura. O contêiner encerrou com cód
   escopo, movimentação e remoção, recuperação de YAML, exportação com sigilo e
   rejeição de importação inválida. Injeções de falha verificaram quarentena,
   migração, revisão esperada, retenção e restauração.
-- A19–A20. O contrato real repetiu a inicialização independente da CLI e a
-  preservação de diretórios protegidos. A WebView confirmou pt-BR e persistência
+- A19–A20. A repetição do contrato ampliado no Docker passou nos dois testes
+  nativos da CLI. `--task`, `--tasks-file` e `--speckit` rodaram com o Desktop
+  fechado e preservaram as edições nos diretórios protegidos. A WebView confirmou pt-BR e persistência
   de inglês. A independência da Skill com as fontes de tarefas previstas segue
   pendente, bem como a execução macOS.
 
@@ -77,7 +78,7 @@ O barramento de acessibilidade registrou aviso e ficou fora da cobertura.
 
 ## Portão constitucional
 
-- I. A CLI inicializa o projeto e o Desktop armazena seus dados em raiz própria. A19 ainda requer evidência de fontes e execução independente da Skill.
+- I. A CLI inicializa o projeto e o Desktop armazena seus dados em raiz própria. A19 ainda requer execução independente da Skill com um agente real.
 - II. O app exige o contrato da CLI ou evidência reconhecida da Skill antes de apresentar atividade verificável. A Skill distribuída ainda não produz a fonte controlada.
 - III. A primeira entrega cobre reconsulta ao reabrir. Início, parada e retomada de execução ficam para a entrega que expuser esses comandos.
 - IV. Backups, restauração, escopos, propostas e preservação de segredos foram exercitados no Windows.
