@@ -9,4 +9,8 @@
 - Use o histórico para identificar padrões de falha e propor ajustes de contexto, granularidade ou validação. Alterações no próprio EvoHarness passam por revisão e testes.
 - Aplique orientações aprendidas após aprovação explícita e apenas à etapa relevante. Use o histórico como evidência e mantenha as verificações de aceite independentes.
 - Quando mudar comandos, opções ou comportamento do EvoHarness, revise no mesmo conjunto de alterações o README, os exemplos de configuração, o guia aplicável e os documentos em `docs/`. Atualize os diagramas afetados, incluindo os Mermaid, e confira suas etapas, decisões e estados contra o código e os testes antes de concluir. Em documentos que também descrevem propostas, identifique o que já está implementado.
+- Atualize a versão do pacote em `pyproject.toml` no mesmo conjunto de alterações do EvoHarness. Use o formato `MAJOR.MINOR.PATCH`.
+  - **MINOR:** ao adicionar uma funcionalidade ou fazer uma mudança significativa, incremente `MINOR` e redefina `PATCH` para zero. Exemplo `0.3.0` → `0.4.0`.
+  - **PATCH:** ao corrigir um bug ou fazer um pequeno ajuste em uma funcionalidade existente, incremente `PATCH`. Exemplo `0.3.1` → `0.3.2`.
+- Crie tags de release e crie ou publique uma release somente mediante solicitação explícita do usuário. Alterar a versão em `pyproject.toml` ou criar um commit, por si só, não autoriza uma release.
 - Depois de validar mudanças no EvoHarness, atualize a instalação local a partir deste repositório e verifique que o comando `evoharness` instalado usa o código atualizado.
