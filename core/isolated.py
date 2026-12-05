@@ -122,9 +122,14 @@ class IsolatedLoop(OrchestratorLoop):
             task, context_files=[relocate(name) for name in task.context_files],
             protected_files=[relocate(name) for name in task.protected_files],
         )
-        worker = OrchestratorLoop(
-            worktree, replace(self.config, auto_commit=False), progress=self.progress, on_state=record,
+        used_agent_restarts = sum(
+            attempt.get("stage_failed") == "agent_restart" for attempt in state.get("attempts", [])
         )
+        worker_config = replace(
+            self.config, auto_commit=False,
+            max_agent_restarts=max(0, self.config.max_agent_restarts - used_agent_restarts),
+        )
+        worker = OrchestratorLoop(worktree, worker_config, progress=self.progress, on_state=record)
         worker.learning = self.learning
         tracked = git(worktree, "ls-files", "-z").split("\0")[:-1]
         record(
@@ -375,7 +380,10 @@ def _resume_partial(repo: Path, execution_id: str, state: dict) -> int:
         for criterion in details["criteria"]
     ]
     task = Task(**details)
-    config = RunConfig(**state["config"])
+    config_values = dict(state["config"])
+    legacy_agent_restart = config_values.pop("agent_restart_once", False)
+    config_values.setdefault("agent_restart", legacy_agent_restart)
+    config = RunConfig(**config_values)
     options = {}
     if sys.stdin.isatty():
         options["review"] = lambda question: input(f"{question}\nAprovar? [s/N] ").strip().lower() == "s"

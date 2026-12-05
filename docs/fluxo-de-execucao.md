@@ -17,6 +17,7 @@ flowchart TD
     B -->|"Não, descoberta automática habilitada"| D["Pedir ao agente apenas o teste"]
     B -->|"Não, sem teste a gerar"| J["Registrar bloqueio"]
     D --> E{"Teste confirma falha funcional?"}
+    D -->|"Agente pede reinício disponível"| A
     E -->|"Sim"| G["Executar implementação com o agente"]
     E -->|"Evidência obrigatória ausente"| J
     E -->|"Tentativas de criação esgotadas"| M
@@ -26,11 +27,13 @@ flowchart TD
     F -->|"Não"| J
     F -->|"Sim"| H["Chamar o agente uma vez para diagnóstico"]
     H -->|"Diagnóstico executado"| I["Repetir a validação inicial"]
+    H -->|"Agente pede reinício disponível"| A
     H -->|"Impedimento na etapa"| J
     I -->|"Passou"| K
     I -->|"Falha funcional ou outra checagem reprovada"| G
     I -->|"Continua inconclusiva"| J
     G --> L["Validar aceites e demais verificações"]
+    G -->|"Agente pede reinício disponível"| A
     L -->|"Passou"| K
     L -->|"Falha com tentativas disponíveis"| G
     L -->|"Aceite obrigatório inconclusivo"| J
@@ -47,6 +50,8 @@ Ao preparar a rodada, a CLI usa as opções explícitas, depois os valores de `.
 O registro `.harness/version.json` guarda a versão do pacote e o commit de origem da instalação, quando disponível. O YAML usa uma `config_schema_version` independente. A CLI avisa sobre um esquema antigo ao carregar a configuração da rodada. `init --migrate-config` acrescenta a versão e os padrões ausentes a arquivos antigos, preservando valores e comentários. A execução normal só lê a configuração.
 
 Cada chamada ao agente e cada comando de validação usa a soma de `timeout_sec` e `extend_timeout_sec`. `--timeout` substitui o limite base e `--extend-timeout` substitui os segundos adicionais. O adicional padrão é zero.
+
+Com `agent_restart: true`, o agente pode pedir reinícios em qualquer etapa que o chame, até o limite de `max_agent_restarts` por tarefa. O padrão do limite é `1`. O EvoHarness registra cada decisão aceita como `agent_restart`, volta ao início da tarefa e revalida o estado atual dos arquivos. A próxima chamada recebe um prompt novo, com o resultado dessa validação.
 
 ### Diagnóstico do aceite
 

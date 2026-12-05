@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evoharness"
-version = "0.1.0"
+version = "0.2.0"
 description = "Orquestrador agnóstico, determinístico e auto-evolutivo para engenharia de software assistida por agentes CLI."
 readme = "README.md"
 requires-python = ">=3.11"

@@ -180,6 +180,8 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `extend_timeout_sec` | Segundos adicionais por comando, com padrão `0`. `--extend-timeout` substitui esse valor na rodada. |
 | `max_retries` | Tentativas por rodada, contando a primeira. |
 | `max_restarts` | Rodadas extras depois de um rollback. Use `0` para evitar recomeços. |
+| `agent_restart` | Permite que o agente peça reinícios da tarefa. O padrão é `false`. |
+| `max_agent_restarts` | Limite de pedidos de reinício aceitos por tarefa. O padrão é `1`. |
 | `max_context_chars` | Tamanho do contexto que vai para o agente. |
 | `max_log_lines` | Quantas linhas da saída de cada erro são mantidas. |
 | `fast_check` | Uma checagem rápida, como compilação ou lint. |
@@ -201,6 +203,8 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `non_interactive` | Ativa a execução isolada sem diálogo. |
 
 Com `timeout_sec: 180` e `extend_timeout_sec: 60`, cada comando tem 240 segundos. `evoharness run --speckit --batch-size 1 --extend-timeout 120` usa 300 segundos por comando. Passe `--extend-timeout 0` para usar só o limite base. Use `--no-plan-only` para executar um lote quando o YAML estiver configurado para prévia.
+
+Com `agent_restart: true`, o prompt oferece ao agente a opção de pedir um reinício enquanto houver saldo em `max_agent_restarts`. Um pedido aceito leva a tarefa de volta à validação inicial, preserva o trabalho já escrito e fica registrado como `agent_restart` no log. O limite é por tarefa e independe de `max_restarts`. Use `max_agent_restarts: 0` para aceitar zero pedidos.
 
 `verify_suite: ""` é válido. Com Spec Kit ou TDD, o EvoHarness tenta encontrar uma suíte se o campo estiver vazio. Para definir uma na criação da configuração, use `init --verify-suite "npm test"`, por exemplo.
 

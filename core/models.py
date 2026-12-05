@@ -113,6 +113,8 @@ class RunConfig:
     allowed_commands: list[str] = field(default_factory=list)
     execution_profile: str = "host"
     sandbox_launcher: str = ""
+    agent_restart: bool = False
+    max_agent_restarts: int = 1
 
 
 @dataclass

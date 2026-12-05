@@ -344,6 +344,50 @@ def test_run_uses_yaml_defaults_and_cli_overrides_without_rewriting_yaml(tmp_pat
     assert settings.read_bytes() == original
 
 
+@pytest.mark.parametrize(("restart_yaml", "expected_restarts", "expected_limit"), [
+    ("agent_restart: true\n", 1, 1),
+    ("agent_restart: true\nmax_agent_restarts: 2\n", 2, 2),
+    ("agent_restart: true\nmax_agent_restarts: 0\n", 0, 0),
+    ("agent_restart_once: true\nagent_restart: false\nmax_agent_restarts: 2\n", 0, 2),
+])
+def test_agent_restart_limit_from_yaml_rechecks_task_and_preserves_work(
+    tmp_path, restart_yaml, expected_restarts, expected_limit,
+):
+    settings = tmp_path / ".harness/config.yaml"
+    settings.parent.mkdir()
+    settings.write_text(
+        f"config_schema_version: 1\n{restart_yaml}"
+        "max_retries: 1\nmax_restarts: 0\nauto_commit: false\nrollback_on_fail: false\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "draft.txt").write_text("alteracao local", encoding="utf-8")
+    (tmp_path / "agent.py").write_text(
+        "import sys\nfrom pathlib import Path\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "assert Path('draft.txt').read_text() == 'alteracao local'\n"
+        "if 'EVOHARNESS_RESTART_TASK' not in prompt:\n"
+        "    Path('done').touch()\n"
+        "print('EVOHARNESS_RESTART_TASK')\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "check.py").write_text(
+        "from pathlib import Path\n"
+        "with Path('.harness/checks').open('a') as log: log.write('1\\n')\n"
+        "assert Path('done').exists()\n",
+        encoding="utf-8",
+    )
+    assert main([
+        "run", "--repo", str(tmp_path), "--task", "Teste de reinício",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--verify", f'"{sys.executable}" check.py',
+    ]) == 0
+    data = json.loads((settings.parent / "run_log.json").read_text(encoding="utf-8"))
+    result, = data["results"]
+    assert data["config"]["max_agent_restarts"] == expected_limit
+    assert [attempt["stage_failed"] for attempt in result["attempts"]] == ["agent_restart"] * expected_restarts + [""]
+    assert (settings.parent / "checks").read_text().splitlines() == ["1"] * (expected_restarts + 2)
+
+
 def test_speckit_recovers_after_agent_timeout_and_logs_stage_timings(tmp_path):
     repo = _setup_repo(tmp_path)
     tasks = repo / "tasks.md"

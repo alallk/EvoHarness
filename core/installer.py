@@ -207,6 +207,8 @@ def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_su
             "non_interactive: false\n"
             "max_retries: 9\n"
             "max_restarts: 3\n"
+            "agent_restart: false\n"
+            "max_agent_restarts: 1\n"
             "max_context_chars: 14000\n"
             "max_log_lines: 120\n"
             "keep_runs: 20\n"

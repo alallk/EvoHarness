@@ -30,7 +30,11 @@ from core.telemetry import TelemetryStore, classify_failure
 PROGRESS_INTERVAL_SEC = 30
 
 
-def _agent_envelope(output: str, changed: set[str]) -> tuple[str, str]:
+class _RestartRequested(Exception):
+    """O agente pediu uma nova execução da tarefa antes das verificações."""
+
+
+def _agent_envelope(output: str, changed: set[str], *, can_restart: bool = False) -> tuple[str, str]:
     try:
         value = json.loads(output)
     except ValueError:
@@ -41,8 +45,11 @@ def _agent_envelope(output: str, changed: set[str]) -> tuple[str, str]:
         return "agent_format", "O envelope deve conter os quatro campos previstos."
     status, files = value["status_proposto"], value["arquivos_alterados"]
     summary, doubt = value["resumo_alteracao"], value["hipotese_ou_duvida"]
+    statuses = ("alteracao_aplicada", "bloqueio_encontrado", "informacao_insuficiente")
+    if can_restart:
+        statuses = (*statuses, "reiniciar_tarefa")
     if (
-        status not in ("alteracao_aplicada", "bloqueio_encontrado", "informacao_insuficiente")
+        status not in statuses
         or not isinstance(files, list) or not all(isinstance(path, str) for path in files)
         or not isinstance(summary, str) or len(summary) > 500
         or (doubt is not None and (not isinstance(doubt, str) or len(doubt) > 500))
@@ -50,6 +57,10 @@ def _agent_envelope(output: str, changed: set[str]) -> tuple[str, str]:
         return "agent_format", "O envelope contém valores inválidos."
     if len(files) != len(changed) or set(files) != changed:
         return "agent_scope", "Os arquivos declarados divergem do diff real."
+    if status == "reiniciar_tarefa":
+        if changed:
+            return "agent_scope", "O pedido de reinício deve ser feito antes de editar arquivos."
+        return "agent_restart", doubt or summary or "Reinício solicitado pelo agente."
     if status != "alteracao_aplicada":
         return "agent_blocked", doubt or summary or "O agente informou um impedimento."
     return "", ""
@@ -238,8 +249,14 @@ class OrchestratorLoop:
 
     def execute_task(self, task: Task) -> TaskResult:
         attempts: list[AttemptRecord] = []
+        original_criteria, original_acceptance = task.criteria, task.acceptance_cmd
         try:
-            return self._execute_task(task, attempts)
+            while True:
+                try:
+                    return self._execute_task(task, attempts)
+                except _RestartRequested:
+                    task.criteria, task.acceptance_cmd = original_criteria, original_acceptance
+                    self._report(f"[{task.id}] Reinício solicitado pelo agente. Repetindo a validação inicial.")
         except KeyboardInterrupt:
             return self._interrupted_task(task, attempts)
 
@@ -417,13 +434,16 @@ class OrchestratorLoop:
         learned_rules = self.learning.active(phase)
         prior_failure = None
         format_failures = 0
+        can_restart = self.config.agent_restart and sum(
+            attempt.stage_failed == "agent_restart" for attempt in attempts
+        ) < self.config.max_agent_restarts
         for attempt_num in range(1, max_attempts + 1):
             attempt_start = time.perf_counter()
             self._report(f"Tentativa {attempt_num}/{max_attempts} ({stage_label}): preparando contexto")
             try:
                 prompt = self.context_builder.build(
                     task, self.config, previous_error=previous_error, test_first=test_first, learned_rules=learned_rules,
-                    diagnostic=diagnostic,
+                    diagnostic=diagnostic, can_restart=can_restart,
                 )
             except ContextBudgetExceeded as error:
                 if diagnostic:
@@ -463,7 +483,9 @@ class OrchestratorLoop:
             if tree:
                 candidate = self.verifier.snapshot_tree()
                 changed = self.verifier.changed_paths(tree, candidate)
-                agent_stage, agent_error = _agent_envelope(agent_res.output, changed)
+                agent_stage, agent_error = _agent_envelope(
+                    agent_res.output, changed, can_restart=can_restart and agent_res.success,
+                )
                 try:
                     if len(changed) > self.config.max_changed_files or (
                         self.verifier.changed_lines(tree, candidate) > self.config.max_changed_lines
@@ -478,8 +500,13 @@ class OrchestratorLoop:
                     ).split("\0"))
                     if changed & existing_tests:
                         scope_errors.append("A implementação alterou testes de regressão existentes.")
-                if test_first and not new_test_has_assertion(self.repo_path, changed):
+                if test_first and agent_stage != "agent_restart" and not new_test_has_assertion(self.repo_path, changed):
                     scope_errors.append("O novo teste está inconclusivo. Nenhuma asserção reconhecida no diff.")
+            elif (
+                can_restart and agent_res.success
+                and agent_res.output.strip().split("\n")[-1].strip() == "EVOHARNESS_RESTART_TASK"
+            ):
+                agent_stage, agent_error = "agent_restart", "Reinício solicitado pelo agente."
             if restored:
                 scope_errors.append(
                     "O agente alterou arquivo reservado ao EvoHarness. A alteração foi desfeita: "
@@ -496,7 +523,7 @@ class OrchestratorLoop:
                     scope_errors.append(f"A etapa de teste alterou arquivos fora de tests/. Desfaça só essas alterações:\n{paths}")
             if scope_errors:
                 passed, failed_stage, error_out, durations = False, "agent_scope", "\n".join(scope_errors), {}
-            elif tree and agent_stage:
+            elif agent_stage:
                 passed, failed_stage, error_out, durations = False, agent_stage, agent_error, {}
             elif test_first and (agent_res.success or timed_out):
                 task.acceptance_cmd = self._discover_acceptance(task.id)
@@ -563,6 +590,8 @@ class OrchestratorLoop:
             )
             if self.on_state:
                 self.on_state("recording_evidence", attempt=attempts[-1])
+            if failed_stage == "agent_restart":
+                raise _RestartRequested
             if passed or diagnosis_conclusive:
                 return True
             if tree:

@@ -61,6 +61,10 @@ execution_profile: host
 max_retries: 9
 # Recomeços adicionais por tarefa, com rollback antes de cada recomeço.
 max_restarts: 3
+# Permite que o agente peça uma nova execução a partir da validação inicial.
+agent_restart: false
+# Pedidos de reinício que podem ser aceitos por tarefa.
+max_agent_restarts: 1
 
 # Orçamento máximo de caracteres enviados no prompt para o modelo.
 # Recomendação para GPU 8GB VRAM (ex.: RTX 5070): 12000 a 16000 chars.

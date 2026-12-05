@@ -35,16 +35,17 @@ def migrate_config(path: Path, template: Path) -> bool:
     if not isinstance(config, dict):
         raise ValueError(f"A configuração deve ser um mapeamento YAML: {path}.")
     validate_config_schema(config)
-    if SCHEMA_KEY in config:
-        return False
 
     defaults = yaml.safe_load(template.read_text(encoding="utf-8"))
     # As chaves antes ausentes continuam com o comportamento de projetos antigos.
     defaults.update(
         config_schema_version=CONFIG_SCHEMA_VERSION, agent_cmd="", isolated=False,
         max_context_chars=16000, rules_files=["AGENTS.md", "CLAUDE.md", "constitution.md"],
+        agent_restart=config.get("agent_restart_once", False),
     )
     additions = {key: value for key, value in defaults.items() if key not in config}
+    if not additions:
+        return False
     root = yaml.compose(original)
     if isinstance(root, yaml.MappingNode) and root.flow_style:
         tokens = list(yaml.scan(original))

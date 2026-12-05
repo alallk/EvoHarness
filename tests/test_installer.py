@@ -144,6 +144,8 @@ def test_init_generates_defaults_when_example_config_is_absent(tmp_path, monkeyp
         "non_interactive": False,
         "max_retries": 9,
         "max_restarts": 3,
+        "agent_restart": False,
+        "max_agent_restarts": 1,
         "max_context_chars": 14000,
         "max_log_lines": 120,
         "keep_runs": 20,
@@ -163,7 +165,7 @@ def test_init_generates_defaults_when_example_config_is_absent(tmp_path, monkeyp
 
 @pytest.mark.parametrize("contents", [
     b'# comentario\r\ntimeout_sec: 240 # limite local\r\ncustom: "valor pessoal"\r\n...\r\n',
-    b'{timeout_sec: 240, custom: "valor pessoal",} # comentario\n',
+    b'{timeout_sec: 240, custom: "valor pessoal", agent_restart_once: true,} # comentario\n',
 ])
 def test_migrate_config_preserves_values_comments_and_layout(tmp_path, contents):
     config = tmp_path / CONFIG_PATH
@@ -183,6 +185,8 @@ def test_migrate_config_preserves_values_comments_and_layout(tmp_path, contents)
     assert values["timeout_sec"] == 240
     assert values["custom"] == "valor pessoal"
     assert values["extend_timeout_sec"] == 0
+    assert values["agent_restart"] is (b"agent_restart_once" in contents)
+    assert values["max_agent_restarts"] == 1
     assert values["isolated"] is False
     assert values["config_schema_version"] == 1
     assert main(["init", "--repo", str(tmp_path), "--agent", "codex", "--migrate-config"]) == 0

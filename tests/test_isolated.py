@@ -22,7 +22,7 @@ def _git(repo, *args):
     ).stdout.strip()
 
 
-@pytest.mark.parametrize("failure", ["none", "publication", "merge_conflict", "rollback", "interrupt"])
+@pytest.mark.parametrize("failure", ["none", "publication", "merge_conflict", "rollback", "interrupt", "agent_restart"])
 def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, monkeypatch, failure):
     repo = tmp_path / "project"
     repo.mkdir()
@@ -43,6 +43,19 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
         "arquivos_alterados=['result.txt'], resumo_alteracao='Atualizado', hipotese_ou_duvida=None)))\n",
         encoding="utf-8",
     )
+    if failure == "agent_restart":
+        config = repo / ".harness/config.yaml"
+        config.parent.mkdir()
+        config.write_text("agent_restart: true\nmax_agent_restarts: 2\n", encoding="utf-8")
+        agent = repo / "agent.py"
+        agent.write_text(
+            "import json, sys\nfrom pathlib import Path\n"
+            "if 'reiniciar_tarefa' in Path(sys.argv[1]).read_text(encoding='utf-8'):\n"
+            "    print(json.dumps(dict(status_proposto='reiniciar_tarefa', arquivos_alterados=[], "
+            "resumo_alteracao='Reavaliar', hipotese_ou_duvida=None)))\n"
+            "    raise SystemExit(0)\n" + agent.read_text(encoding="utf-8"),
+            encoding="utf-8",
+        )
     if failure == "rollback":
         with (repo / "agent.py").open("a", encoding="utf-8") as handle:
             handle.write(
@@ -132,6 +145,8 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
     state_path, = (repo / ".harness/state").glob("*.json")
     state = json.loads(state_path.read_text(encoding="utf-8"))
     assert state["transition"] == "completed"
+    if failure == "agent_restart":
+        assert [attempt["stage_failed"] for attempt in state["attempts"]] == ["agent_restart", "agent_restart", ""]
     assert _git(repo, "branch", "--list", "evoharness/*") == ""
 
 

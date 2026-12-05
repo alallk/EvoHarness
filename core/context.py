@@ -104,7 +104,7 @@ class ContextBuilder:
     def build(
         self, task: Task, config: RunConfig, previous_error: str = "", *,
         test_first: bool = False, learned_rules: dict[str, str] | None = None,
-        diagnostic: bool = False,
+        diagnostic: bool = False, can_restart: bool = False,
     ) -> str:
         """
         <summary>
@@ -172,6 +172,18 @@ class ContextBuilder:
             )
             if task.acceptance_cmd.strip():
                 instructions += f" O EvoHarness validará com: {task.acceptance_cmd}"
+        if can_restart:
+            reply = (
+                'Responda pelo envelope JSON com status_proposto "reiniciar_tarefa" e arquivos_alterados vazio.'
+                if config.isolated
+                else "Termine com a linha exata EVOHARNESS_RESTART_TASK como resposta final."
+            )
+            instructions += (
+                "\nAntes de editar, avalie se faz sentido reiniciar a execução desta tarefa "
+                "com uma nova validação inicial. Se a resposta for sim, preserve os arquivos. "
+                f"{reply} Se a resposta for não, prossiga com a etapa. "
+                "O EvoHarness controla quantos reinícios ainda estão disponíveis para a tarefa."
+            )
         template = template.replace("{work_instructions}", instructions)
         criteria = "\n".join(f"- [{criterion.id}] {criterion.description}" for criterion in task.criteria)
         template = template.replace("{criteria}", criteria or "O aceite se refere ao objetivo da tarefa.")
@@ -192,9 +204,10 @@ class ContextBuilder:
         )
         if not config.isolated:
             return rendered
+        restart_status = " ou reiniciar_tarefa" if can_restart else ""
         envelope = (
             '\nResponda exclusivamente com JSON com os campos status_proposto '
-            '(alteracao_aplicada, bloqueio_encontrado ou informacao_insuficiente), '
+            f'(alteracao_aplicada, bloqueio_encontrado, informacao_insuficiente{restart_status}), '
             'arquivos_alterados (lista de caminhos relativos), resumo_alteracao '
             '(texto curto) e hipotese_ou_duvida (texto ou null).\n'
         )
