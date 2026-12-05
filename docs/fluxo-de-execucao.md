@@ -1,6 +1,6 @@
 # Fluxo de execução de tarefas com modelos pequenos
 
-Esta proposta define como o EvoHarness pode preparar, executar, corrigir e validar uma tarefa usando sessões curtas. O Evo mantém o estado e conduz as etapas. Cada chamada ao modelo recebe apenas o contexto necessário para a próxima ação.
+Este documento descreve o fluxo implementado na CLI e, ao final, a proposta de sessões curtas para modelos pequenos.
 
 ## Escopo
 
@@ -8,7 +8,41 @@ O fluxo serve para tarefas avulsas, listas de tarefas e Spec Kit. O agente e o m
 
 Com `--speckit`, o Evo assume a implementação e a validação. O agente padrão do usuário continua responsável pelas demais etapas do Spec Kit. Depois da aprovação, o Evo marca os checkboxes da tarefa no `tasks.md` da feature e preserva o restante do documento.
 
-## Diagnóstico e interrupção na CLI atual
+## Fluxo implementado na CLI
+
+```mermaid
+flowchart TD
+    A["Selecionar tarefa e localizar o aceite"] --> B{"Há aceite obrigatório configurado?"}
+    B -->|"Sim"| C["Executar validação inicial"]
+    B -->|"Não, descoberta automática habilitada"| D["Pedir ao agente apenas o teste"]
+    B -->|"Não, sem teste a gerar"| J["Registrar bloqueio"]
+    D --> E{"Teste confirma falha funcional?"}
+    E -->|"Sim"| G["Executar implementação com o agente"]
+    E -->|"Evidência obrigatória ausente"| J
+    E -->|"Tentativas de criação esgotadas"| M
+    C -->|"Passou"| K["Registrar aprovação"]
+    C -->|"Falha funcional ou outra checagem reprovada"| G
+    C -->|"Aceite obrigatório inconclusivo"| F{"Os aceites inconclusivos têm comando autorizado?"}
+    F -->|"Não"| J
+    F -->|"Sim"| H["Chamar o agente uma vez para diagnóstico"]
+    H -->|"Diagnóstico executado"| I["Repetir a validação inicial"]
+    H -->|"Impedimento na etapa"| J
+    I -->|"Passou"| K
+    I -->|"Falha funcional ou outra checagem reprovada"| G
+    I -->|"Continua inconclusiva"| J
+    G --> L["Validar aceites e demais verificações"]
+    L -->|"Passou"| K
+    L -->|"Falha com tentativas disponíveis"| G
+    L -->|"Aceite obrigatório inconclusivo"| J
+    L -->|"Falha com tentativas esgotadas"| M["Registrar reprovação"]
+    K --> N["Atualizar checklist aprovado no Spec Kit"]
+    O["Ctrl+C durante agente ou teste"] --> P["Encerrar a árvore de processos e parar o lote"]
+    P --> Q["Registrar INTERRUPTED e sair com código 130"]
+```
+
+O diagrama resume o fluxo por tarefa. No modo isolado, a publicação também depende da verificação da árvore candidata e de eventual revisão humana.
+
+### Diagnóstico do aceite
 
 Quando um aceite inicial obrigatório e autorizado retorna erro de execução, o EvoHarness chama o agente uma vez com um prompt de diagnóstico. A etapa pode corrigir a preparação do ambiente, as dependências ou as fixtures e deve preservar os comandos e as asserções do teste. Em seguida, o EvoHarness repete o aceite e decide com base no resultado observado.
 
@@ -20,9 +54,15 @@ Quando um aceite inicial obrigatório e autorizado retorna erro de execução, o
 
 O arquivo `.harness/run_log.json` guarda a evidência inicial em `preflight_criteria_results`, a tentativa com fase `diagnostic` em `attempts` e o resultado final por critério em `criteria_results`. A causa registrada depende da saída do runner. Uma mensagem como `fetch failed` indica falha na requisição, mas por si só é insuficiente para identificar a origem.
 
+### Interrupção com Ctrl+C
+
 Ao pressionar `Ctrl+C` durante o agente ou o teste, a CLI encerra o comando ativo e seus subprocessos, para o lote, grava o resumo e sai com código `130`. A tarefa ativa recebe o estado `INTERRUPTED` e conta em `interrupted_tasks`. Aprovações anteriores continuam registradas e a tarefa interrompida permanece pendente. As alterações locais ficam disponíveis para inspeção. No modo isolado, consulte a worktree e o registro em `.harness/state/`.
 
-## Etapas e critérios de avanço
+## Proposta de execução com sessões curtas
+
+A proposta abaixo descreve como o EvoHarness pode organizar a investigação, o plano e a memória de uma tarefa. Ela prevê uma memória que relaciona obrigações a passos e cartões de contexto por chamada ao modelo.
+
+### Etapas e critérios de avanço
 
 | Etapa | Resultado | Como o Evo valida |
 | --- | --- | --- |
@@ -37,28 +77,7 @@ Ao pressionar `Ctrl+C` durante o agente ou o teste, a CLI encerra o comando ativ
 
 Quando a implementação existente já passa na verificação, o Evo registra a evidência e avança. Quando falta cobertura e um teste é viável, uma sessão escreve apenas o teste. O Evo confirma a falha funcional antes de iniciar a correção. Uma suíte genérica de regressão complementa os aceites específicos de cada obrigação.
 
-```mermaid
-flowchart TD
-    A["Levantar restrições e obrigações"] --> B["Investigar o projeto"]
-    B --> C["Gerar e validar o plano"]
-    C --> D["Selecionar um passo e verificar"]
-    D --> E{"Resultado da verificação"}
-    E -->|"Falta cobertura"| F["Sessão nova para preparar o teste"]
-    E -->|"Falha funcional"| G["Sessão nova para implementar ou corrigir"]
-    E -->|"Falha de teste ou ambiente"| H["Diagnosticar a causa"]
-    E -->|"Passou"| I{"Restam passos?"}
-    E -->|"Limite atingido ou falta evidência essencial"| J["Registrar bloqueio"]
-    F --> D
-    G --> D
-    H --> D
-    I -->|"Sim"| D
-    I -->|"Não"| K["Executar aceites e regressão"]
-    K -->|"Falhou"| L["Reabrir o passo afetado ou diagnosticar a suíte"]
-    L --> D
-    K -->|"Passou"| M["Registrar aprovação"]
-```
-
-## Memória estruturada da tarefa
+### Memória estruturada da tarefa
 
 A memória é um registro versionado, mantido pelo Evo durante a execução. Campos e estados são previsíveis. IDs estáveis ligam as regras, as obrigações, os passos e as verificações mesmo quando o plano muda.
 
@@ -75,7 +94,7 @@ A memória é um registro versionado, mantido pelo Evo durante a execução. Cam
 
 O Evo distingue fatos observados, hipóteses e decisões. O modelo pode sugerir ações e testes. O Evo registra o estado das obrigações a partir dos resultados obtidos. Evidências afetadas por uma mudança posterior são revalidadas antes da aprovação.
 
-### Restrições em cada passo
+#### Restrições em cada passo
 
 O Evo mantém as regras gerais no registro da tarefa e as inclui em cada cartão aplicável. O agente que gera os passos também identifica as regras específicas do trecho em que vai trabalhar. Uma regra geral continua aplicável se o plano esquecer de citá-la.
 
@@ -83,7 +102,7 @@ Cada regra essencial precisa de uma forma de verificação. Quando houver um com
 
 Por exemplo, uma checagem do manifesto e do arquivo de dependências pode detectar que o Bomber ganhou um pacote proibido. Para impedir o download durante a execução, é preciso controlar o ambiente em que o agente roda.
 
-### Cartão entregue ao modelo
+#### Cartão entregue ao modelo
 
 O Evo gera um cartão de texto a partir da memória. O cartão tem campos em ordem fixa e um teto de contexto por chamada. Se a ação não couber com as restrições e os trechos essenciais, ela é dividida em passos menores.
 
@@ -105,7 +124,7 @@ Resultado esperado: novo título presente e nenhuma dependência adicionada
 
 O cartão carrega uma decisão por vez. A memória mantém o inventário completo e as saídas extensas. Em uma tarefa de renomeação, a busca final é comparada com o inventário. Cada ocorrência deve ter sido alterada ou ter uma justificativa registrada para ser preservada.
 
-## Retentativas e retomada
+### Retentativas e retomada
 
 - **Plano incompleto.** Voltar à investigação ou à geração dos passos para cobrir a obrigação ausente. Preservar as regras e as evidências válidas.
 - **Falha funcional.** Abrir uma sessão nova com o passo afetado, o resultado esperado e a saída relevante do teste.
@@ -115,6 +134,6 @@ O cartão carrega uma decisão por vez. A memória mantém o inventário complet
 
 Em uma retomada, o Evo lê a memória, confere se as fontes da tarefa mudaram e reaproveita as evidências que ainda se aplicam. Cada sessão recebe um cartão novo, com os trechos atuais e a falha relevante.
 
-## Primeira validação da proposta
+### Primeira validação da proposta
 
 Usar a calculadora CLI para exercitar o ciclo com uma implementação incompleta, um teste quebrado e uma tarefa já atendida. Conferir se o Evo escolhe, respectivamente, corrigir a implementação, diagnosticar o teste e aprovar com evidência existente. Medir também o tamanho de cada cartão e verificar que nenhuma obrigação ou restrição essencial fica de fora.

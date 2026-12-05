@@ -8,5 +8,5 @@
 - Trate critérios explícitos como obrigações independentes. Preserve a origem e a evidência de cada um. Um comando genérico de regressão não substitui a evidência de um critério inconclusivo.
 - Use o histórico para identificar padrões de falha e propor ajustes de contexto, granularidade ou validação. Alterações no próprio EvoHarness passam por revisão e testes.
 - Aplique orientações aprendidas após aprovação explícita e apenas à etapa relevante. Use o histórico como evidência e mantenha as verificações de aceite independentes.
-- Atualize o README, os exemplos de configuração e o guia aplicável quando mudar comandos, opções ou comportamento do EvoHarness.
+- Quando mudar comandos, opções ou comportamento do EvoHarness, revise no mesmo conjunto de alterações o README, os exemplos de configuração, o guia aplicável e os documentos em `docs/`. Atualize os diagramas afetados, incluindo os Mermaid, e confira suas etapas, decisões e estados contra o código e os testes antes de concluir. Em documentos que também descrevem propostas, identifique o que já está implementado.
 - Depois de validar mudanças no EvoHarness, atualize a instalação local a partir deste repositório e verifique que o comando `evoharness` instalado usa o código atualizado.
