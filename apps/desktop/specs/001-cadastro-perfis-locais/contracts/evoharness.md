@@ -24,7 +24,7 @@
    e os artefatos esperados de inicialização do contrato, inclusive a regra Git aplicável,
    antes de concluir o cadastro. Uma tentativa repetida deve preservar a configuração
    existente. Nenhum comando de execução de tarefas é exposto nesta entrega.
-5. Ofereça instruções manuais em todos os SOs para instalar a partir de um checkout ou
+5. Ofereça instruções manuais em Windows e Linux para instalar a partir de um checkout ou
    artefato aprovado que inclua o contrato, com Python e Git conforme o guia do núcleo.
    Para instalação automática, ofereça somente o método validado para o SO e a arquitetura,
    a partir de fonte explícita e aprovada. O catálogo inicial fica vazio até haver evidência

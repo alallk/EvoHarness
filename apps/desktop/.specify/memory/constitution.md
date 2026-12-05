@@ -70,9 +70,9 @@ verificadas da integração, inclusive à medida que MEL-01 e MEL-02 evoluírem.
 
 ### VI. Qualidade multiplataforma
 
-A primeira versão deve atender Windows, Linux e macOS. O idioma padrão deve ser português do
+A primeira versão deve atender Windows e Linux. O idioma padrão deve ser português do
 Brasil, com inglês disponível. As integrações nativas previstas no plano devem ser validadas nos
-três sistemas.
+dois sistemas. O macOS é uma expansão futura opcional.
 
 A aprovação da primeira versão e de mudanças que afetem esses fluxos exige testes dos contratos
 com a CLI e dos fluxos críticos. A cobertura deve incluir parada segura, recuperação após
@@ -115,4 +115,12 @@ A constituição usa versionamento `MAJOR.MINOR.PATCH`. Incremente `MAJOR` para 
 incompatíveis nas obrigações, `MINOR` para novos princípios ou ampliação material das regras
 e `PATCH` para esclarecimentos que preservem as obrigações.
 
-**Versão** 1.0.0 | **Ratificação** 2026-12-05 | **Última alteração** 2026-12-05
+### Emenda 2.0.0 · 2026-12-05
+
+O responsável pelo projeto limitou a primeira versão a Windows e Linux. A mudança
+ajusta a matriz obrigatória às plataformas priorizadas e deixa o macOS como expansão
+opcional. A transição atualiza especificação, plano, contratos, guia e portão de
+aceite. Os runners e as evidências existentes de Windows e Linux continuam aplicáveis.
+A governança do núcleo permanece regida pelo AGENTS.md.
+
+**Versão** 2.0.0 | **Ratificação** 2026-12-05 | **Última alteração** 2026-12-05

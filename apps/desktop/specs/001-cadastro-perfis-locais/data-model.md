@@ -1,8 +1,7 @@
 # Modelo de dados locais
 
 Use `dirs::config_local_dir()` como base e acrescente `EvoHarness/Desktop`. A raiz típica é
-`%LOCALAPPDATA%` no Windows, `$XDG_CONFIG_HOME` ou `~/.config` no Linux e
-`~/Library/Application Support` no macOS. Se a raiz do SO estiver indisponível,
+`%LOCALAPPDATA%` no Windows, `$XDG_CONFIG_HOME` ou `~/.config` no Linux. Se a raiz do SO estiver indisponível,
 falhe com diagnóstico. Valide caminhos resolvidos e rejeite sobreposição com os
 repositórios cadastrados ou redirecionamento para fora da raiz do app.
 

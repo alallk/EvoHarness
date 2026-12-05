@@ -47,7 +47,7 @@ de metadados do pacote em `core/release.py` pode ser reutilizada pelo núcleo.
 [CLI](../../../../harness.py), [instalador](../../../../core/installer.py),
 [guia do EvoHarness](../../../../README.md).
 
-**Decisão** Manter instruções manuais nos três sistemas. Habilitar instalação automática
+**Decisão** Manter instruções manuais em Windows e Linux. Habilitar instalação automática
 por plataforma e arquitetura somente após teste de uma fonte aprovada. O guia atual
 documenta instalação a partir de checkout com Python e Git. A pesquisa não validou
 método automático ou disponibilidade de releases para esses sistemas.
@@ -63,7 +63,7 @@ de um lock produziria estados sem prova.
 ## Validação nativa
 
 **Decisão** Rodar unitários e integração com Cargo e automatizar jornadas nativas com
-WebdriverIO usando o serviço Tauri embutido no build de teste em Windows, Linux e macOS.
+WebdriverIO usando o serviço Tauri embutido no build de teste em Windows e Linux.
 Validar também o binário real e a raiz de dados em cada plataforma. O driver Tauri
 externo tem cobertura diferente no macOS. O plugin de testes fica ausente do binário
 de produção.

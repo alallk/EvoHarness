@@ -73,7 +73,7 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 
 ## MEL-03 · Criar o aplicativo de apoio do EvoHarness
 
-**Objetivo.** Oferecer um aplicativo independente para configurar projetos, preparar e acompanhar execuções e investigar resultados do EvoHarness. A CLI e a Skill continuam utilizáveis por conta própria. A primeira versão atende Windows, Linux e macOS, em português do Brasil por padrão e com opção de inglês.
+**Objetivo.** Oferecer um aplicativo independente para configurar projetos, preparar e acompanhar execuções e investigar resultados do EvoHarness. A CLI e a Skill continuam utilizáveis por conta própria. A primeira versão atende Windows e Linux, em português do Brasil por padrão e com opção de inglês. O suporte ao macOS é uma expansão futura opcional.
 
 **Referência.** `EvoHarness-App-Requisitos-Detalhados.md`, versão 1.0 de 5 de dezembro de 2026. A arquitetura, a tecnologia, a distribuição e a integração com a CLI e a Skill estão em aberto.
 
@@ -108,7 +108,7 @@ Os segredos ficam em texto plano no YAML local, conforme a especificação. A in
 ### Decisões técnicas e validação
 
 - Inventariar quais versões, flags, eventos, validações e estados de processos a CLI expõe e quais dados da Skill são verificáveis.
-- Definir como reencontrar uma execução ativa ao reabrir o app e como validar instalação, bandeja, notificações e distribuição nos três sistemas.
+- Definir como reencontrar uma execução ativa ao reabrir o app e como validar instalação, bandeja, notificações e distribuição em Windows e Linux.
 - Definir contratos de armazenamento e migração para os YAMLs do app e testes dos fluxos de sucesso, erro, recuperação e compatibilidade. Verificar em repositórios de tecnologias diferentes e confirmar que a CLI funciona de forma independente.
 
 ### Evolução futura

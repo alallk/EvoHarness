@@ -15,8 +15,8 @@
 - **Estado da Skill** — O app exige um registro reconhecido da Skill ou do EvoHarness que
   associe explicitamente o estado à execução e ao projeto. Sem confirmação atual de atividade,
   apresenta estado atual indisponível.
-- **CLI nos três sistemas** — O assistente verifica identidade, versão e suporte à inicialização
-  no executável que consegue invocar. A instalação manual está disponível nos três sistemas.
+- **CLI em Windows e Linux** — O assistente verifica identidade, versão e suporte à inicialização
+  no executável que consegue invocar. A instalação manual está disponível em Windows e Linux.
   A automática depende de um método validado para a plataforma e da escolha do usuário.
 - **Remoção** — A confirmação abrange exclusivamente os dados próprios do app vinculados ao
   identificador do cadastro, inclusive cópias de segurança e arquivos de recuperação.
@@ -42,7 +42,7 @@ modos, variando a disponibilidade da CLI e a verificabilidade da Skill.
    o erro, permite corrigir ou cancelar e mantém o projeto fora dos cadastros concluídos.
 3. **A03** Se a CLI estiver ausente ou inutilizável no modo CLI, o app oferece orientação manual
    e, quando suportada, instalação automática mediante escolha do usuário. O assistente só
-   prossegue após verificar uma instalação utilizável. Em Windows, Linux e macOS, o teste
+   prossegue após verificar uma instalação utilizável. Em Windows e Linux, o teste
    distingue CLI compatível, ausente, não executável e incompatível. Em uma plataforma com
    instalação automática validada, concluir o instalador sem detectar uma CLI utilizável mantém
    o fluxo de instalação aberto. Se a instalação falhar ou for cancelada, o usuário pode tentar
@@ -168,7 +168,7 @@ importar arquivos válidos, inválidos e com opções incompatíveis.
 | --- | --- | --- | --- |
 | RF-01 | Abrir o assistente com zero cadastros, validar o caminho selecionado e cadastrar e abrir o primeiro projeto após a configuração aplicável. | MEL-03.1 | A01, A02 |
 | RF-02 | Delegar à CLI a inicialização dos arquivos internos do EvoHarness e da regra de exclusão do Git quando necessária no modo CLI. Preservar documentos e alterações locais em `specs/`, `.specs/` e `.specify/`. | MEL-03.1, princípio I, AGENTS.md | A01, A02, A19 |
-| RF-03 | Em Windows, Linux e macOS, procurar a CLI no ambiente disponível ao app e permitir indicar o executável quando a descoberta falhar. Considerar a CLI utilizável somente se o executável responder a uma verificação sem alterações com identidade e versão reconhecidas e suporte verificável à inicialização requerida. Distinguir ausência, falha de invocação e incompatibilidade. Oferecer instruções manuais por plataforma e opção automática somente com método validado para o sistema e a arquitetura e após escolha explícita. Repetir a verificação após qualquer instalação. | MEL-03.1, requisitos detalhados §§5 e 19, princípios II e VI | A03, A20 |
+| RF-03 | Em Windows e Linux, procurar a CLI no ambiente disponível ao app e permitir indicar o executável quando a descoberta falhar. Considerar a CLI utilizável somente se o executável responder a uma verificação sem alterações com identidade e versão reconhecidas e suporte verificável à inicialização requerida. Distinguir ausência, falha de invocação e incompatibilidade. Oferecer instruções manuais por plataforma e opção automática somente com método validado para o sistema e a arquitetura e após escolha explícita. Repetir a verificação após qualquer instalação. | MEL-03.1, requisitos detalhados §§5 e 19, princípios II e VI | A03, A20 |
 | RF-04 | Persistir e permitir alterar o modo CLI ou Skill por projeto, independentemente do escopo de perfil. No modo Skill, manter aviso persistente, bloquear a execução de tarefas pela CLI e permitir configurar o projeto mesmo sem verificar a Skill. | MEL-03.1, princípio II | A04, A05 |
 | RF-05 | Apresentar estados de execução apenas quando verificáveis. No modo Skill, a fonte reconhecida pelo contrato deve permitir verificar origem, vínculo com o projeto, identidade da execução e estado explícito. Para estado atual, a evidência deve confirmar a vigência na consulta. Um registro terminal só sustenta o resultado da execução correspondente. Se qualquer condição faltar, mostrar o estado consultado como indisponível. | MEL-03.1, MEL-03.2, requisitos detalhados §§4.2 e 19, princípio II | A05, A11 |
 | RF-06 | Abrir diretamente um projeto único acessível, listar vários projetos com verificação de acessibilidade a cada exibição e permitir cadastro adicional com o app aberto. | MEL-03.2 | A11, A14 |
@@ -183,7 +183,7 @@ importar arquivos válidos, inválidos e com opções incompatíveis.
 | RF-15 | Avisar que YAML e backups podem conter segredos em texto plano e ocultar seus valores nas prévias, telas comuns, logs, notificações e diagnósticos. | MEL-03.7, princípio IV | A18 |
 | RF-16 | Preservar opções incompatíveis armazenadas como inativas e encaminhar somente opções e parâmetros verificados para a CLI instalada. | Requisitos detalhados §§8.4 e 15.2, princípio II | A17 |
 | RF-17 | Preservar o uso independente da CLI e da Skill e aceitar projetos de qualquer tecnologia, agente e fonte de tarefas suportados pelo EvoHarness. | Princípio I | A19 |
-| RF-18 | Disponibilizar a entrega em Windows, Linux e macOS, com português do Brasil por padrão e opção de inglês. | Princípio VI | A20 |
+| RF-18 | Disponibilizar a entrega em Windows e Linux, com português do Brasil por padrão e opção de inglês. | Princípio VI | A20 |
 
 ### Entidades principais
 
@@ -213,12 +213,14 @@ importar arquivos válidos, inválidos e com opções incompatíveis.
   agentes e fontes de tarefas suportados distintos. A verificação comprova a preservação dos
   documentos e das alterações locais nos três diretórios protegidos e a delegação da
   inicialização à CLI.
-- **CS-06 (A20)** Nos três sistemas, a primeira abertura usa português do Brasil e permite
+- **CS-06 (A20)** Nos dois sistemas, a primeira abertura usa português do Brasil e permite
   selecionar inglês. A aprovação exige resultados dos testes de contrato da CLI e das
-  integrações nativas aplicáveis em Windows, Linux e macOS, com cobertura dos fluxos críticos
+  integrações nativas aplicáveis em Windows e Linux, com cobertura dos fluxos críticos
   desta entrega e evidência por cenário.
 
 ## Premissas e limites
+
+- O macOS é uma expansão futura opcional, com escopo e aceite próprios quando for priorizado.
 
 - A inicialização do EvoHarness e da regra do Git é uma operação da CLI no modo CLI. No modo
   Skill, o assistente registra o projeto e orienta o usuário a configurar a Skill quando
