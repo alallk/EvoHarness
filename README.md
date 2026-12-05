@@ -60,7 +60,7 @@ As pastas `specs/`, `.specs/` e `.specify/` ficam fora dos commits automáticos 
 
 Na conversa do OpenCode, digite `!evoharness run --speckit` para abrir o modo terminal e rodar o comando diretamente. A skill também pode pedir ao agente que rode o EvoHarness, mas a conversa pode continuar chamando ferramentas ou editando arquivos. Para acompanhar a saída e ter controle sobre a interrupção, rode o comando diretamente no terminal.
 
-No PowerShell, pressione `Ctrl+C` no terminal em que o EvoHarness está rodando para interromper a execução. Se o OpenCode iniciou um processo em segundo plano, encerrar a conversa pode deixar esse processo ativo. Confira se ele terminou antes de recomeçar.
+Pressione `Ctrl+C` no terminal em que o EvoHarness está rodando para encerrar o agente ou teste ativo e seus subprocessos. A CLI para o lote, grava o resumo em `.harness/run_log.json` e sai com código `130`. Aprovações anteriores continuam registradas. A tarefa interrompida fica pendente e suas alterações locais ficam disponíveis para inspeção. No modo isolado, elas ficam na worktree da tarefa.
 
 O EvoHarness aceita uma execução ativa por projeto. Uma segunda chamada a `run` recebe um aviso e encerra. O arquivo `.harness/run.lock` pode continuar na pasta após a execução. O bloqueio é liberado pelo sistema quando o processo encerra.
 
@@ -106,6 +106,8 @@ O `--tdd` também funciona com `--tasks-file`.
 2. **Escreve um teste quando falta cobertura.** No Spec Kit, ou quando você usa `--tdd`, o EvoHarness pode pedir ao agente que escreva só o teste em `tests/`. Ele verifica que os arquivos da aplicação ficaram intactos e confirma que o teste falha pelo comportamento esperado antes de pedir a implementação.
 3. **Pede a correção.** O agente recebe a tarefa e o erro do teste em um prompt novo. O EvoHarness roda o aceite de novo e, se estiver configurada, roda também a suíte geral para verificar o que já funcionava.
 4. **Registra o resultado.** Se todos os critérios e verificações passarem, aprova. Se uma expectativa falhar, pode tentar de novo. Se faltar evidência, a tarefa fica bloqueada. O resultado fica em `.harness/run_log.json`.
+
+Quando um teste obrigatório já configurado e autorizado retorna um erro de execução no aceite inicial, o EvoHarness chama o agente uma vez para diagnosticar e corrigir a preparação do teste, preservando as asserções. Em seguida repete o aceite. Se a execução revelar uma falha funcional, segue para a implementação com esse erro. Se continuar inconclusiva, bloqueia a tarefa. O log preserva o resultado inicial e registra a tentativa de diagnóstico separadamente.
 
 Um teste de **aceite** verifica o resultado pedido por uma tarefa. Uma **suíte de regressão** verifica se o que já funcionava continua funcionando. Os dois podem ser usados na mesma execução.
 

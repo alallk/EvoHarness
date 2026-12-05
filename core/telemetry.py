@@ -124,6 +124,7 @@ class TelemetryStore:
                 "blocked_tasks": sum(r.status == "BLOCKED" for r in results),
                 "partial_tasks": sum(r.status == "PARTIAL" for r in results),
                 "skipped_tasks": sum(r.status == "SKIPPED" for r in results),
+                "interrupted_tasks": sum(r.status == "INTERRUPTED" for r in results),
                 "first_try_passed": first_try,
                 "total_attempts": total_attempts,
                 "agent_calls": sum(attempt.agent_called for result in results for attempt in result.attempts),

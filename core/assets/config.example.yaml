@@ -52,6 +52,8 @@ max_context_chars: 14000
 max_log_lines: 120
 
 # Tempo limite máximo (em segundos) por chamada individual de agente ou teste.
+# O diagnóstico de um erro no aceite inicial usa o mesmo limite.
+# Ctrl+C encerra o comando ativo e registra a interrupção do lote.
 timeout_sec: 180
 
 # Cria commit Git local automaticamente a cada tarefa aprovada.

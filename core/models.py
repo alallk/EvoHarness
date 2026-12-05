@@ -157,7 +157,7 @@ class TaskResult:
     </summary>
     <param name="task_id">Identificador da tarefa executada.</param>
     <param name="title">Título da tarefa executada.</param>
-    <param name="status">Estado final (PASSED, FAILED, BLOCKED, SKIPPED).</param>
+    <param name="status">Estado final (PASSED, FAILED, BLOCKED, SKIPPED, PARTIAL, INTERRUPTED).</param>
     <param name="attempts">Lista ordenada das tentativas realizadas.</param>
     <param name="diagnosis">Classificação automática da causa de atrito ou falha.</param>
     """

@@ -68,6 +68,9 @@ class Verifier:
             self.allowed_commands.add(command.strip())
         return command
 
+    def permits_command(self, command: str) -> bool:
+        return self.allowed_commands is None or command.strip() in self.allowed_commands
+
     def sanitize_output(self, raw_output: str) -> str:
         """
         <summary>
@@ -101,7 +104,7 @@ class Verifier:
         """
         if not cmd or not cmd.strip():
             return CheckResult(passed=True, exit_code=0, output="", duration_sec=0.0)
-        if self.allowed_commands is not None and cmd.strip() not in self.allowed_commands:
+        if not self.permits_command(cmd):
             return CheckResult(False, 2, "Comando de aceite ausente de allowed_commands.", 0.0)
 
         start = time.perf_counter()

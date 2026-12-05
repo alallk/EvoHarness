@@ -104,6 +104,7 @@ class ContextBuilder:
     def build(
         self, task: Task, config: RunConfig, previous_error: str = "", *,
         test_first: bool = False, learned_rules: dict[str, str] | None = None,
+        diagnostic: bool = False,
     ) -> str:
         """
         <summary>
@@ -143,7 +144,20 @@ class ContextBuilder:
             else "Primeira tentativa (sem erros anteriores)."
         )
 
-        if test_first:
+        if diagnostic:
+            commands = "\n".join(dict.fromkeys(
+                f"- {criterion.acceptance_cmd}" for criterion in task.acceptance_criteria()
+                if criterion.acceptance_cmd.strip()
+            ))
+            instructions = (
+                "Diagnostique por que o aceite não conseguiu executar. Corrija apenas a preparação "
+                "do ambiente, dependências ou fixtures necessárias para executar o teste existente. "
+                "Faça a preparação funcionar no próprio comando de aceite, inclusive a limpeza de "
+                "recursos temporários. Preserve as asserções, os comandos e os requisitos do produto. "
+                "Se houver um impedimento externo, informe a causa. O EvoHarness repetirá o aceite.\n"
+                f"Comandos de aceite:\n{commands}"
+            )
+        elif test_first:
             instructions = (
                 "Etapa de teste primeiro. Edite apenas o teste de aceite e suas fixtures em tests/. "
                 "Reproduza o requisito ou defeito por uma interface normal do projeto. "

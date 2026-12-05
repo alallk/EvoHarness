@@ -1,6 +1,8 @@
 import json
+import signal
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -10,7 +12,7 @@ from adapters.task_acceptance import new_test_has_assertion
 from adapters.verifier import Verifier
 from core import isolated
 from core.isolated import original_state
-from core.loop import _agent_envelope
+from core.loop import OrchestratorLoop, _agent_envelope
 from harness import main
 
 
@@ -20,7 +22,7 @@ def _git(repo, *args):
     ).stdout.strip()
 
 
-@pytest.mark.parametrize("failure", ["none", "publication", "merge_conflict", "rollback"])
+@pytest.mark.parametrize("failure", ["none", "publication", "merge_conflict", "rollback", "interrupt"])
 def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, monkeypatch, failure):
     repo = tmp_path / "project"
     repo.mkdir()
@@ -58,6 +60,21 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
         "--verify", f'"{sys.executable}" verify.py',
     ]
+    if failure == "interrupt":
+        def interrupt_on_agent_output(self, line):
+            signal.raise_signal(signal.SIGINT)
+
+        monkeypatch.setattr(OrchestratorLoop, "_report_agent_output", interrupt_on_agent_output)
+        assert main(args) == 130
+        journal, = (repo / ".harness/state").glob("*.json")
+        state = json.loads(journal.read_text(encoding="utf-8"))
+        assert state["transition"] == "interrupted"
+        assert state["result"]["status"] == "INTERRUPTED"
+        assert (Path(state["worktree"]) / "result.txt").read_text() == "new"
+        assert (repo / "result.txt").read_text() == "old"
+        assert _git(repo, "rev-parse", "HEAD") == base
+        assert (repo / "tasks.md").read_text(encoding="utf-8").startswith("- [ ]")
+        return
     if failure == "rollback":
         restore = Verifier.restore_tree
 

@@ -162,8 +162,15 @@ class IsolatedLoop(OrchestratorLoop):
                     if accepted:
                         authorized.add(command)
             result = worker.execute_task(isolated_task)
+        except KeyboardInterrupt:
+            result = self._interrupted_task(task)
         except (OSError, ValueError, RuntimeError) as error:
             return blocked(TaskResult(task.id, task.title, "BLOCKED", contract=task), str(error))
+        if result.status == "INTERRUPTED":
+            result = replace(result, contract=task)
+            record("interrupted", reason=result.diagnosis, result=asdict(result))
+            publish_status("Interrompida", result.diagnosis, "Inspecione a árvore da tarefa preservada.", str(journal))
+            return result
         record("validating", result=asdict(result))
         if result.status != "PASSED":
             reason = result.diagnosis or "As verificações da tarefa ficaram pendentes."
@@ -256,6 +263,17 @@ class IsolatedLoop(OrchestratorLoop):
             record("cleaning", result=asdict(result))
             git(repo, "worktree", "remove", str(worktree))
             git(repo, "branch", "-d", task_branch)
+        except KeyboardInterrupt:
+            interrupted = self._interrupted_task(task, result.attempts)
+            transition = state["transition"]
+            record(transition, reason=interrupted.diagnosis)
+            action = (
+                f"Execute evoharness run --resume {execution_id} para concluir a publicação."
+                if transition in {"integrating", "updating_source", "cleaning"}
+                else "Inspecione a árvore da tarefa preservada."
+            )
+            publish_status("Interrompida", interrupted.diagnosis, action, str(journal))
+            return interrupted
         except (ValueError, RuntimeError) as error:
             return blocked(result, str(error))
 
@@ -388,4 +406,7 @@ def _resume_partial(repo: Path, execution_id: str, state: dict) -> int:
         repo, config, source=source, recovered=(execution_id, state), progress=print, **options,
     )
     results = loop.run_all([replace(task, dependencies=[])], stop_on_failure=True)
+    if results[0].status == "INTERRUPTED":
+        print(f"[EvoHarness] Execução interrompida pelo usuário. Registro: {journal}")
+        return 130
     return 0 if results[0].status == "PASSED" else 1

@@ -41,6 +41,7 @@ def run_shell(
     process = subprocess.Popen(
         command, cwd=cwd, shell=isinstance(command, str), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
+        creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
     )
     output = SimpleQueue()
     decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
@@ -74,8 +75,8 @@ def run_shell(
     job = process_job(process) if os.name == "nt" else nullcontext()
     expired = None
     with job as terminate:
-        reader.start()
         try:
+            reader.start()
             while process.poll() is None:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:

@@ -9,6 +9,7 @@ e audit, verificando exit codes, commits automáticos, telemetria e melhorias ge
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import time
@@ -19,7 +20,65 @@ from adapters.speckit_batch import SpecKitProgress
 from harness import _build_run_config, build_parser, main
 from core.models import RunConfig
 from core.harness_files import project_run_lock
+from core.loop import OrchestratorLoop
 from core.telemetry import TelemetryStore
+
+
+def test_ctrl_c_stops_agent_tree_and_saves_speckit_progress(tmp_path, monkeypatch, capsys):
+    tasks = tmp_path / "tasks.md"
+    tasks.write_text("- [ ] T001 Primeira\n- [ ] T002 Segunda\n- [ ] T003 Terceira\n", encoding="utf-8")
+    checks = tmp_path / "tests" / "acceptance"
+    checks.mkdir(parents=True)
+    (tmp_path / "specs").mkdir()
+    spec = tmp_path / "specs/spec.md"
+    spec.write_text("requisito local", encoding="utf-8")
+    (checks / "T001.py").write_text("pass\n", encoding="utf-8")
+    (checks / "T002.py").write_text("raise SystemExit(1)\n", encoding="utf-8")
+    (tmp_path / "agent.py").write_text(
+        "from pathlib import Path\n"
+        "import subprocess, sys\n"
+        "Path('draft.txt').write_text('trabalho parcial')\n"
+        "Path('tasks.md').write_text('alteracao indevida')\n"
+        "Path('specs/spec.md').write_text('alteracao indevida')\n"
+        "subprocess.run([sys.executable, 'child.py'], check=True)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "child.py").write_text(
+        "import time\nfrom pathlib import Path\n"
+        "print('filho pronto', flush=True)\n"
+        "time.sleep(2)\n"
+        "Path('child-survived').touch()\n",
+        encoding="utf-8",
+    )
+
+    child_started = []
+
+    def interrupt_on_child_output(self, line):
+        if line == "filho pronto":
+            child_started.append(time.monotonic())
+            signal.raise_signal(signal.SIGINT)
+
+    monkeypatch.setattr(OrchestratorLoop, "_report_agent_output", interrupt_on_child_output)
+    assert main([
+        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--no-commit",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ]) == 130
+
+    assert tasks.read_text(encoding="utf-8") == "- [x] T001 Primeira\n- [ ] T002 Segunda\n- [ ] T003 Terceira\n"
+    assert (tmp_path / "draft.txt").read_text() == "trabalho parcial"
+    assert spec.read_text(encoding="utf-8") == "requisito local"
+    log = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))
+    assert [(result["task_id"], result["status"]) for result in log["results"]] == [
+        ("T001", "PASSED"), ("T002", "INTERRUPTED"),
+    ]
+    assert log["summary"]["interrupted_tasks"] == 1
+    output = capsys.readouterr().out
+    assert "Execução interrompida pelo usuário" in output
+    assert "1 tarefa(s) ainda não executada(s)" in output
+    with project_run_lock(tmp_path):
+        pass
+    time.sleep(max(0, child_started[0] + 2.2 - time.monotonic()))
+    assert not (tmp_path / "child-survived").exists()
 
 
 def _setup_repo(tmp_path: Path) -> Path:
@@ -382,7 +441,7 @@ def test_speckit_blocks_when_one_criterion_has_no_evidence(tmp_path, capsys):
     result = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))["results"][0]
     assert result["status"] == "BLOCKED"
     assert result["criteria_results"][1]["exit_code"] == 2
-    assert result["attempts"] == []
+    assert [attempt["phase"] for attempt in result["attempts"]] == ["diagnostic"]
 
     (checks / "T001-C02.py").write_text("print('interface comprovada')\n", encoding="utf-8")
     assert main(args) == 0

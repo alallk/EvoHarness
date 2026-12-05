@@ -7,9 +7,11 @@ com .harness/config.yaml do repositório alvo e parâmetros explícitos de linha
 """
 
 import argparse
+import signal
 import sys
 from io import TextIOWrapper
 from pathlib import Path
+from threading import current_thread, main_thread
 from typing import Any
 import yaml
 from statistics import mean
@@ -223,7 +225,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     Executa o subcomando 'run' orquestrando tarefas a partir de --task, --tasks-file ou --speckit.
     </summary>
     <param name="args">Argumentos parseados do subcomando run.</param>
-    <returns>0 se todas as tarefas passaram; 1 caso contrário.</returns>
+    <returns>0 se todas as tarefas passaram, 130 se interrompida, 1 nos demais casos.</returns>
     """
     repo = args.repo.resolve()
     if not repo.exists() or not repo.is_dir():
@@ -348,11 +350,19 @@ def _run_tasks(args: argparse.Namespace, repo: Path) -> int:
     blocked = sum(1 for r in results if r.status == "BLOCKED")
     partial = sum(1 for r in results if r.status == "PARTIAL")
     skipped = sum(1 for r in results if r.status == "SKIPPED")
+    interrupted = sum(1 for r in results if r.status == "INTERRUPTED")
     if len(results) < len(tasks):
         print(f"[EvoHarness] Lote interrompido. {len(tasks) - len(results)} tarefa(s) ainda não executada(s).")
     blocking = f", {blocked} bloqueadas" if blocked else ""
     blocking += f", {partial} parciais" if partial else ""
     blocking += f", {skipped} puladas por dependências" if skipped else ""
+    if interrupted:
+        print(
+            f"\n[EvoHarness] Execução interrompida pelo usuário. "
+            f"{passed}/{len(tasks)} tarefas aprovadas ({failed} falhas{blocking}, {interrupted} interrompida).",
+        )
+        print(f"[EvoHarness] Registro da execução: {repo / '.harness' / 'run_log.json'}")
+        return 130
     print(f"\n[EvoHarness] Concluído: {passed}/{len(results)} tarefas aprovadas ({failed} falhas{blocking}).")
     return 0 if passed == len(results) else 1
 
@@ -504,6 +514,22 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
+def _run_with_interrupt_handler(args: argparse.Namespace) -> int:
+    if current_thread() is not main_thread():
+        return _cmd_run(args)
+
+    def request_stop(_signum, _frame):
+        # Um segundo Ctrl+C não deve interromper a limpeza e a gravação do resumo.
+        signal.signal(signal.SIGINT, signal.SIG_IGN)
+        raise KeyboardInterrupt
+
+    previous = signal.signal(signal.SIGINT, request_stop)
+    try:
+        return _cmd_run(args)
+    finally:
+        signal.signal(signal.SIGINT, previous)
+
+
 def main(argv: list[str] | None = None) -> int:
     """
     <summary>
@@ -523,7 +549,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "init":
             return _cmd_init(args)
         if args.command == "run":
-            return _cmd_run(args)
+            return _run_with_interrupt_handler(args)
         if args.command == "audit":
             return _cmd_audit(args)
         if args.command == "clean":
