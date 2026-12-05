@@ -6,6 +6,8 @@
 # ==============================================================================
 
 # Versão do formato do YAML. run avisa quando o esquema está desatualizado.
+# Consulte evoharness capabilities --json para identificar a CLI e as capacidades.
+# A consulta não lê nem altera este YAML.
 # Use evoharness init --migrate-config para migrar o YAML do projeto.
 config_schema_version: 1
 

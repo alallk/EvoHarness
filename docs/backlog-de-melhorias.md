@@ -8,7 +8,7 @@ Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos d
 | --- | --- | --- | --- |
 | MEL-01 | Estruturar as métricas de execução | Proposta | — |
 | MEL-02 | Transformar o histórico em sugestões verificáveis | Proposta | MEL-01 para as novas análises |
-| MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | Validar os contratos disponíveis na CLI e na Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
+| MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
 | MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Proposta | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
 
 ## MEL-01 · Estruturar as métricas de execução

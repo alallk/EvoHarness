@@ -489,6 +489,11 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    capabilities_parser = subparsers.add_parser(
+        "capabilities", help="Informa a identidade e as capacidades da CLI sem alterar o projeto."
+    )
+    capabilities_parser.add_argument("--json", action="store_true", required=True)
+
     # Subcomando: init
     init_parser = subparsers.add_parser(
         "init",
@@ -630,6 +635,13 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
 
     try:
+        if args.command == "capabilities":
+            import json
+
+            from core.release import cli_capabilities
+
+            print(json.dumps(cli_capabilities()))
+            return 0
         if args.command == "init":
             return _cmd_init(args)
         if args.command == "run":

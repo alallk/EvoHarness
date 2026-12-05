@@ -26,6 +26,8 @@ Set-Location "C:\Speckit\bomber-remake"
 evoharness init --agent opencode
 ```
 
+Para verificar a CLI instalada, use `evoharness capabilities --json`. A saída contém `contract_version`, `product`, `version` e `capabilities`. A capacidade `init-repo:1` indica suporte a `init --repo <caminho>`.
+
 O `init` cria `.harness/config.yaml` e instala um guia para o agente. Se você omitir `--agent`, o EvoHarness tenta detectar qual agente está disponível. Para usar outro comando, ajuste `agent_cmd` no arquivo de configuração ou passe `--agent-cmd` ao rodar.
 
 Todos os comandos usam a pasta atual por padrão. Se estiver em outra pasta, passe `--repo "C:\caminho\do\projeto"`.
@@ -290,6 +292,7 @@ Rode os comandos na pasta do projeto onde quer trabalhar. Para usar outra pasta,
 | Comando | O que ele faz |
 |---|---|
 | `python -m pip install --upgrade "C:\estudo\ia\EvoHarness"` | Instala ou atualiza o EvoHarness a partir da pasta indicada. |
+| `evoharness capabilities --json` | Identifica a CLI e informa suas capacidades sem alterar o projeto. |
 | `evoharness init` | Prepara o projeto, cria a configuração se faltar e instala o guia do agente. |
 | `evoharness run --speckit --batch-size 3 --plan-only` | Mostra até três tarefas pendentes e a ordem em que serão executadas. |
 | `evoharness run --speckit` | Executa as tarefas pendentes do Spec Kit e para se uma falhar de vez ou ficar bloqueada. |

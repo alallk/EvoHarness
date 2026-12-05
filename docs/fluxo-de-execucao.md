@@ -8,6 +8,18 @@ O fluxo serve para tarefas avulsas, listas de tarefas e Spec Kit. O agente e o m
 
 Com `--speckit`, o Evo assume a implementação e a validação. O agente padrão do usuário continua responsável pelas demais etapas do Spec Kit. Depois da aprovação, o Evo marca os checkboxes da tarefa no `tasks.md` da feature e preserva o restante do documento.
 
+## Consulta de capacidades da CLI
+
+`evoharness capabilities --json` usa a versão do checkout ou do pacote instalado.
+O contrato 1 identifica o produto `evoharness` e anuncia `init-repo:1`.
+A consulta pode ser feita em qualquer diretório e não altera o projeto.
+
+```mermaid
+flowchart LR
+    A["capabilities --json"] --> B["Ler a versão do checkout ou pacote instalado"]
+    B --> C["Emitir identidade e capacidades em JSON"]
+```
+
 ## Fluxo implementado na CLI
 
 ```mermaid
