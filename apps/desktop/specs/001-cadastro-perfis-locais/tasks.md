@@ -75,8 +75,9 @@ executar A15–A18 sem acesso à instalação real da CLI para os casos simulado
 
 ## Fase 8 · Validação de contrato e fluxos críticos
 
-A execução no Windows está registrada em [validation.md](validation.md). A validação
-nativa em Linux e macOS e as evidências pendentes do portão final permanecem abertas.
+As execuções no Windows e em Linux com WebKitGTK e Xvfb estão registradas em
+[validation.md](validation.md). A matriz macOS e as evidências restantes de
+independência da Skill e do portão final permanecem abertas.
 
 - [X] T026 [P] Finalizar as traduções e a validação de chaves em `src/locales/pt-BR.json`, `src/locales/en.json` e `src/locales/i18n.test.ts`. Depende de T017, T020, T023 e T025. **Aceite A20** Toda chave usada pelos fluxos está nos dois idiomas. Uma sessão nova abre em pt-BR e o inglês escolhido é preservado após reabertura.
 - [ ] T027 [P] Executar testes de contrato com CLI real e independência em `src-tauri/tests/cli_native_contract.rs`. Depende de T017, T021 e T024. **Aceite A01–A03, A05, A17, A19, A20** Verifica CLI atualizada e anterior, pós-condições de `init`, ausência de efeitos no modo Skill, instalação manual nos três sistemas e configuração de dois projetos com tecnologias, agentes e fontes distintos. Registra preservação dos diretórios protegidos e uso independente com o Desktop fechado.
