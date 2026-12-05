@@ -77,14 +77,13 @@ executar A15–A18 sem acesso à instalação real da CLI para os casos simulado
 
 As execuções no Windows e em Linux com WebKitGTK e Xvfb estão registradas em
 [validation.md](validation.md). O contrato ampliado de T027 passou nos dois
-sistemas para as três fontes de tarefas da CLI. A matriz macOS e as evidências restantes de
-independência da Skill e do portão final permanecem abertas.
+sistemas para as três fontes de tarefas da CLI. A evidência de independência da Skill segue nesta fase. A matriz macOS
+fica para a última feature, planejada no fim deste documento.
 
 - [X] T026 [P] Finalizar as traduções e a validação de chaves em `src/locales/pt-BR.json`, `src/locales/en.json` e `src/locales/i18n.test.ts`. Depende de T017, T020, T023 e T025. **Aceite A20** Toda chave usada pelos fluxos está nos dois idiomas. Uma sessão nova abre em pt-BR e o inglês escolhido é preservado após reabertura.
-- [ ] T027 [P] Executar testes de contrato com CLI real e independência em `src-tauri/tests/cli_native_contract.rs`. Depende de T017, T021 e T024. **Aceite A01–A03, A05, A17, A19, A20** Verifica CLI atualizada e anterior, pós-condições de `init`, ausência de efeitos no modo Skill, instalação manual nos três sistemas e configuração de dois projetos com tecnologias, agentes e fontes distintos. Registra preservação dos diretórios protegidos e uso independente com o Desktop fechado.
+- [ ] T027 [P] Executar testes de contrato com CLI real e independência em `src-tauri/tests/cli_native_contract.rs`. Depende de T017, T021 e T024. **Aceite A01–A03, A05, A17, A19, A20** Verifica CLI atualizada e anterior, pós-condições de `init`, ausência de efeitos no modo Skill, instalação manual em Windows e Linux e configuração de dois projetos com tecnologias, agentes e fontes distintos. Registra preservação dos diretórios protegidos e uso independente com o Desktop fechado.
 - [X] T028 [P] Consolidar testes de integração de armazenamento em `src-tauri/tests/storage_recovery.rs` e de proteção de segredos em `src-tauri/tests/profile_consent.rs`. Depende de T020, T022 e T024. **Aceite A06–A10, A13, A15–A18** Testes exercitam falhas de escrita, perda de validade da confirmação, retenção, recuperação, remoção parcial, troca de perfis e ausência do segredo sentinela nas superfícies protegidas.
-- [ ] T029 Executar jornadas nativas em `tests/e2e/desktop.spec.ts` conforme `quickstart.md`. Depende de T026–T028. **Aceite A01–A18, A20** A matriz Windows, Linux e macOS comprova fluxos de sucesso e falha, inclusive reabertura, migração e recuperação, troca de perfis, remoção e confirmação. Guarde evidência sanitizada por cenário.
-- [ ] T030 Revisar o portão constitucional e concluir a validação em `specs/001-cadastro-perfis-locais/validation.md`. Depende de T029. **Aceite** Registre para A01–A20 plataforma, versão, fonte, resultado e evidência individual. Confirme os seis princípios, a revisão do núcleo e da documentação afetada e a versão da CLI instalada. Critério aplicável inconclusivo impede aprovação.
+- [ ] T029 Executar jornadas nativas em `tests/e2e/desktop.spec.ts` conforme `quickstart.md`. Depende de T026–T028. **Aceite A01–A18, A20** A matriz Windows e Linux comprova fluxos de sucesso e falha, inclusive reabertura, migração e recuperação, troca de perfis, remoção e confirmação. Guarde evidência sanitizada por cenário.
 
 ## Dependências e estratégia de entrega
 
@@ -132,4 +131,14 @@ As tarefas abaixo registram as lacunas observadas após a implementação da fas
 - [X] T036 **CRITICAL · F06** Concluir T021–T023 e verificar abertura direta, listagem com estado atualizado, cadastro adicional, atualização de caminho com identidade preservada e remoção confirmada e retomável, inclusive com backup compartilhado. Origem: RF-05–RF-08, A11–A14, CS-03 e Constituição IV–V (missing).
 - [X] T037 **HIGH · F07** Concluir T024–T025 e verificar importação para o escopo escolhido com prévia sanitizada e backup, exportação com exclusão padrão de segredos e consentimento distinto para incluí-los, e preservação de opções incompatíveis como inativas. Origem: RF-13–RF-16, A15–A18 e CS-04 (missing).
 - [X] T038 **HIGH · F08** Concluir T026 e integrar `i18next` e `react-i18next` com recursos locais, padrão e fallback `pt-BR`, preferência `en` persistida e teste de paridade das chaves. Origem: RF-18, A20, CS-06 e decisão de interface do plano (missing).
-- [ ] T039 **HIGH · F09** Concluir T027–T030 reutilizando os runners existentes. Registrar a evidência de A01–A20 por cenário, incluindo os contratos com CLI real, a independência da CLI e da Skill, as regressões de armazenamento e sigilo e os fluxos críticos em Windows, Linux e macOS. Origem: RF-17–RF-18, CS-01–CS-06, Constituição I–VI e decisões de plataforma e testes do plano (partial).
+
+## Última feature · Validação nativa no macOS
+
+Agende esta feature depois das demais features funcionais do Desktop. Os testes
+e correções de Windows e Linux e a verificação de independência da Skill podem
+avançar antes dela. A aprovação da primeira versão depende da evidência
+das três plataformas e do fechamento do portão constitucional.
+
+- [ ] T040 Executar a matriz nativa macOS em um Mac ou runner macOS com WKWebView. Depende de T027–T029 e da conclusão das demais features funcionais da primeira versão. **Aceite A01–A18, A20** Verificar a CLI atual e anterior, instalação manual, pós-condições de inicialização, raiz local, permissões IPC, pt-BR inicial, persistência de inglês e os fluxos críticos de cadastro, armazenamento, recuperação e perfis. Reutilizar os runners de Rust, contrato e WebdriverIO do [guia](quickstart.md) e registrar evidência por cenário em `validation.md`.
+- [ ] T030 Revisar o portão constitucional e concluir a validação em `specs/001-cadastro-perfis-locais/validation.md`. Depende de T029 e T040. **Aceite** Registre para A01–A20 plataforma, versão, fonte, resultado e evidência individual. Confirme os seis princípios, a revisão do núcleo e da documentação afetada e a versão da CLI instalada. Critério aplicável inconclusivo impede aprovação.
+- [ ] T039 **HIGH · F09** Concluir T027–T030 e T040 reutilizando os runners existentes. Registrar a evidência de A01–A20 por cenário, incluindo os contratos com CLI real, a independência da CLI e da Skill, as regressões de armazenamento e sigilo e os fluxos críticos em Windows, Linux e macOS. Origem: RF-17–RF-18, CS-01–CS-06, Constituição I–VI e decisões de plataforma e testes do plano (partial).

@@ -16,7 +16,7 @@ e inspeção do EvoHarness. Comandos Tauri tipados ligam as camadas.
 | Interface | React, TypeScript e Vite. Recursos locais de tradução via i18next e react-i18next. Idioma inicial e fallback `pt-BR`, opção persistida `en`. |
 | Persistência | YAML com Serde, `schema_version`, raiz via `dirs::config_local_dir()` e publicação atômica por arquivo. |
 | Integração | IPC tipado por `invoke` e eventos. CLI como processo externo e Skill como inspeção somente leitura. |
-| Plataforma | Windows, Linux e macOS. Build de desenvolvimento e testes nativos nesta etapa. Distribuição pública, assinatura e publicação ficam para a entrega de distribuição. |
+| Plataforma | Windows e Linux durante a implementação. A validação nativa macOS fica na última feature, antes do aceite da primeira versão. Distribuição pública, assinatura e publicação ficam para a entrega de distribuição. |
 | Operação | Uso local sem sincronização. Consultas a disco e processos assíncronas para manter a interface responsiva. |
 | Testes | Rust unitário e integração, contratos com CLI real, testes de interface com Vitest e fluxos nativos com WebdriverIO e plugin Tauri restrito ao build de teste. |
 
@@ -71,6 +71,10 @@ tests/e2e/       # app e integrações nativas
 ```
 
 ## Fases de execução
+
+Execute os testes em Windows e Linux durante as entregas funcionais. Reserve a
+última feature para executar a matriz macOS em WKWebView e reunir o aceite das
+três plataformas. As dependências estão no [plano de tarefas](tasks.md).
 
 1. **Integração e base.** Fixar toolchains, definir o contrato de capacidades no núcleo
    e testar o executável instalado. Preparar Tauri, frontend, IPC, traduções e matriz nativa.
