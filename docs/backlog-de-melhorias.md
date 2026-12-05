@@ -1,12 +1,13 @@
 # Backlog de melhorias do EvoHarness
 
-Melhorias propostas para entender como as tarefas são executadas, usar essa evidência para melhorar as próximas rodadas e facilitar o desenvolvimento com a CLI. As três propostas se aplicam a projetos de qualquer tecnologia e a qualquer fonte de tarefas.
+Melhorias propostas para entender como as tarefas são executadas, usar essa evidência para melhorar as próximas rodadas e facilitar o desenvolvimento com a CLI. As propostas se aplicam a projetos de qualquer tecnologia e a qualquer fonte de tarefas.
 
 | ID | Proposta | Estado | Dependência |
 | --- | --- | --- | --- |
 | MEL-01 | Estruturar as métricas de execução | Proposta | — |
 | MEL-02 | Transformar o histórico em sugestões verificáveis | Proposta | MEL-01 para as novas análises |
 | MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | Validar os contratos disponíveis na CLI e na Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
+| MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Proposta | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -64,8 +65,19 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 | MEL-03.6 | Notificações | O perfil ativo escolhe um canal, dentro do app ou no sistema operacional. Cada tipo de evento pode ser ligado ou desligado. Por padrão, início, conclusão, falha, bloqueio e decisão necessária ficam ativos, e avisos de conclusão por tarefa ficam desativados. A lista interna ordena dos mais recentes aos mais antigos. No canal interno, permite marcar itens como lidos individualmente ou em lote. No canal do sistema, os itens aparecem como lidos. Ao reabrir, eventos verificáveis entram na lista, sem disparos retroativos no desktop. |
 | MEL-03.7 | Dados, migrações e perfis portáveis | Os dados próprios do app ficam em YAML versionado fora dos repositórios, sem sincronização automática. Migrações criam backup, validam o resultado e preservam valores existentes. Novas opções entram com seus padrões. YAML inválido é preservado e pode ser recuperado a partir de uma cópia válida. Os padrões são 10 backups e 90 dias de histórico, com retenção configurável. A importação valida e mostra diferenças antes de substituir o perfil. A exportação omite segredos por padrão e exige confirmação para incluí-los. |
 | MEL-03.8 | Diagnóstico, ajuda e atualização do app | O diagnóstico apresenta a evidência, o impacto provável e os campos da correção proposta. A aplicação exige aprovação explícita e é seguida de validação. O app oferece documentação e ajuda contextual para CLI e Skill. Também verifica atualizações do próprio app e oferece a instalação, com decisão do usuário. |
+| MEL-03.9 | Ciclo de auditoria e aprendizado | Permite auditar o histórico, acompanhar sinais, revisar propostas, aprovar ou desativar orientações e avaliar o que mudou nas execuções. O app apresenta evidências e oferece as ações. O EvoHarness detecta os sinais, registra as decisões e aplica as orientações. |
 
 Os segredos ficam em texto plano no YAML local, conforme a especificação. A interface informa que os arquivos e backups podem conter valores legíveis e oculta esses valores nas prévias, telas comuns, registros, notificações e diagnósticos.
+
+#### Ciclo de aprendizado no app
+
+1. **Auditar o histórico.** Permitir iniciar uma auditoria do projeto, consultar o último relatório e abrir as rodadas que sustentam os achados. Agrupar as falhas por fase e etapa e mostrar quantas rodadas foram analisadas.
+2. **Acompanhar sinais e propostas.** Mostrar a diferença entre um sinal observado, uma proposta pronta para revisão e uma orientação aprovada. Exibir quantas ocorrências e quantas rodadas distintas sustentam cada item. Quando a evidência ainda for insuficiente, explicar o que falta segundo a regra do EvoHarness.
+3. **Revisar a proposta.** Mostrar o texto que entrará nos prompts, o projeto e as etapas em que se aplica. Permitir navegar até as tarefas e tentativas de origem antes de decidir.
+4. **Decidir.** Permitir aprovar, deixar pendente ou desativar uma orientação aprovada. A aprovação e a desativação exigem ação explícita e são delegadas ao EvoHarness. O app confirma o resultado consultando o estado registrado.
+5. **Acompanhar a aplicação.** Mostrar em quais tentativas a orientação entrou no prompt. Quando houver rodadas equivalentes, comparar aprovações, tentativas, duração e a frequência do sinal antes e depois. Quando faltarem dados, explicar quais condições ainda impedem a comparação.
+
+**Critério de conclusão.** A partir de uma execução registrada, o usuário consegue auditar o projeto, chegar às evidências de uma proposta, aprová-la, confirmar que ela foi aplicada numa rodada posterior e desativá-la pelo app. A tela distingue, por exemplo, **aprovada**, **14 ocorrências em 2 rodadas** e **ainda sem comparação**. Cada estado é sustentado pelo registro correspondente do EvoHarness.
 
 ### Decisões técnicas e validação
 
@@ -78,3 +90,22 @@ Os segredos ficam em texto plano no YAML local, conforme a especificação. A in
 - Android e iOS.
 - Execuções simultâneas em projetos diferentes.
 - Verificação de novas versões da CLI, quando houver uma fonte confiável de releases.
+
+## MEL-04 · Melhorar a memória e a seleção de contexto reutilizável por tarefa
+
+**Objetivo.** Reduzir a repetição de investigações, diagnósticos e buscas por contexto. Para cada tarefa e etapa, o EvoHarness seleciona o material relevante já conhecido e o inclui em um prompt novo, dentro do orçamento de contexto.
+
+**Escopo inicial**
+
+- Registrar memória estruturada por projeto, tarefa, etapa e critério de aceite. Guardar referências aos arquivos e revisões consultados, comandos de verificação, resultados observados e decisões aprovadas. Incluir a origem de cada registro.
+- Priorizar correspondências exatas, como a mesma tarefa em uma nova tentativa. Verificar se os arquivos relevantes, as regras e os comandos de aceite continuam compatíveis com o registro antes de reaproveitá-lo.
+- Para uma tarefa parecida, comparar objetivo, critérios, componentes afetados e etapa. Usar os registros mais relevantes como pistas para investigação. Se os candidatos forem fracos ou o contexto tiver mudado, coletar contexto atualizado.
+- Registrar quais itens entraram no prompt e o motivo da seleção, descarte ou revalidação. Preservar os limites de contexto, a separação entre projetos e o tratamento de dados sensíveis.
+- Manter os aceites executáveis como fonte de aprovação. Aplicar orientações aprendidas somente após aprovação explícita e na etapa em que se aplicam.
+
+**Critérios de conclusão**
+
+- Uma nova tentativa da mesma tarefa reaproveita informações pertinentes sem incluir o histórico completo.
+- Uma mudança relevante em arquivos, regras ou comandos provoca descarte ou nova verificação do registro afetado.
+- Uma tarefa semelhante recebe pistas com origem rastreável e passa pelos próprios aceites antes da aprovação.
+- Uma comparação de rodadas equivalentes mostra o efeito da seleção na quantidade de contexto, nas chamadas ao agente e no resultado dos aceites.
