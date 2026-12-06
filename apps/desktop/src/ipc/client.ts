@@ -1,9 +1,59 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 
-export type Mode = 'cli' | 'skill';
-export type Scope = 'global' | 'local';
-export type Language = 'pt-BR' | 'en';
+export type ResumeKind = 'recover' | 'checkpoint' | 'no_state' | 'corrupted' | 'ready_to_resume';
+
+export interface ResumeRecover {
+  kind: 'recover',
+  project_id: string,
+  run_id: string,
+  cli_pid: number | null,
+  cli_started_at: string | null,
+  started_at: string,
+}
+
+export interface ResumeCheckpoint {
+  kind: 'checkpoint',
+  project_id: string,
+  run_id: string,
+  lock_pid: number,
+  started_at: string,
+}
+
+export interface ResumeNoStateFound {
+  kind: 'no_state',
+}
+
+export interface ResumeCorrupted {
+  kind: 'corrupted',
+  reason: string,
+}
+
+export type ResumeDetail = ResumeRecover | ResumeCheckpoint | ResumeNoStateFound | ResumeCorrupted;
+
+export interface ResumeOptions {
+  kind: ResumeKind,
+  detail: ResumeDetail,
+}
+
+export interface ExecutionHistoryItem {
+  run_id: string,
+  status: 'active' | 'completed' | 'failed' | 'interrupted' | 'unknown',
+  started_at: string | null,
+  finished_at: string | null,
+  exit_code: number | null,
+}
+
+export interface ExecutionHistory {
+  items: ExecutionHistoryItem[],
+}
+
+export type ResumeAction = 'resume' | 'discard' | 'cancel';
+
+export interface ResumeActionResult {
+  success: boolean,
+  message: string,
+}
 
 export interface AppState {
   language: Language;
@@ -111,6 +161,7 @@ export const desktop = {
   prepareExecution: (projectId: string, overrides?: ExecutionOverrides, taskSource?: TaskSource) =>
     invoke<ExecutionPreparation>('prepare_execution', { projectId, overrides, taskSource }),
   getAppState: () => invoke<AppState>('get_app_state'),
+  listExecutionHistory: (detail: ResumeDetail) => invoke<{ items: ExecutionHistoryItem[] }>('list_execution_history', { detail }),
   validateProjectPath: (path: string, projectId?: string) => invoke<PathValidation>('validate_project_path', {
     input: projectId ? { path, purpose: 'move', projectId } : { path, purpose: 'register' },
   }),
@@ -132,6 +183,7 @@ export const desktop = {
   previewRestore: (issueId: string, backupId: string) => invoke<Proposal>('preview_restore', { issueId, backupId }),
   previewProjectRemoval: (projectId: string) => invoke<RemovalPreview>('preview_project_removal', { projectId }),
   resumeProjectRemoval: (projectId: string) => invoke<RemovalOutcome>('resume_project_removal', { projectId }),
+  getReconcileState: (projectId: string) => invoke<{ state?: ResumeOptions }>('get_reconcile_state', { projectId }),
   previewProfileImport: (path: string, scope: ProfileScope) => invoke<ImportPreview>('preview_profile_import', { path, scope }),
   previewProfileExport: (path: string, scope: ProfileScope, includeSecrets: boolean) =>
     invoke<ExportPreview>('preview_profile_export', { path, scope, includeSecrets }),
