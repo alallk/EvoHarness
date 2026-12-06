@@ -11,6 +11,7 @@ Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos d
 | MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
 | MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Proposta | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
 | MEL-04.1 | Fatiar o contexto do agente de forma determinística | Proposta | O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente. |
+| MEL-04.2 | Explicar o bloqueio por limite de contexto | Proposta | Montagem de contexto atual |
 | MEL-05 | Configurar pausa entre tarefas em lote | Proposta | — |
 
 ## MEL-01 · Estruturar as métricas de execução
@@ -161,6 +162,18 @@ Hoje o EvoHarness monta um prompt novo por chamada e inclui arquivos de contexto
 - A comparação pareada usa o mesmo commit inicial, especificação, testes, modelo e ambiente e guarda evidências em um registro somente de acréscimo. Compara tamanho do cartão, tempo, chamadas e resultados dos aceites. Registra tokens como `not observable` quando o provedor não os reportar. MEL-01 fornece os vínculos com as tentativas e MEL-02 usa os registros para avaliar recorrência.
 
 **Integração posterior.** Avaliar por CLI o suporte a `read_range`, com limite por chamada e por passo, e a edição ancorada. Fazer cumprir os limites também nas ferramentas nativas do agente quando a integração oferecer leitura e escrita mediadas. Validar a revisão do arquivo ou o digest do intervalo inteiro antes da escrita. Para dar retorno imediato ao agente, avaliar validadores declarados pelo projeto ou fornecidos pelo adaptador, com escopo por arquivo ou grupo de arquivos. Reutilizar ferramentas já disponíveis no projeto, como `node --check` para JavaScript, e usar parsers da stdlib quando aplicáveis. Se a CLI não oferecer retorno na mesma sessão, usar o `fast_check` após a chamada do agente. Registrar quando a checagem não estiver disponível. Os aceites continuam independentes dessas verificações.
+
+### MEL-04.2 · Explicar o bloqueio por limite de contexto
+
+**Objetivo.** Mostrar no terminal por que a preparação do contexto bloqueou uma tarefa e como ajustar o limite.
+
+Na execução da T001 da entrega 002, o terminal exibiu `UNKNOWN_FAILURE`. O registro da tentativa identificou `context_limit`: o contexto obrigatório excedeu os 14.000 caracteres configurados e o agente não foi chamado. A melhoria se aplica à montagem atual e pode ser entregue independentemente do fatiamento de MEL-04.1.
+
+**Critérios de conclusão**
+
+- Ao exceder `max_context_chars`, `evoharness run` identifica a tarefa, informa que o bloqueio ocorreu antes da chamada ao agente e exibe o tamanho do contexto obrigatório e o limite efetivo em caracteres.
+- A mensagem indica como ajustar `--max-context-chars` e preserva o caminho do registro de execução.
+- Um teste de regressão verifica a mensagem no terminal e confirma que o agente não é chamado nesse cenário.
 
 ## MEL-05 · Configurar pausa entre tarefas em lote
 
