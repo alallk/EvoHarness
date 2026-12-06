@@ -160,7 +160,8 @@ disponível.
 2. **B19** Sair do app com execução ativa apresenta a escolha entre deixar rodando, solicitar
    parada segura e aguardar, ou cancelar. Cancelar mantém o app aberto e a execução continua.
 3. **B20** Escolher deixar rodando encerra o app e a execução continua sob gestão do
-   EvoHarness.
+   EvoHarness. O app preserva a identidade da rodada para impedir outro início enquanto
+   a atividade for verificável e recuperar o acompanhamento na próxima abertura.
 4. **B21** Escolher solicitar parada segura e aguardar, sem o resultado se confirmar como
    verificável, faz o app não afirmar sucesso, mostrar o estado não verificado e voltar à
    escolha — o usuário pode então deixar rodando e encerrar ou cancelar a saída.
@@ -250,8 +251,9 @@ resultado terminal verificável e verificação inconclusiva.
 - **CS-01 (B01–B04)** A preparação passa nos quatro cenários de perfil, resumo e explicação
   de flags, com os valores, as origens e os encaminhamentos corretos.
 - **CS-02 (B05–B07)** Os três cenários de falha de preparação passam: parâmetro inválido,
-  opção incompatível e CLI não verificável bloqueiam o início com explicação, sem invocar a
-  CLI e preservando os valores armazenados.
+  dependência ausente, combinação incompatível ou CLI não verificável bloqueiam o início
+  com explicação. Opções armazenadas incompatíveis ficam inativas, fora da invocação, com
+  valores preservados.
 - **CS-03 (B08–B11)** Os cenários de prévia e opções condicionais passam: segredos ocultos na
   prévia, calibração e pausa conforme o contrato quando disponíveis, tempo explícito
   suspendendo a calibração e mudança de compatibilidade preservando valores.

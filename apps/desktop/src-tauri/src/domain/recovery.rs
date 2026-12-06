@@ -8,9 +8,12 @@ use crate::storage::{
     atomic::{Revision, StorageError, Transaction},
     documents::{
         Catalog, CatalogState, Document, DocumentError, History, Kind, Payload, Profile, Project,
-        Scope, Settings,
+        Settings,
     },
-    recovery::{RecoveryIssue, RecoveryTarget, quarantine, restore, selected_backup_path},
+    recovery::{
+        RecoveryIssue, RecoveryTarget, quarantine, quarantine_profile, restore, restore_profile,
+        selected_backup_path,
+    },
 };
 use serde::Serialize;
 use std::{
@@ -90,7 +93,7 @@ fn find_issues(tx: &Transaction<'_>) -> Result<Vec<Issue>, OnboardingError> {
             Kind::Settings => quarantine::<Settings>(tx, &target),
             Kind::Catalog => quarantine::<Catalog>(tx, &target),
             Kind::Project => quarantine::<Project>(tx, &target),
-            Kind::Profile => quarantine::<Profile>(tx, &target),
+            Kind::Profile => quarantine_profile(tx, &target),
             Kind::History => quarantine::<History>(tx, &target),
             _ => continue,
         };
@@ -120,17 +123,7 @@ fn validate_backup(target: &RecoveryTarget, bytes: &[u8]) -> Result<(), Document
                 .then_some(())
                 .ok_or(DocumentError::Invalid)
         }
-        Kind::Profile => {
-            let profile = Document::<Profile>::decode(bytes)?;
-            let expected = if target.scope() == "global" {
-                Scope::Global
-            } else {
-                Scope::Local
-            };
-            (profile.data.scope == expected)
-                .then_some(())
-                .ok_or(DocumentError::Invalid)
-        }
+        Kind::Profile => Profile::upgrade(bytes, target.profile_scope()).map(drop),
         _ => Err(DocumentError::Invalid),
     }
 }
@@ -256,7 +249,7 @@ pub fn finish_restore(
     match target.kind() {
         Kind::Settings => restore::<Settings>(tx, target, issue, name, selection, now)?,
         Kind::Catalog => restore::<Catalog>(tx, target, issue, name, selection, now)?,
-        Kind::Profile => restore::<Profile>(tx, target, issue, name, selection, now)?,
+        Kind::Profile => restore_profile(tx, target, issue, name, selection, now)?,
         Kind::Project => restore::<Project>(tx, target, issue, name, selection, now)?,
         Kind::History => restore::<History>(tx, target, issue, name, selection, now)?,
         _ => return Err(DocumentError::Invalid.into()),

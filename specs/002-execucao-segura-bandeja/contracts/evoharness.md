@@ -61,8 +61,10 @@ O app envia SIGINT ao grupo de processos (ou Job Object) da execução.
 ### Verificar estado
 
 O app verifica o estado da execução por:
-1. **Processo vivo:** O PID da CLI ainda existe no SO? Se sim, execução ativa.
-2. **Código de saída:** Processo encerrado? O código de saída indica o desfecho.
+1. **Atividade:** Confirmar identidade, vínculo com o projeto e vigência da rodada.
+   Para a CLI iniciada pelo app, conferir PID e hora de criação do processo.
+2. **Resultado terminal:** Usar registro terminal legível da rodada correspondente.
+   O código de saída, quando disponível, complementa esse registro.
 3. **Artefatos do EvoHarness:**
    - `.harness/run_log.json` — `criteria_results`, `attempts`, estado por tarefa.
    - `.harness/runs/` — rodadas arquivadas.

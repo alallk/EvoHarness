@@ -22,6 +22,14 @@ pub fn platform_config_directory() -> Option<PathBuf> {
 }
 
 impl StorageRoot {
+    pub(crate) fn at_path(path: &Path) -> Result<Self, RootError> {
+        let base = canonical_location(path)?;
+        Ok(Self {
+            path: base.clone(),
+            base,
+        })
+    }
+
     pub fn resolve(base: Option<PathBuf>, repositories: &[PathBuf]) -> Result<Self, RootError> {
         let base = canonical_location(&base.ok_or(RootError::Unavailable)?)?;
         let path = base.join("EvoHarness").join("Desktop");

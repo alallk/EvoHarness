@@ -257,6 +257,7 @@ pub struct ProfileOption {
 #[serde(deny_unknown_fields)]
 pub struct Profile {
     pub scope: Scope,
+    pub values: ProfileValues,
     pub options: BTreeMap<String, ProfileOption>,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub secrets: BTreeMap<String, String>,
@@ -264,15 +265,69 @@ pub struct Profile {
 
 impl Payload for Profile {
     const KIND: Kind = Kind::Profile;
+    const VERSION: u32 = 2;
 
     fn is_valid(&self) -> bool {
-        self.options
-            .iter()
-            .all(|(key, option)| !key.trim().is_empty() && option.value.is_valid())
-            && self
-                .secrets
-                .keys()
-                .all(|key| !key.trim().is_empty() && !self.options.contains_key(key))
+        valid_profile_options(&self.options, &self.secrets)
+    }
+}
+
+#[derive(Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProfileValues {
+    pub timeout_sec: Option<i64>,
+    pub extend_timeout_sec: Option<i64>,
+    pub auto_calibration: Option<bool>,
+    pub task_delay_sec: Option<i64>,
+}
+
+#[derive(Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LegacyProfile {
+    scope: Scope,
+    options: BTreeMap<String, ProfileOption>,
+    #[serde(default)]
+    secrets: BTreeMap<String, String>,
+}
+
+impl Payload for LegacyProfile {
+    const KIND: Kind = Kind::Profile;
+
+    fn is_valid(&self) -> bool {
+        valid_profile_options(&self.options, &self.secrets)
+    }
+}
+
+fn valid_profile_options(
+    options: &BTreeMap<String, ProfileOption>,
+    secrets: &BTreeMap<String, String>,
+) -> bool {
+    options
+        .iter()
+        .all(|(key, option)| !key.trim().is_empty() && option.value.is_valid())
+        && secrets
+            .keys()
+            .all(|key| !key.trim().is_empty() && !options.contains_key(key))
+}
+
+impl Profile {
+    pub(crate) fn upgrade(bytes: &[u8], scope: Scope) -> Result<Document<Self>, DocumentError> {
+        let document = match Document::<Self>::decode(bytes) {
+            Err(DocumentError::OlderVersion(1)) => {
+                let legacy = Document::<LegacyProfile>::decode(bytes)?.data;
+                Document::new(Self {
+                    scope: legacy.scope,
+                    options: legacy.options,
+                    secrets: legacy.secrets,
+                    values: ProfileValues::default(),
+                })
+            }
+            result => result?,
+        };
+        if document.data.scope != scope {
+            return Err(DocumentError::Invalid);
+        }
+        Ok(document)
     }
 }
 

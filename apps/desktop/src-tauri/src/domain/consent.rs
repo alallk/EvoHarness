@@ -5,6 +5,7 @@ use uuid::Uuid;
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 pub enum Action {
+    Execute,
     ImportProfile,
     ExportProfile,
     ExportProfileWithSecrets,

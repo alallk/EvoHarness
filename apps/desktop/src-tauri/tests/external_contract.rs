@@ -33,7 +33,10 @@ fn cli_reports_absent_invalid_incompatible_timeout_and_usable() {
     );
     assert_eq!(
         classify_capabilities(Ok(br#"{"contract_version":1,"product":"evoharness","version":"0.4.0","capabilities":["init-repo:1"]}"#)),
-        CapabilityStatus::Usable { version: "0.4.0".into() },
+        CapabilityStatus::Usable {
+            version: "0.4.0".into(),
+            capabilities: vec!["init-repo:1".into()],
+        },
     );
     let invalid = scratch.path().join("invalid.exe");
     std::fs::write(&invalid, b"secret sentinel").unwrap();

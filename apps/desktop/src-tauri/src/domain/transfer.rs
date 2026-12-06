@@ -80,6 +80,7 @@ impl Desktop {
             scope: scope.document_scope(),
             options: document.data.options,
             secrets: document.data.secrets,
+            ..Profile::default()
         };
         for option in candidate.options.values_mut() {
             option.active = false;

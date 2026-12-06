@@ -15,11 +15,15 @@ use std::{
 };
 use time::OffsetDateTime;
 
-const INSPECT_TIMEOUT: Duration = Duration::from_secs(10);
+pub(crate) const INSPECT_TIMEOUT: Duration = Duration::from_secs(10);
 const INIT_TIMEOUT: Duration = Duration::from_secs(60);
 
 pub struct Desktop {
     pub(crate) proposals: super::consent::Consent<super::operations::Operation>,
+    pub(crate) preparations:
+        super::consent::Consent<super::execution_preparation::PreparedExecution>,
+    pub(crate) execution_process:
+        std::sync::Mutex<Option<crate::integrations::execution::ExecutionProcess>>,
     base: Option<PathBuf>,
     storage: Result<Storage, RootError>,
 }
@@ -68,6 +72,8 @@ impl Desktop {
             base,
             storage,
             proposals: Default::default(),
+            preparations: Default::default(),
+            execution_process: Default::default(),
         }
     }
 
@@ -205,7 +211,7 @@ impl Desktop {
         };
         let target = project_target(&project.id)?;
         let now = OffsetDateTime::now_utc();
-        tx.commit(
+        let revision = tx.commit(
             target.path(),
             &target.backup_group(),
             None,
@@ -216,7 +222,7 @@ impl Desktop {
             .projects
             .insert(project.id.clone(), CatalogState::Registered);
         let target = catalog_target();
-        let revision = tx.commit(
+        tx.commit(
             target.path(),
             &target.backup_group(),
             catalog_revision,

@@ -14,6 +14,8 @@ build/
 dist/
 *.egg-info/
 .eggs/
+target/
+
 
 # Pytest / Coverage
 .pytest_cache/

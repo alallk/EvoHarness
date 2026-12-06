@@ -21,16 +21,16 @@ ou process group, filhos órfãos poderiam continuar após o encerramento.
 
 **Decisão** Manter um lock em memória no processo do app (mutex no estado compartilhado
 Tauri) combinado com um arquivo de lock durável em `EvoHarness/Desktop/execution.lock`.
-O lock durável contém o PID do processo do app, o ID do projeto e o ID da execução.
+O lock durável identifica o projeto e a rodada e registra o PID e a hora de criação da CLI.
 Na reabertura, se o lock durável existir, o protocolo de reconciliação o usa como
 indicador de que uma execução estava ativa.
 
 **Motivo** O lock em memória garante exclusão durante o ciclo de vida do processo.
 O lock durável permite detectar na reabertura que uma execução estava em andamento
 mesmo que o processo anterior tenha sido encerrado de forma inesperada. O arquivo é
-removido ao concluir a execução ou ao encerrar o app com a decisão de deixar rodando.
-A presença do lock sem processo vivo é um indicador de verificação inconclusiva (o
-processo pode ter sido matado externamente).
+mantido ao sair com "deixar rodando" e liberado após evidência de que a execução
+deixou de estar ativa. O índice por projeto conserva a identidade para consultas
+posteriores. O início também consulta a evidência vigente dos projetos em modo Skill.
 
 ## Evidência de execução
 
@@ -110,18 +110,12 @@ o suporte varia por compositor; o teste deve cobrir o comportamento em X11 e Way
 ## Reconciliação na reabertura
 
 **Decisão** O protocolo de verificação na abertura do app segue esta ordem:
-1. **Lock durável presente?** Se não, não havia execução ativa conhecida.
-2. **Processo vivo?** Verificar se o PID registrado no lock (ou o processo CLI
-   correspondente) ainda está ativo no SO.
-   - Se vivo → **ativa verificável** (origem = lock, vínculo = projeto, identidade =
-     execução, estado = em execução, vigência = processo confirmado na consulta).
-3. **Processo encerrado?** Ler o código de saída e os artefatos do EvoHarness.
-   - Código 130 + estado `INTERRUPTED` em tarefa → **terminal verificável**
-     (registro terminal legível da execução).
-   - Código 0 + resultado aprovado → **terminal verificável**.
-   - Outro código + resultado registrado → **terminal verificável** (falha).
-   - Código de saída disponível mas artefatos ausentes ou ilegíveis → **inconclusiva**.
-4. **Lock presente mas sem processo e sem artefatos legíveis** → **inconclusiva**.
+1. Consultar o lock durável, o índice do projeto e as fontes de evidência da integração.
+2. Confirmar a identidade e a atividade vigente da rodada. Para uma CLI iniciada pelo
+   Desktop, conferir PID e hora de criação. Para a Skill, verificar a evidência do contrato.
+3. Reconhecer como terminal um registro legível vinculado à rodada. Exibir o código de
+   saída se estiver disponível.
+4. Classificar como inconclusiva quando as evidências forem insuficientes ou conflitantes.
 
 **Motivo** A especificação B22–B24 e o princípio III exigem verificar "o estado real
 disponível" antes de retomar. A ordem de verificação prioriza a prova mais forte

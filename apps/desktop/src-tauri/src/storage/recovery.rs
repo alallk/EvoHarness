@@ -1,6 +1,6 @@
 use super::{
     atomic::{Revision, StorageError, Transaction},
-    documents::{Document, DocumentError, Kind, Payload, valid_id},
+    documents::{Document, DocumentError, Kind, Payload, Profile, Scope, valid_id},
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -50,6 +50,14 @@ impl RecoveryTarget {
 
     pub fn scope(&self) -> &str {
         &self.scope
+    }
+
+    pub(crate) fn profile_scope(&self) -> Scope {
+        if self.scope == "global" {
+            Scope::Global
+        } else {
+            Scope::Local
+        }
     }
 
     pub fn backup_group(&self) -> PathBuf {
@@ -139,6 +147,27 @@ pub fn quarantine<T: Payload>(
     }
 }
 
+pub(crate) fn quarantine_profile(
+    tx: &Transaction<'_>,
+    target: &RecoveryTarget,
+) -> Result<Option<RecoveryIssue>, StorageError> {
+    target.check::<Profile>()?;
+    let Some(bytes) = tx.read(target.path())? else {
+        return Ok(None);
+    };
+    let reason = match Document::<Profile>::decode(&bytes) {
+        Err(DocumentError::OlderVersion(1)) => RecoveryReason::InvalidMigration,
+        _ => RecoveryReason::InvalidDocument,
+    };
+    match Profile::upgrade(&bytes, target.profile_scope()) {
+        Ok(_) => Ok(None),
+        Err(error @ (DocumentError::FutureVersion(_) | DocumentError::OlderVersion(_))) => {
+            Err(error.into())
+        }
+        Err(_) => preserve_issue(tx, target, &bytes, reason, None).map(Some),
+    }
+}
+
 pub fn migrate<T: Payload>(
     tx: &Transaction<'_>,
     target: &RecoveryTarget,
@@ -201,6 +230,55 @@ pub fn restore<T: Payload>(
     expected_backup: Revision,
     now: OffsetDateTime,
 ) -> Result<Revision, StorageError> {
+    restore_with::<T>(
+        tx,
+        target,
+        issue,
+        selected_backup,
+        expected_backup,
+        now,
+        |backup| {
+            Document::<T>::decode(&backup)?;
+            Ok(backup)
+        },
+    )
+}
+
+pub(crate) fn restore_profile(
+    tx: &Transaction<'_>,
+    target: &RecoveryTarget,
+    issue: &RecoveryIssue,
+    selected_backup: &OsStr,
+    expected_backup: Revision,
+    now: OffsetDateTime,
+) -> Result<Revision, StorageError> {
+    restore_with::<Profile>(
+        tx,
+        target,
+        issue,
+        selected_backup,
+        expected_backup,
+        now,
+        |backup| {
+            let profile = Profile::upgrade(&backup, target.profile_scope())?;
+            if Document::<Profile>::decode(&backup).is_ok() {
+                Ok(backup)
+            } else {
+                profile.encode()
+            }
+        },
+    )
+}
+
+fn restore_with<T: Payload>(
+    tx: &Transaction<'_>,
+    target: &RecoveryTarget,
+    issue: &RecoveryIssue,
+    selected_backup: &OsStr,
+    expected_backup: Revision,
+    now: OffsetDateTime,
+    prepare: impl FnOnce(Vec<u8>) -> Result<Vec<u8>, DocumentError>,
+) -> Result<Revision, StorageError> {
     target.check::<T>()?;
     if !issue.is_valid() || issue.expected_kind != target.kind || issue.scope != target.scope {
         return Err(DocumentError::Invalid.into());
@@ -211,7 +289,7 @@ pub fn restore<T: Payload>(
     if Revision::of(&backup) != expected_backup {
         return Err(StorageError::Conflict);
     }
-    Document::<T>::decode(&backup)?;
+    let backup = prepare(backup)?;
     let original = tx.read(issue.original())?.ok_or(StorageError::Conflict)?;
     if tx.read(target.path())?.as_deref() != Some(&original) {
         return Err(StorageError::Conflict);

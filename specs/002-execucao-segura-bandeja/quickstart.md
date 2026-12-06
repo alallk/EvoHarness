@@ -78,5 +78,6 @@ sanitizada. Falha ambiental exige diagnóstico e repetição antes da aprovaçã
   bloqueia a aprovação.
 - A parada segura sem verificação (B15, B21) deve ser exercitada em pelo menos
   um cenário real (CLI que não responde ao sinal ou demora além do timeout).
-- A reconciliação inconclusiva (B24) deve ser exercitada com lock presente mas
-  sem artefatos legíveis.
+- Em B12, testar o bloqueio entre Skill e CLI e após sair com "deixar rodando".
+- Em B23, verificar o resultado vinculado à rodada após reabrir sem código de saída.
+- Em B24, testar lock presente sem processo correspondente e sem artefatos legíveis.

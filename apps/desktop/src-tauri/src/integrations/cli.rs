@@ -35,7 +35,10 @@ pub enum CapabilityStatus {
     Absent,
     InvocationError(InvocationFailure),
     Incompatible,
-    Usable { version: String },
+    Usable {
+        version: String,
+        capabilities: Vec<String>,
+    },
 }
 
 #[derive(Serialize)]
@@ -44,7 +47,7 @@ pub struct Inspection {
     #[serde(flatten)]
     pub status: CapabilityStatus,
     #[serde(skip)]
-    executable: Option<PathBuf>,
+    pub(crate) executable: Option<PathBuf>,
     pub installation: InstallationOptions,
 }
 
@@ -97,6 +100,16 @@ pub fn classify_capabilities(result: Result<&[u8], InvocationFailure>) -> Capabi
         Ok(version) if version >= Version::new(0, 4, 0) && contract.version.len() <= 64 => {
             CapabilityStatus::Usable {
                 version: version.to_string(),
+                capabilities: contract
+                    .capabilities
+                    .into_iter()
+                    .filter(|capability| {
+                        matches!(
+                            capability.as_str(),
+                            "init-repo:1" | "auto-calibration:1" | "task-delay:1"
+                        )
+                    })
+                    .collect(),
             }
         }
         _ => CapabilityStatus::Incompatible,

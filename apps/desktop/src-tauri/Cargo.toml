@@ -25,5 +25,15 @@ uuid = { version = "=1.29.3", features = ["v4"] }
 custom-protocol = ["tauri/custom-protocol"]
 e2e = ["custom-protocol", "dep:tauri-plugin-wdio-webdriver"]
 
+[target.'cfg(target_os = "linux")'.dependencies]
+nix = { version = "=0.30", default-features = false, features = ["signal"] }
+
 [target."cfg(windows)".dependencies]
-windows-sys = { version = "=0.61.2", features = ["Win32_Storage_FileSystem"] }
+windows-sys = { version = "=0.61.2", features = [
+    "Win32_Security",
+    "Win32_Storage_FileSystem",
+    "Win32_System_Console",
+    "Win32_System_Diagnostics_ToolHelp",
+    "Win32_System_JobObjects",
+    "Win32_System_Threading",
+] }

@@ -1,0 +1,98 @@
+﻿use std::{
+    env, fs,
+    path::Path,
+    process::{self, Command},
+    sync::atomic::{AtomicBool, Ordering},
+    thread,
+    time::{Duration, Instant},
+};
+
+static INTERRUPTED: AtomicBool = AtomicBool::new(false);
+
+#[cfg(unix)]
+fn install_handler() {
+    unsafe extern "C" {
+        fn signal(number: i32, handler: extern "C" fn(i32)) -> usize;
+    }
+
+    extern "C" fn interrupt(_: i32) {
+        INTERRUPTED.store(true, Ordering::Relaxed);
+    }
+
+    assert_ne!(unsafe { signal(2, interrupt) }, usize::MAX);
+}
+
+#[cfg(windows)]
+fn install_handler() {
+    #[link(name = "kernel32")]
+    unsafe extern "system" {
+        fn SetConsoleCtrlHandler(handler: extern "system" fn(u32) -> i32, add: i32) -> i32;
+    }
+
+    extern "system" fn interrupt(event: u32) -> i32 {
+        // Windows translates the safe stop into a console Ctrl+C or Ctrl+Break.
+        if matches!(event, 0 | 1) {
+            INTERRUPTED.store(true, Ordering::Relaxed);
+            return 1;
+        }
+        0
+    }
+
+    assert_ne!(unsafe { SetConsoleCtrlHandler(interrupt, 1) }, 0);
+}
+
+fn await_condition(mut ready: impl FnMut() -> bool) {
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while !ready() {
+        assert!(Instant::now() < deadline, "fixture timed out");
+        thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn main() {
+    let args: Vec<_> = env::args().skip(1).collect();
+    if args == ["capabilities", "--json"] {
+        println!(
+            r#"{{"contract_version":1,"product":"evoharness","version":"0.5.0","capabilities":["init-repo:1","task-delay:1"]}}"#
+        );
+        return;
+    }
+
+    install_handler();
+    if args == ["fixture-descendant"] {
+        fs::write("descendant-ready", b"").unwrap();
+        await_condition(|| INTERRUPTED.load(Ordering::Relaxed));
+        fs::write("descendant-interrupted", b"").unwrap();
+        return;
+    }
+
+    assert_eq!(args.first().map(String::as_str), Some("run"));
+    let mode = fs::read_to_string("mode").unwrap();
+    let descendant = if mode == "active" {
+        let child = Command::new(env::current_exe().unwrap())
+            .arg("fixture-descendant")
+            .spawn()
+            .unwrap();
+        await_condition(|| Path::new("descendant-ready").is_file());
+        Some(child)
+    } else {
+        None
+    };
+    if mode == "pause" {
+        assert!(args.windows(2).any(|pair| pair == ["--task-delay", "60"]));
+    }
+    fs::write("ready", b"").unwrap();
+    await_condition(|| INTERRUPTED.load(Ordering::Relaxed));
+    fs::write("cli-interrupted", b"").unwrap();
+
+    if let Some(mut child) = descendant {
+        assert!(child.wait().unwrap().success());
+    }
+    if mode == "timeout" {
+        await_condition(|| Path::new("release").is_file());
+    }
+    if mode != "missing-log" {
+        fs::rename("terminal-report.json", ".harness/run_log.json").unwrap();
+    }
+    process::exit(if mode == "wrong-exit" { 1 } else { 130 });
+}

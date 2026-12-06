@@ -52,6 +52,35 @@ export interface PublicError {
   retryable: boolean;
 }
 
+export interface ExecutionPreparation {
+  preparationId: string;
+  projectId: string;
+  summary: {
+    name: string;
+    displayLabel: string;
+    effectiveValue: string;
+    origin: 'explicit' | 'local_profile' | 'global_profile' | 'default';
+    forwarded: boolean;
+    active: boolean;
+    inactiveReason: string | null;
+  }[];
+  forwardedSummary: { name: string; flag: string; value: string }[];
+  preview: string;
+  warnings: { code: string; messageKey: string; detail: string | null }[];
+  blockReason: (Omit<PublicError, 'field'> & { field?: string }) | null;
+}
+
+export interface ExecutionOverrides {
+  timeout?: number;
+  extendTimeout?: number;
+  autoCalibration?: boolean;
+  taskDelay?: number;
+}
+
+export type TaskSource =
+  | { kind: 'task' | 'tasks_file'; value: string }
+  | { kind: 'speckit' };
+
 export function errorKey(error: unknown): string {
   if (typeof error === 'object' && error !== null && 'messageKey' in error
       && typeof error.messageKey === 'string' && /^error\.[a-z_]+$/.test(error.messageKey)) {
@@ -79,6 +108,8 @@ function isStateEvent(value: unknown): value is StateEvent {
 }
 
 export const desktop = {
+  prepareExecution: (projectId: string, overrides?: ExecutionOverrides, taskSource?: TaskSource) =>
+    invoke<ExecutionPreparation>('prepare_execution', { projectId, overrides, taskSource }),
   getAppState: () => invoke<AppState>('get_app_state'),
   validateProjectPath: (path: string, projectId?: string) => invoke<PathValidation>('validate_project_path', {
     input: projectId ? { path, purpose: 'move', projectId } : { path, purpose: 'register' },

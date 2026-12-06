@@ -20,10 +20,10 @@ documentos já publicados.
 | Interface | React, TypeScript e Vite. Recursos locais de tradução via i18next e react-i18next. Idioma inicial e fallback `pt-BR`, opção persistida `en`. |
 | Persistência | Reutilizar a raiz local, escrita atômica, backup e migração da entrega 001. Novos documentos `execution-state.yaml` por projeto e extensão do perfil com opções de execução. |
 | Preparação | Resolver precedência (parâmetros explícitos da execução > perfil local > perfil global > padrões internos). Estruturar em camadas: **Resumo** (todas as opções, marcando inativas), **Resumo encaminhado** (apenas compatíveis ativas) e **Prévia da invocação** (derivada do resumo encaminhado, segredos ocultos, sem alterar YAML). |
-| Execução | Invocar a CLI como processo externo com os parâmetros resolvidos. Lock global de 1 execução ativa por vez entre todos os projetos. Acompanhar por evidência verificável dos artefatos do EvoHarness. |
+| Execução | Invocar a CLI como processo externo com os parâmetros resolvidos. Lock global de 1 execução ativa por vez entre todos os projetos. Preservar a identidade durável ao deixar rodando e verificar atividade da CLI e da Skill antes de iniciar. Acompanhar por evidência verificável do EvoHarness. |
 | Parada segura | Delegar ao EvoHarness via sinal de interrupção (SIGINT) à árvore de processos. Aguardar resultado verificável distinto: chamada ativa (tarefa `INTERRUPTED`, código 130) vs. pausa entre tarefas (lote interrompido, sem nova tarefa, preservadas as concluídas, sem tarefa `INTERRUPTED`). |
-| Bandeira | Fechar a janela mantém o app na bandeja do sistema. Encerrar o app é ação explícita via menu da bandeja ou diálogo de saída. |
-| Reconciliação | Protocolo de verificação objetiva na abertura: classificar a execução anterior como ativa verificável, terminal verificável ou inconclusiva. |
+| Bandeja | Fechar a janela mantém o app na bandeja do sistema. Encerrar o app é ação explícita via menu da bandeja ou diálogo de saída. |
+| Reconciliação | Protocolo de verificação objetiva na abertura: classificar a execução anterior como ativa verificável, terminal verificável ou inconclusiva. Um registro terminal legível da rodada sustenta o resultado após reabertura mesmo sem código de saída. |
 | Plataforma | Windows com WebView2 e Linux com WebKitGTK. Distribuição, assinatura e publicação permanecem fora do escopo. |
 | Testes | Rust unitário e integração, contratos com CLI real, testes de interface com Vitest e fluxos nativos com WebdriverIO. Matriz Windows e Linux. |
 

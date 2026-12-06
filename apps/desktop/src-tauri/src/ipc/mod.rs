@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager};
 
+mod execution;
 mod onboarding;
 mod profiles;
 mod project_removal;
@@ -166,6 +167,7 @@ pub(crate) async fn blocking<T: Send + 'static>(
 
 pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.invoke_handler(tauri::generate_handler![
+        execution::prepare_execution,
         onboarding::get_app_state,
         recovery::list_recovery_issues,
         recovery::list_recovery_options,

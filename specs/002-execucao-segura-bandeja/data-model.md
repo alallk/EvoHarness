@@ -21,6 +21,7 @@ exit_code: <int | null>          # código de saída do processo
 lock:
   pid: <int | null>              # PID do processo do app que iniciou
   cli_pid: <int | null>          # PID do processo CLI
+  cli_started_at: <RFC 3339 | null> # criação do processo, confirma identidade com cli_pid
   project_id: <string>
   run_id: <string>
   started_at: <RFC 3339>
@@ -28,11 +29,10 @@ lock:
 
 **Invariantes:**
 - `status: active` exige `lock` presente e `lock.pid` não nulo.
-- `status: completed`, `failed` ou `interrupted` exige `finished_at` e `exit_code`.
+- `status: completed`, `failed` ou `interrupted` exige `finished_at` comprovado. `exit_code` é nulo quando indisponível.
 - `status: unknown` é o estado inicial ou após falha de reconciliação.
 - O documento é gravado por substituição atômica (mesmo padrão da entrega 001).
-- O lock é removido ao concluir a execução ou ao encerrar o app com "deixar rodando"
-  (o processo CLI continua vivo e o app não é mais responsável pelo acompanhamento).
+- O índice preserva a identidade da rodada ao encerrar o app com "deixar rodando".
 
 ### Extensão dos perfis (`global-profile.yaml` / `local-profile.yaml`)
 
@@ -69,13 +69,16 @@ app_pid: <int>
 project_id: <string>
 run_id: <string>
 cli_pid: <int | null>
+cli_started_at: <RFC 3339 | null>
 started_at: <RFC 3339>
 ```
 
 **Invariantes:**
 - No máximo um arquivo `execution.lock` válido por instalação do app.
-- Removido ao: concluir execução, encerrar app com "deixar rodando" (a CLI continua
-  sob gestão do EvoHarness), ou remover o projeto.
+- Permanece ao sair com "deixar rodando". É liberado após evidência de que a
+  execução deixou de estar ativa, preservando o índice para consulta posterior.
+- `cli_pid` e `cli_started_at` são registrados juntos ao iniciar a CLI. A consulta
+  confirma ambos antes de atribuir atividade ao processo, mesmo se o PID for reutilizado.
 - Se o app for encerrado abruptamente (crash, matar processo), o lock permanece.
   Na reabertura, o protocolo de reconciliação o usa como indicador.
 - Gravado por substituição atômica.
@@ -83,7 +86,8 @@ started_at: <RFC 3339>
 ## Invariantes de execução
 
 1. **Lock global:** Não há mais de um `execution.lock` válido. O comando
-   `start_execution` falha se o lock já existir e o processo referenciado estiver vivo.
+   `start_execution` falha diante de atividade verificável da rodada registrada ou
+   de outro projeto em modo Skill.
 2. **Preservação de valores:** O perfil nunca é alterado pela execução. Opções
    incompatíveis permanecem no YAML como inativas.
 3. **Segredos:** Nenhum segredo aparece em `execution-state.yaml` ou `execution.lock`.

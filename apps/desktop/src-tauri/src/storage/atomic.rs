@@ -94,6 +94,14 @@ impl Storage {
 }
 
 impl Transaction<'_> {
+    pub(crate) fn remove(&self, path: &Path) -> Result<(), StorageError> {
+        let destination = self.root.checked_path(path)?;
+        let parent = destination.parent().ok_or(RootError::Unavailable)?;
+        fs::remove_file(&destination)?;
+        sync_directory(parent)?;
+        Ok(())
+    }
+
     pub fn read(&self, path: &Path) -> Result<Option<Vec<u8>>, StorageError> {
         let path = self.root.checked_path(path)?;
         match fs::read(path) {

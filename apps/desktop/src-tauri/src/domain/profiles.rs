@@ -7,7 +7,7 @@ use crate::storage::{
         Catalog, CatalogState, Document, DocumentError, Kind, Profile, ProfileOption, Project,
         Scope, Settings, valid_id,
     },
-    recovery::RecoveryTarget,
+    recovery::{RecoveryTarget, migrate},
     retention::{prune_backups, prune_history},
 };
 use serde::Deserialize;
@@ -100,7 +100,18 @@ pub fn load_profile(
     if let Some(id) = scope.project_id() {
         require_project(tx, id)?;
     }
-    let (mut profile, revision) = load::<Profile>(tx, scope.target()?)?;
+    let target = scope.target()?;
+    if let Some(bytes) = tx.read(target.path())?
+        && matches!(
+            Document::<Profile>::decode(&bytes),
+            Err(DocumentError::OlderVersion(1))
+        )
+    {
+        migrate(tx, &target, OffsetDateTime::now_utc(), |_, source| {
+            Profile::upgrade(source, scope.document_scope())
+        })?;
+    }
+    let (mut profile, revision) = load::<Profile>(tx, target)?;
     if revision.is_none() {
         profile.scope = scope.document_scope();
     } else if profile.scope != scope.document_scope() {
