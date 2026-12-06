@@ -10,6 +10,8 @@ Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos d
 | MEL-02 | Transformar o histórico em sugestões verificáveis | Proposta | MEL-01 para as novas análises |
 | MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
 | MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Proposta | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
+| MEL-04.1 | Fatiar o contexto do agente de forma determinística | Proposta | O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente. |
+| MEL-05 | Configurar pausa entre tarefas em lote | Proposta | — |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -24,6 +26,7 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - Registrar a identidade disponível do EvoHarness, do agente e do modelo, além dos limites e da política de execução efetivamente usados. Representar valores indisponíveis de forma explícita.
 - Manter o histórico legível por ferramentas, com retenção configurável e tratamento de informação sensível. Documentar campos, unidades e leitura de arquivos antigos.
 - Registrar os limites efetivos por fase e a origem da decisão de calibração de MEL-02.1, inclusive quando a CLI prevalecer. Expor esses dados ao dashboard de MEL-03.5 e associar a seleção de contexto de MEL-04 à tentativa em que foi usada.
+- Para avaliar MEL-04.1, vincular à tentativa o modo de montagem, o tamanho observado do cartão e a referência à evidência da comparação pareada.
 
 **Critérios de conclusão**
 
@@ -43,6 +46,7 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - Medir aprovação na primeira tentativa, chamadas por tarefa aprovada, duração das fases e frequência de bloqueios e timeouts. Mostrar separadamente execuções que bateram no limite, pois sua duração real até a conclusão ficou desconhecida.
 - Sugerir ações ligadas aos dados, como ajustar o limite de uma fase, investigar falhas de ambiente ou revisar a granularidade de tarefas com retentativas recorrentes.
 - Registrar decisão, hipótese e métrica de comparação. Aplicar orientações aprendidas após aprovação explícita e apenas à etapa pertinente.
+- Para MEL-04.1, propor ajustes nas janelas, na compactação ou nos limites de leitura a partir da terceira execução distinta com o mesmo padrão de falha.
 
 **Critérios de conclusão**
 
@@ -136,3 +140,37 @@ Os segredos ficam em texto plano no YAML local, conforme a especificação. A in
 - Uma mudança relevante em arquivos, regras ou comandos provoca descarte ou nova verificação do registro afetado.
 - Uma tarefa semelhante recebe pistas com origem rastreável e passa pelos próprios aceites antes da aprovação.
 - Uma comparação de rodadas equivalentes mostra o efeito da seleção na quantidade de contexto, nas chamadas ao agente e no resultado dos aceites.
+
+### MEL-04.1 · Fatiar o contexto do agente de forma determinística
+
+**Objetivo.** Enviar ao agente os trechos pertinentes à tarefa e à falha observada, preservando os critérios de aceite e as restrições da etapa. Referência de origem disponível no arquivo local `especifica_o_montagem_de_contexto_em_3_camadas_v3_zero_depend_ncias.md`.
+
+Hoje o EvoHarness monta um prompt novo por chamada e inclui arquivos de contexto a partir do início, com truncamento por caracteres. A proposta usa os arquivos selecionados pela tarefa e, quando disponível, pela memória de MEL-04. [Montagem atual](../core/context.py)
+
+**Escopo inicial**
+
+- Oferecer o fatiamento como opção para qualquer fonte de tarefas. Incluir cabeçalho e janela de linhas em torno de uma localização explícita da tarefa ou do diagnóstico. Definir ordem estável para vários alvos e fallback para arquivos novos ou sem localização. Identificar cada linha com número e hash curto.
+- Garantir um teto em caracteres para o cartão completo. Preservar requisitos, restrições e critérios, seguidos pelo alvo. Sob pressão de espaço, compactar ou omitir primeiro a última falha e depois os contratos auxiliares, quando disponíveis. Subdividir quando for possível preservar critérios independentes e bloquear com diagnóstico quando o conteúdo obrigatório ainda exceder o teto.
+- Usar a stdlib no módulo de fatiamento. Avaliar a extração de funções, classes e assinaturas vizinhas por `ast` como complemento para Python. Usar janelas de linhas como opção universal e aproveitar o `fast_check` que o projeto já configura para sua tecnologia.
+- Aplicar a política de caminhos e o mascaramento ao contexto incluído no cartão. Conter leituras na raiz resolvida, bloquear arquivos sensíveis e links externos e delimitar código e logs como dados.
+
+**Critérios de conclusão**
+
+- Com os mesmos arquivos locais, configuração, tarefa e diagnóstico, duas montagens produzem cartões idênticos byte a byte. O teste cobre um alvo localizado, um arquivo novo e um alvo sem localização.
+- O teto e a ordem de compactação são verificáveis. Quando o conteúdo obrigatório excede o limite, a execução registra a subdivisão ou o bloqueio.
+- A comparação pareada usa o mesmo commit inicial, especificação, testes, modelo e ambiente e guarda evidências em um registro somente de acréscimo. Compara tamanho do cartão, tempo, chamadas e resultados dos aceites. Registra tokens como `not observable` quando o provedor não os reportar. MEL-01 fornece os vínculos com as tentativas e MEL-02 usa os registros para avaliar recorrência.
+
+**Integração posterior.** Avaliar por CLI o suporte a `read_range`, com limite por chamada e por passo, e a edição ancorada. Fazer cumprir os limites também nas ferramentas nativas do agente quando a integração oferecer leitura e escrita mediadas. Validar a revisão do arquivo ou o digest do intervalo inteiro antes da escrita. Para dar retorno imediato ao agente, avaliar validadores declarados pelo projeto ou fornecidos pelo adaptador, com escopo por arquivo ou grupo de arquivos. Reutilizar ferramentas já disponíveis no projeto, como `node --check` para JavaScript, e usar parsers da stdlib quando aplicáveis. Se a CLI não oferecer retorno na mesma sessão, usar o `fast_check` após a chamada do agente. Registrar quando a checagem não estiver disponível. Os aceites continuam independentes dessas verificações.
+
+## MEL-05 · Configurar pausa entre tarefas em lote
+
+**Objetivo.** Espaçar o início de tarefas consecutivas para reduzir a chance de atingir o limite de requisições simultâneas do provedor. A motivação é uma retentativa do agente que recebeu `max_parallel_requests`, com limite de 4 e nenhuma vaga disponível. A pausa pode ajudar quando requisições ainda estão ativas no provedor e continua sujeita à concorrência de outros clientes que usam a mesma chave.
+
+- Propor `task_delay_sec` no YAML e `--task-delay` na CLI, em segundos inteiros. Usar 30 segundos como padrão inicial e aceitar `0` para desativar. A flag prevalece na rodada e valores negativos são rejeitados.
+- Aplicar a pausa depois que uma tarefa termina e antes de iniciar a próxima, tanto em `--tasks-file` quanto em `--speckit`. As retentativas da mesma tarefa seguem a política vigente.
+- Informar a duração da espera no terminal e permitir que uma solicitação de parada interrompa a espera sem iniciar a próxima tarefa.
+
+**Critérios de conclusão**
+
+- Um lote de duas tarefas espera uma vez com o valor padrão ou o valor configurado. A flag pode reduzir, ampliar ou desativar a pausa definida no YAML.
+- Uma tarefa única, o final do lote, a prévia com `--plan-only` e uma execução encerrada antes da próxima tarefa não introduzem espera.

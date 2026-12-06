@@ -31,3 +31,4 @@ evoharness_prompt_*.md
 .vscode/
 .DS_Store
 Thumbs.db
+opencode.json
