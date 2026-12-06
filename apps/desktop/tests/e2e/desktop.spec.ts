@@ -53,6 +53,12 @@ describe('Cadastro e perfis locais', () => {
       await expect($('span=Segredo armazenado')).toBeDisplayed();
       assert.ok(!(await $('body').getText()).includes('native-secret-sentinel'));
 
+      await $('#profile-secret').click();
+      await inputValue('#profile-field', 'max_retries');
+      await inputValue('#profile-value', '3');
+      await $('#save-profile').click();
+      await expect($('strong=max_retries')).toBeDisplayed();
+
       const exportFile = join(scratch, 'export.yaml');
       await inputValue('#transfer-path', exportFile);
       await $('button=Revisar exportação').click();
@@ -72,6 +78,38 @@ describe('Cadastro e perfis locais', () => {
       await $('button=Perfil efetivo').click();
       await inputValue('select', 'local');
       await expect($('span=Segredo armazenado')).toBeDisplayed();
+      const transfer = $('//section[.//input[@id="transfer-path"]]');
+      await expect(transfer.$('select')).toHaveValue('project');
+
+      const retries = $('//li[.//strong[text()="max_retries"]]//code');
+      await expect(retries).toHaveText('3');
+
+      const exportedProfile = await readFile(exportFile, 'utf8');
+      assert.match(exportedProfile, /value: 3\b/);
+      const validFile = join(scratch, 'import.yaml');
+      await writeFile(validFile, exportedProfile.replace(/value: 3\b/, 'value: 5'), 'utf8');
+      await inputValue('#transfer-path', validFile);
+      await expect($('#transfer-path')).toHaveValue(validFile);
+      await $('button=Revisar importação').click();
+      await expect($('p=Opções alteradas: max_retries')).toBeDisplayed();
+      await expect(retries).toHaveText('3');
+      await $('button=Confirmar').click();
+      await expect($('p=Transferência concluída.')).toBeDisplayed();
+      await expect(retries).toHaveText('5');
+
+      await browser.restartDesktop();
+      await expect($('h2=Projeto nativo')).toBeDisplayed();
+      await $('button=Perfil efetivo').click();
+      await expect($('select')).toHaveValue('local');
+      const reopenedRetries = $('//li[.//strong[text()="max_retries"]]//code');
+      await expect(reopenedRetries).toHaveText('5');
+
+      const invalidFile = join(scratch, 'invalid.yaml');
+      await writeFile(invalidFile, 'invalid: [', 'utf8');
+      await inputValue('#transfer-path', invalidFile);
+      await $('button=Revisar importação').click();
+      await expect($('p=O documento não atende ao esquema esperado.')).toBeDisplayed();
+      await expect(reopenedRetries).toHaveText('5');
 
       for (let attempt = 0; ; attempt++) {
         try {

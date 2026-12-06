@@ -5,6 +5,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
+import { browser } from '@wdio/globals';
+
+declare global {
+  namespace WebdriverIO {
+    interface Browser {
+      restartDesktop(): Promise<void>;
+    }
+  }
+}
 
 const hostname = '127.0.0.1';
 const port = Number(process.env.TAURI_WEBDRIVER_PORT ?? 4445);
@@ -24,14 +33,41 @@ async function getStatus() {
   return fetch(status, { signal: AbortSignal.timeout(1000) }).catch(() => undefined);
 }
 
-async function cleanup() {
+async function stopDesktop() {
   if (app?.pid && app.exitCode === null && app.signalCode === null) {
     const closed = once(app, 'close');
     app.kill();
     await closed;
   }
+  app = undefined;
+}
+
+async function startDesktop() {
+  if (await getStatus()) throw new Error(`Porta WebDriver ocupada: ${port}`);
+  const child = spawn(binary, [], {
+    env: {
+      ...process.env,
+      EVOHARNESS_DESKTOP_E2E_ROOT: dataRoot,
+      TAURI_WEBDRIVER_PORT: String(port),
+    },
+    stdio: 'inherit',
+  });
+  app = child;
+  await once(child, 'spawn');
+
+  const deadline = Date.now() + 30_000;
+  while (Date.now() < deadline && child.exitCode === null && child.signalCode === null) {
+    if ((await getStatus())?.ok) return;
+    await delay(200);
+  }
+  throw new Error('O WebDriver do EvoHarness Desktop não iniciou');
+}
+
+async function cleanup() {
+  await stopDesktop();
   if (dataRoot) {
     await rm(dataRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
+    dataRoot = undefined;
   }
 }
 
@@ -48,39 +84,29 @@ export const config: WebdriverIO.Config = {
   reporters: ['spec'],
   mochaOpts: { timeout: 30_000 },
 
-  async onPrepare() {
+  async beforeSession() {
     if (!Number.isInteger(port) || port < 1 || port > 65535) {
       throw new Error('TAURI_WEBDRIVER_PORT precisa ser uma porta TCP válida');
     }
-    if (await getStatus()) throw new Error(`Porta WebDriver ocupada: ${port}`);
-
     dataRoot = await mkdtemp(join(tmpdir(), 'evoharness-e2e-'));
     process.env.EVOHARNESS_DESKTOP_E2E_ROOT = dataRoot;
     try {
-      const child = spawn(binary, [], {
-        env: {
-          ...process.env,
-          EVOHARNESS_DESKTOP_E2E_ROOT: dataRoot,
-          TAURI_WEBDRIVER_PORT: String(port),
-        },
-        stdio: 'inherit',
-      });
-      app = child;
-      await once(child, 'spawn');
-
-      const deadline = Date.now() + 30_000;
-      while (Date.now() < deadline && child.exitCode === null && child.signalCode === null) {
-        if ((await getStatus())?.ok) return;
-        await delay(200);
-      }
-      throw new Error('O WebDriver do EvoHarness Desktop não iniciou');
+      await startDesktop();
     } catch (error) {
       await cleanup();
       throw error;
     }
   },
 
-  async onComplete() {
+  before() {
+    browser.addCommand('restartDesktop', async () => {
+      await stopDesktop();
+      await startDesktop();
+      await browser.reloadSession();
+    });
+  },
+
+  async afterSession() {
     await cleanup();
   },
 };

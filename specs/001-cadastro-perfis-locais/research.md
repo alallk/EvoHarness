@@ -1,4 +1,4 @@
-﻿# Pesquisa e decisões técnicas
+# Pesquisa e decisões técnicas
 
 ## IPC e apresentação
 
@@ -44,8 +44,8 @@ o que não comprova a versão do executável encontrado. A identidade de
 `.harness/version.json` diz respeito à instalação que atuou no projeto. Ajuda textual
 e metadados desacoplados do binário são insuficientes para validar versão. A rotina
 de metadados do pacote em `core/release.py` pode ser reutilizada pelo núcleo.
-[CLI](../../../../harness.py), [instalador](../../../../core/installer.py),
-[guia do EvoHarness](../../../../README.md).
+[CLI](../../harness.py), [instalador](../../core/installer.py),
+[guia do EvoHarness](../../README.md).
 
 **Decisão** Manter instruções manuais em Windows e Linux. Habilitar instalação automática
 por plataforma e arquitetura somente após teste de uma fonte aprovada. O guia atual
@@ -57,8 +57,8 @@ repositório é um guia para agentes. A telemetria atual contém ID e dados da r
 mas não comprova origem Skill ou vigência. O leitor de Skill pode ser testado com
 fontes contratuais controladas. Aceitar timestamps de arquivos ou a mera presença
 de um lock produziria estados sem prova.
-[Skill](../../../../core/assets/skills/evoharness-orchestrator/SKILL.md),
-[telemetria](../../../../core/telemetry.py).
+[Skill](../../core/assets/skills/evoharness-orchestrator/SKILL.md),
+[telemetria](../../core/telemetry.py).
 
 ## Validação nativa
 

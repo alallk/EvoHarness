@@ -240,6 +240,6 @@ importar arquivos válidos, inválidos e com opções incompatíveis.
 ## Fontes
 
 - `EvoHarness-App-Requisitos-Detalhados.md`, versão 1.0, §§4–7, 8.4 e 14–16.
-- [Backlog do EvoHarness](../../../../docs/backlog-de-melhorias.md), MEL-03.1, MEL-03.2 e MEL-03.7.
-- [AGENTS.md](../../../../AGENTS.md).
+- [Backlog do EvoHarness](../../docs/backlog-de-melhorias.md), MEL-03.1, MEL-03.2 e MEL-03.7.
+- [AGENTS.md](../../AGENTS.md).
 - [Constituição do EvoHarness Desktop](../../.specify/memory/constitution.md), princípios I, II, IV e VI.

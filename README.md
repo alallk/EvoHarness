@@ -36,6 +36,8 @@ Todos os comandos usam a pasta atual por padrão. Se estiver em outra pasta, pas
 
 ### Usar o Spec Kit
 
+Neste repositório, abra o Codex ou o OpenCode na raiz para usar o Spec Kit. As especificações ficam em `specs/`, incluindo a feature do Desktop. Consulte o `AGENTS.md` para as regras do projeto. A constituição em `.specify/memory/constitution.md` documenta as regras específicas do Desktop.
+
 Na pasta do projeto, rode:
 
 ```powershell
