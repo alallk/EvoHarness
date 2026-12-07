@@ -68,7 +68,7 @@ e a evidência disponível.
 uma execução fora do app) e reabri-lo nos três estados possíveis: ainda ativa e
 verificável, resultado terminal verificável e verificação inconclusiva.
 
-- [x] T021 Implementar o protocolo de reconciliação em `apps/desktop/src-tauri/src/domain/execution_reconciliation.rs`. Depende de T004, T015 e T016. **Aceite B22, B23, B24** Consulta o registro durável e a evidência da integração. Classifica como ativa com identidade da rodada e atividade vigente verificadas, terminal com registro legível vinculado à rodada mesmo sem código de saída, ou inconclusiva se faltar evidência. Exibe indisponibilidade no caso inconclusivo.
+- [ ] T021 Implementar o protocolo de reconciliação em `apps/desktop/src-tauri/src/domain/execution_reconciliation.rs`. Depende de T004, T015 e T016. **Aceite B22, B23, B24** Consulta o registro durável e a evidência da integração. Classifica como ativa com identidade da rodada e atividade vigente verificadas, terminal com registro legível vinculado à rodada mesmo sem código de saída, ou inconclusiva se faltar evidência. Exibe indisponibilidade no caso inconclusivo.
 - [ ] T022 [P] Implementar `check_execution_on_reopen` no IPC e conectar ao fluxo de abertura em `apps/desktop/src-tauri/src/ipc/execution.rs` e `apps/desktop/src-tauri/src/domain/tray.rs`. Depende de T021. **Aceite B22–B24** Comando executado na abertura do app após a inicialização. Resultado dirigido à UI de reconciliação.
 - [ ] T023 Implementar a UI de reconciliação em `apps/desktop/src/features/execution/Reconcile.tsx`. Depende de T022. **Aceite B22–B24** Ativa verificável: retoma acompanhamento. Terminal verificável: mostra resultado no histórico. Inconclusiva: exibe indisponível, retoma quando houver evidência.
 
