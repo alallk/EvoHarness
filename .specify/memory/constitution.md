@@ -70,12 +70,14 @@ verificadas da integração, inclusive à medida que MEL-01 e MEL-02 evoluírem.
 
 ### VI. Qualidade multiplataforma
 
-A matriz obrigatória de compatibilidade do Desktop inclui Windows e Linux. Valide
-as integrações nativas previstas no plano nos dois sistemas para aprovar a primeira
+A primeira versão do EvoHarness Desktop tem Windows como plataforma obrigatória.
+Valide no Windows as integrações nativas previstas no plano para aprovar a primeira
 versão. O idioma padrão é português do Brasil, com opção de inglês.
 
-O suporte ao macOS fica para uma feature futura opcional, com escopo e validação
-nativa próprios. O aceite da primeira versão depende da matriz Windows e Linux.
+A continuidade do suporte ao Linux e a implementação do suporte ao macOS ficam
+para uma mesma entrega futura. Essa entrega deve definir o escopo e validar
+nativamente os contratos e fluxos críticos em cada sistema antes de aprovar o
+suporte. A evidência Linux já coletada serve de referência para a retomada.
 
 A aprovação da primeira versão e de mudanças que afetem esses fluxos exige testes dos contratos
 com a CLI e dos fluxos críticos. A cobertura deve incluir parada segura, recuperação após
@@ -126,4 +128,14 @@ opcional. A transição atualiza especificação, plano, contratos, guia e port�
 aceite. Os runners e as evidências existentes de Windows e Linux continuam aplicáveis.
 A governança do núcleo permanece regida pelo AGENTS.md.
 
-**Versão** 2.0.1 | **Ratificação** 2026-12-05 | **Última alteração** 2026-12-05
+### Emenda 3.0.0 · 2026-12-07
+
+O responsável pelo projeto priorizou Windows na primeira versão do Desktop e
+adiou a continuidade do suporte ao Linux para a mesma entrega do macOS. A
+alteração redefine a matriz obrigatória de aceite e se aplica aos próximos
+aceites da primeira versão. Especificações, planos e tarefas elaborados ou
+revisados para esses aceites devem declarar a matriz correspondente. Os
+resultados já registrados continuam vinculados à matriz usada na sua aprovação,
+incluindo os testes Linux da entrega 002.
+
+**Versão** 3.0.0 | **Ratificação** 2026-12-05 | **Última alteração** 2026-12-07
