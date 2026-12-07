@@ -1,3 +1,6 @@
+use super::execution_reconciliation::{
+    reconcile_cli, reconcile_skill, terminal_skill_state, unavailable,
+};
 use super::onboarding::{Desktop, OnboardingError, catalog_target, read_project};
 use crate::integrations::{
     execution::{
@@ -5,7 +8,7 @@ use crate::integrations::{
         running_since, terminal_reports,
     },
     project_path::ProjectPath,
-    skill::{self, RunState, SkillActivity},
+    skill::{self, SkillActivity},
 };
 use crate::storage::{
     atomic::{Revision, Storage, StorageError, Transaction},
@@ -97,7 +100,7 @@ impl Desktop {
         let project = read_project(&transaction, project_id).map_err(StartError::Preparation)?;
         let mut args = vec![
             "run".into(),
-            "--project".into(),
+            "--repo".into(),
             project_path.clone().into(),
         ];
         for option in prepared.forwarded_summary {
@@ -138,6 +141,7 @@ impl Desktop {
         command
             .current_dir(&invocation.project_path)
             .args(&invocation.args)
+            .env("EVOHARNESS_DESKTOP_RUN_ID", &invocation.run_id)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
@@ -454,7 +458,8 @@ impl From<StorageError> for StartError {
 
 impl Desktop {
     pub(super) fn can_exit_without_confirmation(&self) -> bool {
-        self.active_execution_status().is_ok_and(|active| active.is_none())
+        self.active_execution_status()
+            .is_ok_and(|active| active.is_none())
     }
 
     fn reconcile_natural_exit(&self, transaction: &Transaction<'_>) -> Result<bool, StorageError> {
@@ -523,37 +528,37 @@ impl Desktop {
         Ok(Some(active_status(active)))
     }
 
+    pub(crate) fn execution_on_reopen(&self) -> Option<QueryStatus> {
+        let previous = {
+            let transaction = self.transaction().ok()?;
+            transaction.read(Path::new(LOCK_FILE)).ok()?
+        };
+        let Some(bytes) = previous else {
+            return self.active_execution_status().ok().flatten();
+        };
+        let lock = ExecutionLock::decode(&bytes).ok()?;
+        let status = self.execution_status(&lock.project_id).ok()?;
+        status.is_run(&lock.run_id).then_some(status)
+    }
+
     pub(crate) fn execution_status(
         &self,
         project_id: &str,
     ) -> Result<QueryStatus, OnboardingError> {
         let transaction = self.transaction()?;
         let project = read_project(&transaction, project_id)?;
-        let unavailable = || QueryStatus::new(project_id, None, "unavailable", "unavailable");
         let Ok(path) = ProjectPath::inspect(&project.path) else {
-            return Ok(unavailable());
+            return Ok(unavailable(project_id));
         };
         if !path.matches(&project.identity) {
-            return Ok(unavailable());
+            return Ok(unavailable(project_id));
         }
         if project.mode == Mode::Skill {
-            return Ok(
-                match skill::inspect(path.path(), path.identity(), OffsetDateTime::now_utc()) {
-                    SkillActivity::Active { run_id } => {
-                        QueryStatus::new(project_id, Some(run_id), "active", "skill")
-                    }
-                    SkillActivity::Historical { run_id, state } => terminal_reports(
-                        project_id,
-                        path.path(),
-                        None,
-                        Some((&run_id, terminal_skill_state(state))),
-                    )
-                    .into_iter()
-                    .find(|status| status.is_run(&run_id))
-                    .unwrap_or_else(unavailable),
-                    SkillActivity::Unavailable => unavailable(),
-                },
-            );
+            return Ok(reconcile_skill(
+                project_id,
+                path.path(),
+                skill::inspect(path.path(), path.identity(), OffsetDateTime::now_utc()),
+            ));
         }
         let observed = cli_execution(&transaction, running_since);
         if !self.reconcile_natural_exit(&transaction)?
@@ -567,29 +572,11 @@ impl Desktop {
             .as_deref()
             .and_then(|bytes| ExecutionState::decode(bytes).ok())
         else {
-            return Ok(unavailable());
+            return Ok(unavailable(project_id));
         };
-        let terminal = match state.status {
-            ExecutionStatus::Completed => "completed",
-            ExecutionStatus::Failed => "failed",
-            ExecutionStatus::Interrupted => "interrupted",
-            _ => return Ok(unavailable()),
+        let Some(mut status) = reconcile_cli(project_id, path.path(), &state) else {
+            return Ok(unavailable(project_id));
         };
-        if state.project_id != project_id
-            || !state
-                .run_id
-                .as_deref()
-                .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
-            || state.finished_at.as_deref().and_then(timestamp) > Some(OffsetDateTime::now_utc())
-        {
-            return Ok(unavailable());
-        }
-        let mut status = QueryStatus::new(
-            project_id,
-            state.run_id.clone(),
-            terminal,
-            "execution_state",
-        );
         if state.status == ExecutionStatus::Interrupted
             && let Ok(invocations) = self.execution_invocations.lock()
             && let Some(invocation) = invocations.get(project_id)
@@ -647,15 +634,6 @@ impl Desktop {
             reports.truncate(limit);
         }
         Ok(reports)
-    }
-}
-
-fn terminal_skill_state(state: RunState) -> &'static str {
-    match state {
-        RunState::Completed => "completed",
-        RunState::Failed => "failed",
-        RunState::Interrupted => "interrupted",
-        RunState::Running => "unavailable",
     }
 }
 

@@ -45,10 +45,12 @@ fn e2e_app(
             let window = window.data_directory(root.join("webview"));
 
             app.manage(evoharness_desktop::domain::onboarding::Desktop::new(Some(
-                root,
+                root.clone(),
             )));
             window.build()?;
-            tray::install(app)
+            tray::install(app)?;
+            tray::install_e2e_driver(app.handle(), &root);
+            Ok(())
         });
     (builder, context)
 }

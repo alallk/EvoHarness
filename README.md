@@ -42,7 +42,9 @@ Em um projeto Desktop no modo CLI, selecione a fonte das tarefas e revise a pré
 
 O acompanhamento exibe os dados disponíveis da execução. Se outro projeto estiver em execução, o início fica bloqueado e a interface oferece acesso ao projeto ativo. No modo CLI, solicite a parada segura ou confirme a retomada de tarefas pendentes no acompanhamento. O resultado da operação aparece após a resposta do EvoHarness.
 
-No Desktop, fechar a janela mantém o aplicativo na bandeja do sistema. Selecione **Abrir janela** para voltar ou **Sair** para encerrar. Com uma execução ativa, escolha **Deixar rodando**, **Parar e aguardar** ou **Cancelar**. A parada encerra o aplicativo quando o EvoHarness confirma o resultado. Se a confirmação estiver indisponível, o diálogo permanece aberto.
+No Desktop, fechar a janela mantém o aplicativo na bandeja do sistema. Selecione **Abrir janela** para voltar e atualizar o acompanhamento com o estado verificado da execução. Selecione **Sair** para encerrar. Com uma execução ativa, escolha **Deixar rodando**, **Parar e aguardar** ou **Cancelar**. A parada encerra o aplicativo quando o EvoHarness confirma o resultado. Se a confirmação estiver indisponível, o diálogo permanece aberto.
+
+Ao consultar uma rodada conhecida, o Desktop verifica a identidade do processo ou recupera o resultado terminal vinculado à rodada, mesmo sem código de saída. Quando falta evidência, a consulta retorna estado indisponível. Se a verificação inicial ao reabrir encontra uma execução ativa, o Desktop abre seu acompanhamento. As verificações posteriores respeitam a navegação do usuário. A CLI registra o vínculo no relatório das rodadas iniciadas pelo Desktop.
 
 Na pasta do projeto, rode:
 

@@ -155,7 +155,7 @@ fn b12_persists_the_started_process_and_blocks_another_project() {
     let pid: u32 = lines.next().unwrap().parse().unwrap();
     let args: Vec<_> = lines.collect();
     assert_eq!(args.first(), Some(&"run"));
-    let project_arg = args.windows(2).find(|pair| pair[0] == "--project").unwrap()[1];
+    let project_arg = args.windows(2).find(|pair| pair[0] == "--repo").unwrap()[1];
     assert_eq!(
         fs::canonicalize(project_arg).unwrap(),
         fs::canonicalize(&first_repo).unwrap()

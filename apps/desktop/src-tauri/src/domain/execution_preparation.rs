@@ -223,7 +223,7 @@ impl Desktop {
                 let destination = preview_arg(&context.project.path.to_string_lossy());
                 preview.replacen(
                     "evoharness run",
-                    &format!("evoharness run --project {destination}"),
+                    &format!("evoharness run --repo {destination}"),
                     1,
                 )
             }),

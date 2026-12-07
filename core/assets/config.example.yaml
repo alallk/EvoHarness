@@ -3,6 +3,7 @@
 # Copie este arquivo para <seu-repositorio>/.harness/config.yaml e ajuste
 # os comandos de build/teste conforme a stack do projeto.
 # Opções explícitas de run prevalecem para a rodada sem editar este arquivo.
+# O vínculo da rodada iniciada pelo Desktop é registrado na telemetria da CLI.
 # ==============================================================================
 
 # Versão do formato do YAML. run avisa quando o esquema está desatualizado.

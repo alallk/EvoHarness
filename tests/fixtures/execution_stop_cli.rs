@@ -1,4 +1,4 @@
-﻿use std::{
+use std::{
     env, fs,
     path::Path,
     process::{self, Command},
@@ -42,7 +42,12 @@ fn install_handler() {
 }
 
 fn await_condition(mut ready: impl FnMut() -> bool) {
-    let deadline = Instant::now() + Duration::from_secs(20);
+    let timeout = if env::var_os("EVOHARNESS_DESKTOP_E2E_ROOT").is_some() {
+        120
+    } else {
+        20
+    };
+    let deadline = Instant::now() + Duration::from_secs(timeout);
     while !ready() {
         assert!(Instant::now() < deadline, "fixture timed out");
         thread::sleep(Duration::from_millis(5));
@@ -51,7 +56,24 @@ fn await_condition(mut ready: impl FnMut() -> bool) {
 
 fn main() {
     let args: Vec<_> = env::args().skip(1).collect();
+    let executable = env::current_exe().unwrap();
+    let variant = executable
+        .parent()
+        .and_then(Path::file_name)
+        .and_then(|name| name.to_str());
     if args == ["capabilities", "--json"] {
+        if variant == Some("legacy") {
+            println!(
+                r#"{{"contract_version":1,"product":"evoharness","version":"0.4.0","capabilities":["init-repo:1"]}}"#
+            );
+            return;
+        }
+        if variant == Some("full") {
+            println!(
+                r#"{{"contract_version":1,"product":"evoharness","version":"0.5.0","capabilities":["init-repo:1","auto-calibration:1","task-delay:1"]}}"#
+            );
+            return;
+        }
         println!(
             r#"{{"contract_version":1,"product":"evoharness","version":"0.5.0","capabilities":["init-repo:1","task-delay:1"]}}"#
         );
@@ -78,6 +100,12 @@ fn main() {
 
     assert_eq!(args.first().map(String::as_str), Some("run"));
     let mode = fs::read_to_string("mode").unwrap();
+    if variant == Some("full") {
+        fs::write("cli-pid", process::id().to_string()).unwrap();
+        let evidence = args.join("\n");
+        fs::write("invocation.tmp", evidence).unwrap();
+        fs::rename("invocation.tmp", "invocation.txt").unwrap();
+    }
     if mode == "resume" {
         let invocation = format!("{args:?}");
         if Path::new("cli-interrupted").is_file() {
@@ -110,8 +138,11 @@ fn main() {
     fs::write("ready", b"").unwrap();
     if mode == "exit-continuity" {
         await_condition(|| {
-            if let Ok(token) = fs::read("probe-cli") {
-                fs::write("cli-response", token).unwrap();
+            if let Ok(token) = fs::read("probe-cli")
+                && fs::read("cli-response").as_ref().ok() != Some(&token)
+            {
+                fs::write("cli-response.tmp", token).unwrap();
+                fs::rename("cli-response.tmp", "cli-response").unwrap();
             }
             Path::new("release").is_file() || INTERRUPTED.load(Ordering::Relaxed)
         });
@@ -119,14 +150,27 @@ fn main() {
             return;
         }
     }
-    await_condition(|| INTERRUPTED.load(Ordering::Relaxed));
+    await_condition(|| {
+        INTERRUPTED.load(Ordering::Relaxed)
+            || (variant == Some("full") && Path::new("release").is_file())
+    });
+    if !INTERRUPTED.load(Ordering::Relaxed) {
+        return;
+    }
     fs::write("cli-interrupted", b"").unwrap();
 
     if let Some(mut child) = descendant {
         assert!(child.wait().unwrap().success());
     }
     if mode == "timeout" {
-        await_condition(|| Path::new("release").is_file());
+        if variant == Some("full") {
+            let deadline = Instant::now() + Duration::from_secs(80);
+            while !Path::new("release").is_file() && Instant::now() < deadline {
+                thread::sleep(Duration::from_millis(20));
+            }
+        } else {
+            await_condition(|| Path::new("release").is_file());
+        }
     }
     if !matches!(mode.as_str(), "missing-log" | "exit-continuity") {
         fs::rename("terminal-report.json", ".harness/run_log.json").unwrap();

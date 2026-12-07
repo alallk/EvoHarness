@@ -4,6 +4,7 @@ const COMMANDS: &[&str] = &[
     "stop_execution",
     "request_exit",
     "confirm_exit",
+    "check_execution_on_reopen",
     "resume_execution",
     "get_execution_status",
     "get_active_execution",

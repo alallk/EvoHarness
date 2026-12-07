@@ -8,6 +8,7 @@ import { Recovery } from './features/recovery/Recovery';
 import { Preparation } from './features/execution/Preparation';
 import { Control, useExecutionQuery, hasExecutionEvidence } from './features/execution/Control';
 import { ExitDialog } from './features/execution/ExitDialog';
+import { Reconcile } from './features/execution/Reconcile';
 import './locales';
 import './styles.css';
 
@@ -65,7 +66,7 @@ export function App() {
   const forceRecovery = state?.initialAction === 'recover';
   const firstProject = state?.initialAction === 'onboarding' && !projects.length;
   const showAssistant = view === 'assistant' || (!dismissed && firstProject && view !== 'settings' && view !== 'profiles' && view !== 'recovery');
-  const open = (id: string) => { setSelected(id); setView('project'); };
+  const open = useCallback((id: string) => { setSelected(id); setView('project'); }, []);
   const queryActive = useCallback(async () => {
     if (view !== 'project' || forceRecovery) return null;
     return desktop.getActiveExecution();
@@ -88,6 +89,7 @@ export function App() {
         </nav>
       </header>
       <div className="content">
+        {state && !forceRecovery && projects.length > 0 && <Reconcile follow={open} />}
         {error && <div role="alert" className="notice error">{t(error)} <button className="secondary" onClick={() => void refresh()}>{t('action.retry')}</button></div>}
         {removalPending.length > 0 && <p className="notice" role="status">{t('project.pending', { categories: removalPending.map((category) => t(`removal.${category}`)).join(', ') })}</p>}
         {state?.retentionWarning && <p className="notice" role="status">{t('status.retentionWarning')}</p>}

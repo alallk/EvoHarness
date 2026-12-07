@@ -77,9 +77,13 @@ class TelemetryStore:
     <param name="log_rel_path">Caminho relativo do arquivo de telemetria.</param>
     """
 
-    def __init__(self, repo_path: Path, log_rel_path: str = ".harness/run_log.json"):
+    def __init__(
+        self, repo_path: Path, log_rel_path: str = ".harness/run_log.json", *,
+        desktop_run_id: str | None = None,
+    ):
         self.repo_path = Path(repo_path)
         self.log_path = self.repo_path / log_rel_path
+        self.desktop_run_id = desktop_run_id
 
     def save_run(self, config: RunConfig, results: list[TaskResult]) -> Path:
         """
@@ -134,6 +138,8 @@ class TelemetryStore:
             "results": serialized_results,
         }
 
+        if self.desktop_run_id:
+            payload["desktop_run_id"] = self.desktop_run_id
         contents = json.dumps(redact_fields(payload), indent=2, ensure_ascii=False)
         if config.keep_runs:
             runs_dir = directory / "runs"

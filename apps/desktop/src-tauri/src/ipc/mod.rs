@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 use tauri::{AppHandle, Emitter, Manager};
 
-mod execution;
+pub(crate) mod execution;
 mod onboarding;
 mod profiles;
 mod project_removal;
@@ -178,6 +178,7 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
         execution::stop_execution,
         execution::request_exit,
         execution::confirm_exit,
+        execution::check_execution_on_reopen,
         execution::resume_execution,
         execution::get_execution_status,
         execution::get_active_execution,

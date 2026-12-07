@@ -7,12 +7,14 @@ com .harness/config.yaml do repositório alvo e parâmetros explícitos de linha
 """
 
 import argparse
+import os
 import signal
 import sys
 from io import TextIOWrapper
 from pathlib import Path
 from threading import current_thread, main_thread
 from typing import Any
+from uuid import UUID
 import yaml
 from statistics import mean
 
@@ -30,6 +32,7 @@ from core.learning import RULES, ProjectLearning, compare_runs
 from core.loop import OrchestratorLoop
 from core.models import RunConfig
 from core.redaction import redact
+from core.telemetry import TelemetryStore
 from core.validation_defaults import detect_verify_suite
 
 
@@ -402,6 +405,14 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
 
     loop_class = IsolatedLoop if config.isolated else OrchestratorLoop
     loop_options = {}
+    desktop_run_id = os.environ.pop("EVOHARNESS_DESKTOP_RUN_ID", "")
+    if desktop_run_id:
+        try:
+            desktop_run_id = str(UUID(desktop_run_id))
+        except ValueError:
+            desktop_run_id = ""
+        if desktop_run_id:
+            loop_options["telemetry_store"] = TelemetryStore(repo, desktop_run_id=desktop_run_id)
     if config.isolated and not args.non_interactive and sys.stdin.isatty():
         loop_options["review"] = lambda question: input(f"{question}\nAprovar? [s/N] ").strip().lower() == "s"
     if config.isolated and use_speckit_plan:

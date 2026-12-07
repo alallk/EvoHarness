@@ -3,17 +3,112 @@ use crate::{
     domain::{
         execution_control::{ExecutionStarted, ResumeResult, StartError, StopResult},
         execution_preparation::PreparedExecution,
-        onboarding::OnboardingError,
+        onboarding::{Desktop, OnboardingError},
         tray::{self, ExitChoice, ExitDecision},
     },
     integrations::execution::ExecutionStatus,
     storage::documents::ProfileValues,
 };
-use serde::Deserialize;
-use std::time::Duration;
-use tauri::AppHandle;
+use serde::{Deserialize, Serialize};
+use std::{sync::mpsc, time::Duration};
+use tauri::{AppHandle, Emitter, Manager};
 
 const EXECUTION_CONTROL_TIMEOUT: Duration = Duration::from_secs(30);
+
+#[derive(Clone, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ReconcileClassification {
+    ActiveVerifiable,
+    TerminalVerifiable,
+    Inconclusive,
+}
+
+#[derive(Clone, Serialize)]
+pub(super) struct ReconcileResult {
+    classification: ReconcileClassification,
+    status: Option<ExecutionStatus>,
+    details: Option<String>,
+}
+
+fn reconcile_execution(desktop: &Desktop) -> ReconcileResult {
+    let status = desktop.execution_on_reopen();
+    let classification = match status.as_ref().map(|status| status.state) {
+        Some("active") => ReconcileClassification::ActiveVerifiable,
+        Some("completed" | "failed" | "interrupted") => {
+            ReconcileClassification::TerminalVerifiable
+        }
+        _ => ReconcileClassification::Inconclusive,
+    };
+    ReconcileResult {
+        classification,
+        status,
+        details: None,
+    }
+}
+
+#[tauri::command]
+pub(super) async fn check_execution_on_reopen(
+    app: AppHandle,
+) -> Result<ReconcileResult, PublicError> {
+    blocking(app, |desktop| Ok(reconcile_execution(desktop))).await
+}
+
+pub(crate) fn reconcile_on_startup(app: &AppHandle) {
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        let result = reconcile_execution(&app.state::<Desktop>());
+        let _ = app.emit("desktop://execution-reconciliation", result);
+    });
+}
+
+#[derive(Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct TrayState {
+    window_visible: bool,
+    active_execution: Option<bool>,
+}
+
+impl TrayState {
+    pub(crate) fn observe(desktop: &Desktop, window_visible: bool) -> Self {
+        Self {
+            window_visible,
+            active_execution: desktop
+                .active_execution_status()
+                .ok()
+                .map(|active| active.is_some()),
+        }
+    }
+}
+
+struct TrayVisibility(mpsc::Sender<bool>);
+
+pub(crate) fn monitor_tray_state(app: &AppHandle) {
+    let (sender, receiver) = mpsc::channel();
+    app.manage(TrayVisibility(sender));
+    let app = app.clone();
+    std::thread::spawn(move || {
+        let Ok(mut window_visible) = receiver.recv() else {
+            return;
+        };
+        let mut previous = None;
+        loop {
+            let state = TrayState::observe(&app.state::<Desktop>(), window_visible);
+            if previous.as_ref() != Some(&state) {
+                let _ = app.emit("desktop://tray-state", &state);
+                previous = Some(state);
+            }
+            match receiver.recv_timeout(Duration::from_secs(2)) {
+                Ok(visible) => window_visible = visible,
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+                Err(mpsc::RecvTimeoutError::Disconnected) => break,
+            }
+        }
+    });
+}
+
+pub(crate) fn notify_tray_visibility(app: &AppHandle, visible: bool) {
+    let _ = app.state::<TrayVisibility>().0.send(visible);
+}
 
 #[tauri::command]
 pub(super) async fn request_exit(app: AppHandle) -> Result<ExitDecision, PublicError> {
@@ -27,14 +122,22 @@ pub(super) async fn confirm_exit(
     choice: ExitChoice,
 ) -> Result<ExitDecision, PublicError> {
     let handle = app.clone();
-    blocking(app, move |_| {
+    let decision = blocking(app.clone(), move |_| {
         Ok(tray::confirm_exit(
             &handle,
             choice,
             EXECUTION_CONTROL_TIMEOUT,
         ))
     })
-    .await
+    .await?;
+    if decision == ExitDecision::Exiting {
+        // Keep the webview alive while the confirmation response is delivered.
+        std::thread::spawn(move || {
+            std::thread::sleep(Duration::from_secs(1));
+            app.exit(0);
+        });
+    }
+    Ok(decision)
 }
 
 #[derive(Default, Deserialize)]

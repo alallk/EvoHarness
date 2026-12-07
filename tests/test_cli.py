@@ -99,6 +99,29 @@ def _setup_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.mark.parametrize("desktop_run_id", [
+    "527b855c-1b3b-43da-86a8-a6f3cc0a697a",
+    "invalid-round-id",
+])
+def test_desktop_round_id_is_validated_and_consumed(tmp_path, monkeypatch, desktop_run_id):
+    variable = "EVOHARNESS_DESKTOP_RUN_ID"
+    monkeypatch.setenv(variable, desktop_run_id)
+    check = tmp_path / "verify_sim.py"
+    check.write_text(f"import os\nassert {variable!r} not in os.environ\n", encoding="utf-8")
+
+    assert main([
+        "run", "--repo", str(tmp_path), "--task", "Verify Desktop correlation",
+        "--verify", f'"{sys.executable}" "{check}"', "--no-tdd", "--no-isolated", "--no-commit",
+        "--agent-cmd", f'"{sys.executable}" "{check}"',
+    ]) == 0
+    report = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))
+    assert report["summary"]["passed_tasks"] == 1
+    if desktop_run_id == "invalid-round-id":
+        assert "desktop_run_id" not in report
+    else:
+        assert report["desktop_run_id"] == desktop_run_id
+
+
 def test_cli_run_and_audit_end_to_end(tmp_path: Path, capsys) -> None:
     """
     <summary>

@@ -20,12 +20,30 @@ export function useExecutionQuery(query: () => Promise<ExecutionStatus | null>) 
   useEffect(() => {
     let disposed = false;
     let timer: number;
+    let removeListener: (() => void) | undefined;
+    let wasHidden = false;
     async function poll() {
       await refresh();
       if (!disposed) timer = window.setTimeout(() => void poll(), 2000);
     }
     void poll();
-    return () => { disposed = true; window.clearTimeout(timer); ++sequence.current; };
+    void desktop.onTrayState(({ windowVisible }) => {
+      if (disposed) return;
+      if (windowVisible) {
+        if (wasHidden) setSnapshot(undefined);
+        void refresh();
+      }
+      wasHidden = !windowVisible;
+    }).then((remove) => {
+      if (disposed) remove();
+      else removeListener = remove;
+    }).catch(() => {});
+    return () => {
+      disposed = true;
+      window.clearTimeout(timer);
+      removeListener?.();
+      ++sequence.current;
+    };
   }, [refresh]);
 
   return [snapshot?.query === query ? snapshot.status : null, refresh] as const;

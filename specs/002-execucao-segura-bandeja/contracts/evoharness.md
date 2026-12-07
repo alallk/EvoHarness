@@ -16,14 +16,16 @@ ignora os demais. Para esta entrega:
 
 Se `auto-calibration:1` ou `task-delay:1` não estiverem na resposta, as opções
 correspondentes não são consideradas expostas, mesmo que o perfil armazenado tenha
-valores. Os valores permanecem no YAML como inativos.
+valores. Os valores permanecem no YAML como inativos. O Desktop implementa
+a detecção e o encaminhamento condicional. A CLI 0.5.0 deste repositório
+anuncia apenas `init-repo:1`. Os testes das duas opções usam fixtures.
 
 ### Iniciar execução
 
 O app invoca a CLI com os parâmetros resolvidos da precedência:
 
 ```
-evoharness run --project <caminho> [--timeout <sec>] [--extend-timeout <sec>]
+evoharness run --repo <caminho> [--timeout <sec>] [--extend-timeout <sec>]
   [--auto-calibration | --no-auto-calibration] [--task-delay <sec>]
   [--task <tarefa> | --tasks-file <arquivo> | --speckit]
 ```
@@ -35,12 +37,15 @@ evoharness run --project <caminho> [--timeout <sec>] [--extend-timeout <sec>]
 - `--task-delay 0` desativa a pausa. Valores negativos são rejeitados na validação
   do app (não são encaminhados à CLI).
 - O processo é iniciado com working directory no caminho do projeto.
+- O Desktop envia o UUID da rodada em `EVOHARNESS_DESKTOP_RUN_ID`. A CLI 0.5.0
+  valida o UUID e o grava em `desktop_run_id` na telemetria da rodada.
 - No Windows: Job Object com `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE`.
 - No Linux: novo process group (`setpgid`).
 
 ### Parar execução
 
-O app envia SIGINT ao grupo de processos (ou Job Object) da execução.
+O app envia SIGINT ao grupo de processos no Linux e um evento de Ctrl+C
+ao console dedicado da execução no Windows.
 
 **Resultado esperado (documentado em `docs/fluxo-de-execucao.md`):**
 - A CLI encerra o comando ativo e seus subprocessos.

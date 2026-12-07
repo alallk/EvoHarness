@@ -66,6 +66,25 @@ flowchart TD
 
 O diagrama resume o fluxo por tarefa. No modo isolado, a publicação também depende da verificação da árvore candidata e de eventual revisão humana.
 
+### Consulta de uma execução conhecida pelo Desktop
+
+Na execução iniciada pelo Desktop, a CLI recebe o identificador da rodada pela variável
+`EVOHARNESS_DESKTOP_RUN_ID` e o registra em `desktop_run_id` no relatório de telemetria.
+O histórico da CLI continua usando o identificador próprio de cada relatório. Na consulta
+de status, o Desktop verifica o projeto e usa a identidade durável da rodada para localizar
+o resultado correspondente em `.harness/run_log.json` ou `.harness/runs/`.
+
+```mermaid
+flowchart TD
+    A["Consultar execução CLI no projeto cadastrado"] --> B{"Identidade do projeto confere?"}
+    B -->|"Não"| F["Estado indisponível"]
+    B -->|"Sim"| C{"PID e hora de criação conferem?"}
+    C -->|"Sim"| D["Execução ativa"]
+    C -->|"Não"| E{"Índice ou relatório comprova o término da rodada?"}
+    E -->|"Sim"| G["Resultado terminal"]
+    E -->|"Não"| F
+```
+
 Ao preparar a rodada, a CLI usa as opções explícitas, depois os valores de `.harness/config.yaml` e por fim os padrões internos. Os valores de linha de comando valem só para a rodada.
 
 O registro `.harness/version.json` guarda a versão do pacote e o commit de origem da instalação, quando disponível. O YAML usa uma `config_schema_version` independente. A CLI avisa sobre um esquema antigo ao carregar a configuração da rodada. `init --migrate-config` acrescenta a versão e os padrões ausentes a arquivos antigos, preservando valores e comentários. A execução normal só lê a configuração.

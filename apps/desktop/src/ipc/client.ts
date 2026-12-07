@@ -119,12 +119,23 @@ export interface ExecutionStatus {
 }
 
 export type ExitChoice = 'leave_running' | 'stop_and_wait' | 'cancel';
+export interface ReconcileResult {
+  classification: 'active_verifiable' | 'terminal_verifiable' | 'inconclusive';
+  status: ExecutionStatus | null;
+  details: string | null;
+}
+
 type ExitDecision = 'choice_pending' | 'exiting' | 'cancelled' | 'unverified' | 'leave_running_failed';
 
 export const desktop = {
+  checkExecutionOnReopen: () => invoke<ReconcileResult>('check_execution_on_reopen'),
+  onExecutionReconciliation: (update: (result: ReconcileResult) => void) =>
+    listen<ReconcileResult>('desktop://execution-reconciliation', ({ payload }) => update(payload)),
   requestExit: () => invoke<ExitDecision>('request_exit'),
   confirmExit: (choice: ExitChoice) => invoke<ExitDecision>('confirm_exit', { choice }),
   onExitChoice: (open: () => void) => listen('desktop://exit-choice', open),
+  onTrayState: (update: (state: { windowVisible: boolean; activeExecution: boolean | null }) => void) =>
+    listen<{ windowVisible: boolean; activeExecution: boolean | null }>('desktop://tray-state', ({ payload }) => update(payload)),
   getActiveExecution: () => invoke<ExecutionStatus | null>('get_active_execution'),
   getExecutionStatus: (projectId: string) => invoke<ExecutionStatus>('get_execution_status', { projectId }),
   listExecutionHistory: (projectId: string) => invoke<ExecutionStatus[]>('list_execution_history', { projectId }),

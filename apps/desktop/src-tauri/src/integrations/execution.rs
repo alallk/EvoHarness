@@ -14,7 +14,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 pub(crate) struct ExecutionStatus {
     pub(crate) project_id: String,
     run_id: Option<String>,
-    state: &'static str,
+    pub(crate) state: &'static str,
     current_task: Option<Value>,
     current_phase: Option<String>,
     attempts: Option<Vec<AttemptEvidence>>,
@@ -88,6 +88,7 @@ pub(crate) enum TaskOutcome {
 struct RunReport {
     schema_version: u32,
     run_id: String,
+    desktop_run_id: Option<String>,
     #[serde(with = "time::serde::rfc3339")]
     timestamp_utc: OffsetDateTime,
     summary: RunSummary,
@@ -141,6 +142,33 @@ pub(crate) fn terminal_reports(
     active_run: Option<&str>,
     skill_terminal: Option<(&str, &'static str)>,
 ) -> Vec<ExecutionStatus> {
+    collect_terminal_reports(project_id, repository, active_run, skill_terminal, None)
+}
+
+pub(crate) fn terminal_report(
+    project_id: &str,
+    repository: &Path,
+    run_id: &str,
+    started_at: OffsetDateTime,
+) -> Option<ExecutionStatus> {
+    collect_terminal_reports(
+        project_id,
+        repository,
+        None,
+        None,
+        Some((run_id, started_at)),
+    )
+    .into_iter()
+    .next()
+}
+
+fn collect_terminal_reports(
+    project_id: &str,
+    repository: &Path,
+    active_run: Option<&str>,
+    skill_terminal: Option<(&str, &'static str)>,
+    known_run: Option<(&str, OffsetDateTime)>,
+) -> Vec<ExecutionStatus> {
     let harness = repository.join(".harness");
     let runs = harness.join("runs");
     let archived = std::fs::read_dir(&runs).into_iter().flatten().flatten();
@@ -156,12 +184,17 @@ pub(crate) fn terminal_reports(
         {
             continue;
         }
-        let Some(report) = RunReport::read(&path, OffsetDateTime::UNIX_EPOCH) else {
+        let Some(report) = RunReport::read(
+            &path,
+            known_run.map_or(OffsetDateTime::UNIX_EPOCH, |(_, start)| start),
+        ) else {
             continue;
         };
         let id = &report.run_id;
         if !valid_report_id(id)
             || (archived && path.file_stem().and_then(|name| name.to_str()) != Some(id))
+            || known_run
+                .is_some_and(|(run, _)| run != id && report.desktop_run_id.as_deref() != Some(run))
             || active_run == Some(id)
             || !seen.insert(id.clone())
         {
@@ -181,7 +214,12 @@ pub(crate) fn terminal_reports(
             "failed"
         };
         let recorded = report.timestamp_utc;
-        let mut status = ExecutionStatus::new(project_id, Some(id.clone()), state, "run_log");
+        let mut status = ExecutionStatus::new(
+            project_id,
+            Some(known_run.map_or(id.as_str(), |(run, _)| run).to_owned()),
+            state,
+            "run_log",
+        );
         status.attach_report(report);
         reports.push((recorded, status));
     }

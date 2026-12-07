@@ -11,6 +11,7 @@ declare global {
   namespace WebdriverIO {
     interface Browser {
       restartDesktop(): Promise<void>;
+      waitForDesktopExit(): Promise<void>;
     }
   }
 }
@@ -57,7 +58,8 @@ async function startDesktop() {
 
   const deadline = Date.now() + 30_000;
   while (Date.now() < deadline && child.exitCode === null && child.signalCode === null) {
-    if ((await getStatus())?.ok) return;
+    const response = await getStatus();
+    if (response?.ok && (await response.json().catch(() => undefined))?.value?.ready === true) return;
     await delay(200);
   }
   throw new Error('O WebDriver do EvoHarness Desktop não iniciou');
@@ -99,6 +101,13 @@ export const config: WebdriverIO.Config = {
   },
 
   before() {
+    browser.addCommand('waitForDesktopExit', async () => {
+      const child = app;
+      if (!child) throw new Error('Processo do Desktop indisponível');
+      await browser.waitUntil(() => child.exitCode !== null || child.signalCode !== null,
+        { timeout: 10_000, timeoutMsg: 'O processo do Desktop não encerrou' });
+      if (child.exitCode !== 0) throw new Error(`Saída inesperada do Desktop: ${child.exitCode}`);
+    });
     browser.addCommand('restartDesktop', async () => {
       await stopDesktop();
       await startDesktop();

@@ -12,6 +12,7 @@
     "allow-stop-execution",
     "allow-request-exit",
     "allow-confirm-exit",
+    "allow-check-execution-on-reopen",
     "allow-resume-execution",
     "allow-get-execution-status",
     "allow-get-active-execution",
