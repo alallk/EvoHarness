@@ -13,6 +13,7 @@ Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos d
 | MEL-04.1 | Fatiar o contexto do agente de forma determinística | Proposta | O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente. |
 | MEL-04.2 | Explicar o bloqueio por limite de contexto | Proposta | Montagem de contexto atual |
 | MEL-05 | Configurar pausa entre tarefas em lote | Proposta | — |
+| MEL-06 | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | Falha reproduzida | Leitor atual do Spec Kit |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -222,3 +223,17 @@ Na execução da T001 da entrega 002, o terminal exibiu `UNKNOWN_FAILURE`. O reg
 
 - Um lote de duas tarefas espera uma vez com o valor padrão ou o valor configurado. A flag pode reduzir, ampliar ou desativar a pausa definida no YAML.
 - Uma tarefa única, o final do lote, a prévia com `--plan-only` e uma execução encerrada antes da próxima tarefa não introduzem espera.
+
+## MEL-06 · Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit
+
+**Objetivo.** Permitir que um `tasks.md` mantenha checklists de conformidade e tarefas de implementação no mesmo documento.
+
+No projeto `bomber-remake`, `evoharness run --speckit --isolated --non-interactive` bloqueou antes de selecionar tarefas com a mensagem `Linha 23: checkbox sem tarefa associada.` O arquivo começava com cinco checkboxes no checklist de conformidade constitucional e depois definia as tarefas sob títulos como `#### T-032: Sistema de Bombas`. O leitor estrito exigiu que o primeiro checkbox auxiliar pertencesse a uma tarefa. [Leitor atual do Spec Kit](../adapters/speckit_batch.py)
+
+Como solução temporária, os cinco itens auxiliares foram convertidos em marcadores comuns. A prévia com `--batch-size 1 --plan-only` selecionou `T-032` após a alteração. A execução isolada também exige que o usuário guarde as alterações locais antes de iniciar a tarefa.
+
+**Critérios de conclusão**
+
+- Um teste de regressão cobre um checklist auxiliar antes da lista de tarefas. A prévia e a execução selecionam a primeira tarefa pendente elegível.
+- Os itens auxiliares ficam fora da seleção, do registro de progresso e da marcação automática de checkboxes, com o texto original preservado.
+- Um checkbox órfão dentro da lista de tarefas continua gerando diagnóstico com o número da linha. Os formatos de tarefas em lista simples e agrupada continuam aceitos.
