@@ -29,6 +29,9 @@ flowchart TD
     B -->|"Não, descoberta automática habilitada"| D["Pedir ao agente apenas o teste"]
     B -->|"Não, sem teste a gerar"| J["Registrar bloqueio"]
     D --> E{"Teste confirma falha funcional?"}
+    D -->|"Erro apenas no formato do envelope e diff válido"| V["Preservar teste e pedir correção do envelope"]
+    V -->|"Há tentativa disponível"| D
+    V -->|"Limite esgotado"| W["Registrar execução parcial com a worktree preservada"]
     D -->|"Agente pede reinício disponível"| A
     E -->|"Sim"| G["Executar implementação com o agente"]
     E -->|"Evidência obrigatória ausente"| J
@@ -140,6 +143,8 @@ A proposta abaixo descreve como o EvoHarness pode organizar a investigação, o 
 | 8. Registrar a conclusão | Resultado da tarefa e estado atualizado da fonte de tarefas, quando aplicável. | A aprovação exige evidência de cada obrigação. Em Spec Kit, apenas o Evo marca a tarefa aprovada no checklist. |
 
 Quando a implementação existente já passa na verificação, o Evo registra a evidência e avança. Quando falta cobertura e um teste é viável, uma sessão escreve apenas o teste. O Evo confirma a falha funcional antes de iniciar a correção. Uma suíte genérica de regressão complementa os aceites específicos de cada obrigação.
+
+No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste. Em caso de rejeição apenas pelo formato do envelope, a etapa conserva o diff validado quanto ao escopo e informa o campo excedido quando o motivo for o limite de 500 caracteres.
 
 ### Memória estruturada da tarefa
 

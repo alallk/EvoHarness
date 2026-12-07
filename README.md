@@ -180,6 +180,10 @@ Cada critério fica como **aprovado**, **reprovado** ou **inconclusivo**. O log 
 
 A descoberta automática reconhece cenários do Node.js com nomes como `T001-C01: sala lotada` em `tests/*.test.js` e arquivos Python como `tests/test_t001.py`. Você também pode usar `--verify` ou colocar um pequeno programa em `tests/acceptance/T001.py` para chamar o comando de teste que seu projeto usa.
 
+No Spec Kit isolado, informe `--verify` com um comando de aceite específico para reaproveitar um teste existente na validação inicial. Sem um aceite declarado, o EvoHarness abre a etapa de teste e procura evidência nos arquivos de teste alterados nessa etapa. Assim, um teste que só compartilha o ID da tarefa fica fora da validação inicial.
+
+Quando o teste passa nas checagens de escopo, mas o envelope JSON falha por formato, a próxima tentativa recebe o diagnóstico e mantém o diff para que o agente corrija o envelope. Se as tentativas se esgotarem, o diff fica na worktree indicada pela execução parcial.
+
 Para o aceite, o código de saída `0` indica sucesso, `1` indica uma expectativa que falhou e os demais códigos deixam o resultado inconclusivo. Um teste que não conseguiu rodar, por exemplo por falta de uma dependência, precisa ser corrigido antes de servir de prova.
 
 Quando o teste gera um relatório no formato TAP, o EvoHarness pode ler esse relatório para identificar o resultado. O mesmo leitor pode ser usado com ferramentas de teste diferentes.

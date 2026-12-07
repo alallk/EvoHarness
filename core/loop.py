@@ -47,7 +47,7 @@ class _InternalTaskBlocked(Exception):
 def _agent_envelope(output: str, changed: set[str], *, can_restart: bool = False) -> tuple[str, str]:
     value = extract_envelope(output)
     if value is None:
-        return "agent_format", "A sessão deve devolver somente o envelope JSON."
+        return "agent_format", "Nenhum envelope JSON legível foi encontrado na resposta."
     if set(value) != {
         "status_proposto", "arquivos_alterados", "resumo_alteracao", "hipotese_ou_duvida",
     }:
@@ -57,11 +57,14 @@ def _agent_envelope(output: str, changed: set[str], *, can_restart: bool = False
     statuses = ("alteracao_aplicada", "bloqueio_encontrado", "informacao_insuficiente")
     if can_restart:
         statuses = (*statuses, "reiniciar_tarefa")
+    for name, field in (("resumo_alteracao", summary), ("hipotese_ou_duvida", doubt)):
+        if isinstance(field, str) and len(field) > 500:
+            return "agent_format", f"O campo {name} tem {len(field)} caracteres. Limite: 500."
     if (
         status not in statuses
         or not isinstance(files, list) or not all(isinstance(path, str) for path in files)
-        or not isinstance(summary, str) or len(summary) > 500
-        or (doubt is not None and (not isinstance(doubt, str) or len(doubt) > 500))
+        or not isinstance(summary, str)
+        or (doubt is not None and not isinstance(doubt, str))
     ):
         return "agent_format", "O envelope contém valores inválidos."
     if len(files) != len(changed) or set(files) != changed:
@@ -252,8 +255,8 @@ class OrchestratorLoop:
         required = self._required_automated_criteria(task)
         return any(item.criterion_id in required and item.status == "INCONCLUSIVE" for item in results)
 
-    def _discover_acceptance(self, task_id: str) -> str:
-        return self.verifier.permit_discovered_command(detect_task_acceptance(self.repo_path, task_id))
+    def _discover_acceptance(self, task_id: str, *, paths: set[str] | None = None) -> str:
+        return self.verifier.permit_discovered_command(detect_task_acceptance(self.repo_path, task_id, paths=paths))
 
     @staticmethod
     def _unevaluated(task: Task) -> list[CriterionEvidence]:
@@ -319,13 +322,15 @@ class OrchestratorLoop:
         acceptance_evidence = preflight.criteria
         preflight_passed = False
         initial_error = ""
+        require_bound_acceptance = self.config.isolated and task.source_format == "speckit" and task.auto_acceptance
         if task.criteria:
             task.criteria = [
                 replace(
                     criterion,
-                    acceptance_cmd=criterion.acceptance_cmd or ("" if criterion.human_review else self._discover_acceptance(
-                        f"{task.id}-{criterion.id}",
-                    )),
+                    acceptance_cmd=criterion.acceptance_cmd or (
+                        "" if criterion.human_review or require_bound_acceptance
+                        else self._discover_acceptance(f"{task.id}-{criterion.id}")
+                    ),
                 )
                 for criterion in task.criteria
             ]
@@ -346,7 +351,8 @@ class OrchestratorLoop:
                     criteria.append(criterion)
                 task.criteria = criteria
         elif task.auto_acceptance and not task.acceptance_cmd.strip():
-            task.acceptance_cmd = self._discover_acceptance(task.id)
+            if not require_bound_acceptance:
+                task.acceptance_cmd = self._discover_acceptance(task.id)
             if not task.acceptance_cmd:
                 self._report(f"[{task.id}] Sem aceite específico. O agente deverá criar um teste para a tarefa.")
         if task.criteria or task.acceptance_cmd.strip() or not task.auto_acceptance:
@@ -491,6 +497,7 @@ class OrchestratorLoop:
         learned_rules = self.learning.active(phase)
         prior_failure = None
         format_failures = 0
+        test_checkpoint = ""
         can_restart = self.config.agent_restart and sum(
             attempt.stage_failed == "agent_restart" for attempt in attempts
         ) < self.config.max_agent_restarts
@@ -522,7 +529,7 @@ class OrchestratorLoop:
                     return False
                 return self._subdivide(task, attempts, restart, depth, "context_limit", str(error), test_first)
             protected_files = {Path(name): Path(name).read_bytes() for name in task.protected_files}
-            tree = self.verifier.snapshot_tree() if self.config.isolated else ""
+            tree = (test_checkpoint or self.verifier.snapshot_tree()) if self.config.isolated else ""
             if self.on_state:
                 self.on_state(
                     "running_agent", phase=phase, checkpoint=tree, attempt_number=len(attempts) + 1,
@@ -546,6 +553,7 @@ class OrchestratorLoop:
             scope_errors = []
             agent_stage = agent_error = ""
             candidate = ""
+            candidate_paths = None
             diff_limit = False
             diagnosis_conclusive = False
             proposal = None
@@ -559,6 +567,7 @@ class OrchestratorLoop:
             if tree:
                 candidate = self.verifier.snapshot_tree()
                 changed = self.verifier.changed_paths(tree, candidate)
+                candidate_paths = changed
                 if proposal is None and not agent_stage and not timed_out:
                     agent_stage, agent_error = _agent_envelope(
                         agent_res.output, changed, can_restart=can_restart and agent_res.success,
@@ -626,7 +635,8 @@ class OrchestratorLoop:
             elif agent_stage:
                 passed, failed_stage, error_out, durations = False, agent_stage, agent_error, {}
             elif test_first and (agent_res.success or timed_out):
-                task.acceptance_cmd = self._discover_acceptance(task.id)
+                paths = candidate_paths if task.source_format == "speckit" else None
+                task.acceptance_cmd = self._discover_acceptance(task.id, paths=paths)
                 passed, error_out, durations = self._confirm_red(task)
                 failed_stage = "" if passed else "acceptance"
                 if not passed:
@@ -710,6 +720,18 @@ class OrchestratorLoop:
                 return True
             if failed_stage == "validation_timeout":
                 return False
+            if tree and test_first and failed_stage == "agent_format" and candidate != tree:
+                test_checkpoint = tree
+                format_failures += 1
+                self._report(f"Tentativa {attempt_num}/{max_attempts}: {error_out} Teste preservado.")
+                if format_failures > 2:
+                    return False
+                previous_error = (
+                    f"{error_out}\nO diff de teste foi preservado. Revise-o e corrija apenas o envelope JSON. "
+                    "Declare todos os arquivos do diff existente."
+                )
+                continue
+            test_checkpoint = ""
             if tree:
                 if self.on_state:
                     self.on_state("restoring_step", checkpoint=tree)

@@ -279,6 +279,60 @@ def test_malformed_json():
     assert stage == "agent_scope"
 
 
+@pytest.mark.parametrize("retries", [1, 2])
+def test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error(tmp_path, capsys, retries):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    (repo / ".gitignore").write_text(".harness/\n", encoding="utf-8")
+    (repo / "tasks.md").write_text("- [ ] T01 Atualizar resultado\n", encoding="utf-8")
+    acceptance = repo / "tests/acceptance/T01.py"
+    acceptance.parent.mkdir(parents=True)
+    acceptance.write_text("assert 'movimento'.islower()\n", encoding="utf-8")
+    (repo / "result.txt").write_text("old", encoding="utf-8")
+    (repo / "agent.py").write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "test = Path('tests/acceptance/T01.py')\n"
+        "regression = \"from pathlib import Path\\nassert Path('result.txt').read_text() == 'new'\\n\"\n"
+        "doubt = None\n"
+        "if 'Etapa de teste primeiro' in prompt:\n"
+        "    files = [test.as_posix()]\n"
+        "    if 'O diff de teste foi preservado' in prompt:\n"
+        "        assert test.read_text() == regression\n"
+        "    else:\n"
+        "        test.write_text(regression)\n"
+        "        doubt = 'x' * 501\n"
+        "else:\n"
+        "    assert test.read_text() == regression\n"
+        "    files = ['result.txt']\n"
+        "    Path(files[0]).write_text('new')\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=files,\n"
+        "                      resumo_alteracao='Atualizado', hipotese_ou_duvida=doubt)))\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base")
+    result = main([
+        "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--max-retries", str(retries),
+    ])
+    assert "O campo hipotese_ou_duvida tem 501 caracteres. Limite: 500." in capsys.readouterr().out
+    if retries == 1:
+        assert result == 1
+        worktree, = (repo / ".harness/worktrees").iterdir()
+        assert "result.txt" in (worktree / acceptance.relative_to(repo)).read_text()
+        assert (repo / "result.txt").read_text() == "old"
+    else:
+        assert result == 0
+        assert (repo / "result.txt").read_text() == "new"
+        assert "[x]" in (repo / "tasks.md").read_text()
+
+
 def test_envelope_extracted_from_agent_transcript():
     envelope = json.dumps({
         "status_proposto": "alteracao_aplicada", "arquivos_alterados": ["result.txt"],

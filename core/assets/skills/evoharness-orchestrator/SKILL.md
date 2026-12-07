@@ -72,6 +72,8 @@ Set `max_context_chars` to `12000`-`16000` when running local models on 8 GB VRA
 
 Use `evoharness run --isolated` for a dedicated Git branch and worktree per task. Start from a clean Git tree. Configure the agent to end with the requested JSON envelope as its final message. Check the execution record under `.harness/state/` when integration is interrupted. Use `evoharness run --resume ID` to finish publishing a previously validated candidate.
 
+In isolated Spec Kit runs, bind an existing task-specific acceptance command with `--verify`. When the task has no declared acceptance, the harness discovers tests from changes made during test authoring. If only the response envelope is invalid, fix the JSON while keeping the existing test diff.
+
 Use `--batch-policy skip-dependents` to keep processing independent tasks after a failure. Backlog YAML can declare prerequisites in `dependencies`, allowed diff paths in `allowed_paths`, and optional criteria with `required: false`.
 Mark subjective criteria with `human_review: true` for an interactive isolated run. Use `audit --history` to inspect recurring failures across archived runs.
 Use `--execution-profile sandbox` on Linux with Bubblewrap for offline agent and acceptance processes.

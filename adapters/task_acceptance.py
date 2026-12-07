@@ -8,19 +8,20 @@ from pathlib import Path
 from core.validation_defaults import _quote
 
 
-def detect_task_acceptance(repo: Path, task_id: str) -> str:
+def detect_task_acceptance(repo: Path, task_id: str, *, paths: set[str] | None = None) -> str:
     if not re.fullmatch(r"T-?\d+(?:-[A-Za-z0-9_-]+)?", task_id):
         return ""
 
     tests = repo / "tests"
     independent = tests / "acceptance" / f"{task_id}.py"
-    if independent.is_file():
+    if independent.is_file() and (paths is None or independent.relative_to(repo).as_posix() in paths):
         return f"{_quote(sys.executable)} {_quote(independent.relative_to(repo).as_posix())}"
 
     label = re.compile(r"['\"`]" + re.escape(task_id) + r":")
     node_tests = [
         path for path in sorted(tests.rglob("*.test.js"))
-        if path.is_file() and label.search(path.read_text(encoding="utf-8", errors="replace"))
+        if (paths is None or path.relative_to(repo).as_posix() in paths)
+        and path.is_file() and label.search(path.read_text(encoding="utf-8", errors="replace"))
     ]
     if node_tests:
         runner = Path(__file__).with_name("tap_acceptance.py")
@@ -33,7 +34,7 @@ def detect_task_acceptance(repo: Path, task_id: str) -> str:
 
     normalized_id = task_id.lower().replace("-", "_")
     test_file = tests / f"test_{normalized_id}.py"
-    if test_file.is_file():
+    if test_file.is_file() and (paths is None or test_file.relative_to(repo).as_posix() in paths):
         return f"{_quote(sys.executable)} -m pytest -q {_quote(test_file.relative_to(repo).as_posix())}"
     return ""
 

@@ -174,10 +174,14 @@ class IsolatedLoop(OrchestratorLoop):
                     if accepted:
                         authorized.add(command)
             if validation_only:
+                paths = (
+                    worker.verifier.changed_paths(base, worker.verifier.snapshot_tree())
+                    if isolated_task.source_format == "speckit" else None
+                )
                 if isolated_task.auto_acceptance and not isolated_task.acceptance_cmd and not isolated_task.criteria:
-                    isolated_task.acceptance_cmd = worker._discover_acceptance(task.id)
+                    isolated_task.acceptance_cmd = worker._discover_acceptance(task.id, paths=paths)
                 isolated_task.criteria = [
-                    replace(criterion, acceptance_cmd=worker._discover_acceptance(f"{task.id}-{criterion.id}"))
+                    replace(criterion, acceptance_cmd=worker._discover_acceptance(f"{task.id}-{criterion.id}", paths=paths))
                     if not criterion.human_review and not criterion.acceptance_cmd else criterion
                     for criterion in isolated_task.criteria
                 ]
