@@ -120,15 +120,5 @@
   "runState.completed": "Concluída",
   "runState.failed": "Falhou",
   "runState.interrupted": "Interrompida",
-  "transfer.target": "Escopo da transferência",
-  "reconciliation.title": "Diálogo de Reconciliação",
-  "reconciliation.subtitle": "Verificar estado guardado e apresentar opções de recuperação",
-  "reconciliation.noState": "Nenhum estado guardado encontrado para retomar execução.",
-  "reconciliation.corrupted": "O estado guardado parece estar corrompido ou inválido.",
-  "reconciliation.unknownProject": "Projeto desconhecido no estado guardado. Selecione um projeto existente para continuar.",
-  "reconciliation.historyLoading": "Carregando histórico de execuções…",
-  "reconciliation.noHistory": "Nenhuma execução histórica disponível para reconciliação.",
-  "reclamation.resume": "Retomar execução",
-  "reclamation.checkpoint": "Criar ponto de verificação",
-  "reclamation.selectProject": "Selecione o projeto"
+  "transfer.target": "Escopo da transferência"
 }

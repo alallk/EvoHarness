@@ -120,15 +120,5 @@
   "runState.completed": "Completed",
   "runState.failed": "Failed",
   "runState.interrupted": "Interrupted",
-  "transfer.target": "Transfer scope",
-  "reconciliation.title": "Reconciliation Dialog",
-  "reconciliation.subtitle": "Check saved state and present recovery options",
-  "reconciliation.noState": "No saved state found to resume execution.",
-  "reconciliation.corrupted": "The saved state appears corrupted or invalid.",
-  "reconciliation.unknownProject": "Unknown project in saved state. Select an existing project to continue.",
-  "reconciliation.historyLoading": "Loading execution history…",
-  "reconciliation.noHistory": "No historical execution available for reconciliation.",
-  "reclamation.resume": "Resume execution",
-  "reclamation.checkpoint": "Create checkpoint",
-  "reclamation.selectProject": "Select project"
+  "transfer.target": "Transfer scope"
 }

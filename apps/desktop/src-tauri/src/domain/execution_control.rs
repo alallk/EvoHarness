@@ -269,44 +269,6 @@ impl PartialEq<ExecutionLock> for ActiveExecution {
     }
 }
 
-#[derive(Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ResumeResult {
-    /// Estado guardado não encontrado no histórico de execução.
-    NoStateFound,
-    
-    /// Estado guardado corrompido ou inválido.
-    CorruptedState,
-
-    /// Lock do projeto não corresponde ao solicitado.
-    WrongProject(String),
-
-    /// Lock do estado guardado está corrompido.
-    CorruptedLock,
-
-    /// Estado limpo e pronto para retomar execução.
-    ReadyToResume { saved_state: ExecutionState },
-
-    /// Decisão de como retomar a execução com detalhes de reconciliação.
-    WithDecision(ResumeDecision),
-}
-
-#[derive(Debug, serde::Serialize)]
-#[serde(rename_all = "camelCase")]
-pub enum ResumeDecision {
-    /// Retomar a partir do checkpoint mais recente válido.
-    Checkpoint {
-        lock: ExecutionStateLock,
-        saved_state: ExecutionState,
-    },
-
-    /// Continuar executando o processo de CLI ainda ativo.
-    Recover {
-        lock: Option<ExecutionLock>,
-        saved_state: ExecutionState,
-    },
-}
-
 enum SkillSlot {
     Empty,
     Active(ActiveExecution),
@@ -379,75 +341,6 @@ impl ExecutionControl {
             .map_err(|error| *error)?
             .transaction()?;
         confirm_completion(&transaction, terminal)
-    }
-
-    /// Resume execution after interruption or recovery.
-    /// Returns the resume decision and updated state for UI reconciliation.
-    pub fn resume_execution(
-        &self,
-        project_id: &str,
-    ) -> Result<ResumeResult, StorageError> {
-        let transaction = self
-            .storage
-            .as_ref()
-            .map_err(|error| *error)?
-            .transaction()?;
-
-        // Read the saved state from the index
-        let Some(index_path) = index_path(project_id) else {
-            return Ok(ResumeResult::NoStateFound);
-        };
-
-        let Some(state_bytes) = transaction.read(&index_path)? else {
-            return Ok(ResumeResult::NoStateFound);
-        };
-
-        let Some(saved_state) = ExecutionState::decode(&state_bytes) else {
-            return Ok(ResumeResult::CorruptedState);
-        };
-
-        // Validate consistency before allowing resume
-        saved_state.validate()?;
-
-        // Check if there's an active CLI lock that needs to be handled
-        let lock_path = Path::new(LOCK_FILE);
-        let Some(lock_bytes) = transaction.read(lock_path)? else {
-            // No active lock, state is clean
-            return Ok(ResumeResult::ReadyToResume { saved_state });
-        };
-
-        // Try to decode the lock to check its validity
-        let Some(active_lock) = ExecutionLock::decode(&lock_bytes).map_err(|_| StorageError::Conflict)? else {
-            return Ok(ResumeResult::CorruptedLock);
-        };
-
-        // Verify this is the same project
-        if active_lock.project_id != project_id {
-            return Ok(ResumeResult::WrongProject(active_lock.project_id));
-        }
-
-        // Se houver um processo de CLI, verificar seu status
-        let resume_decision = if let Some(cli_pid) = active_lock.cli_pid {
-            // Verificar se o processo do CLI ainda está ativo
-            match running_since(cli_pid) {
-                Ok(_) => {
-                    // CLI ainda está vivo, oferecer opções de recuperação
-                    ResumeDecision::Recover {
-                        lock: Some(active_lock),
-                        saved_state,
-                    }
-                }
-                Err(_) => {
-                    // CLI morreu ou não pode ser encontrado
-                    ResumeDecision::Checkpoint(saved_state)
-                }
-            }
-        } else {
-            // Sem processo de CLI, retomar apenas do checkpoint
-            ResumeDecision::Checkpoint(saved_state)
-        };
-
-        Ok(ResumeResult::WithDecision(resume_decision))
     }
 }
 

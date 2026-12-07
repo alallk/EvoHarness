@@ -168,11 +168,6 @@ pub(crate) async fn blocking<T: Send + 'static>(
 pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wry> {
     builder.invoke_handler(tauri::generate_handler![
         execution::prepare_execution,
-        execution::get_execution_status,
-        execution::get_active_execution,
-        execution::list_execution_history,
-        execution::resume_execution,
-        execution::get_reconcile_state,
         onboarding::get_app_state,
         recovery::list_recovery_issues,
         recovery::list_recovery_options,
