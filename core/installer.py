@@ -215,6 +215,7 @@ def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_su
             "keep_runs: 20\n"
             "timeout_sec: 180\n"
             "extend_timeout_sec: 0\n"
+            "# validation_timeout_sec: 300  # Limite independente de cada verificação\n"
             "isolated: false\n"
             "execution_profile: host\n"
             "max_changed_files: 20\n"

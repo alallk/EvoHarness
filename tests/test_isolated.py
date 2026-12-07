@@ -311,3 +311,45 @@ def test_assertion_audit_rejects_trivial_python_test(tmp_path):
     assert not new_test_has_assertion(tmp_path, {"tests/test_behavior.py"})
     path.write_text("def test_behavior():\n    assert calculate() == 7\n", encoding="utf-8")
     assert new_test_has_assertion(tmp_path, {"tests/test_behavior.py"})
+
+@pytest.mark.parametrize("expires", ["agent", "acceptance"])
+def test_isolated_timeout_keeps_implementation_for_independent_validation(tmp_path, expires):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    calls = tmp_path / "agent-calls"
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    (repo / ".gitignore").write_text(".harness/\n", encoding="utf-8")
+    (repo / "verify.py").write_text(
+        "from pathlib import Path\nimport time\n"
+        "if not Path('result.txt').exists(): raise SystemExit(1)\n"
+        "assert Path('result.txt').read_text() == 'new'\n"
+        "time.sleep(3)\n",
+        encoding="utf-8",
+    )
+    (repo / "agent.py").write_text(
+        "from pathlib import Path\nimport json, subprocess, sys\n"
+        f"with Path({str(calls)!r}).open('a') as f: f.write('call\\n')\n"
+        "Path('result.txt').write_text('new')\n"
+        + ("subprocess.run([sys.executable, '-c', 'import time; time.sleep(10)'])\n" if expires == "agent" else
+           "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=['result.txt'], "
+           "resumo_alteracao='Atualizado', hipotese_ou_duvida=None)))\n"),
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base")
+    code = main([
+        "run", "--repo", str(repo), "--task", "Atualizar resultado", "--isolated", "--non-interactive",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--verify", f'"{sys.executable}" verify.py', "--timeout", "2", "--max-retries", "1",
+        *([] if expires == "acceptance" else ["--validation-timeout", "8"]),
+    ])
+    if expires == "acceptance":
+        assert code == 1
+        journal = next((repo / ".harness/state").glob("*.json"))
+        assert json.loads(journal.read_text(encoding="utf-8"))["transition"] == "partial"
+        code = main(["run", "--repo", str(repo), "--resume", journal.stem, "--validation-timeout", "8"])
+    assert code == 0
+    assert calls.read_text().splitlines() == ["call"]
+    assert (repo / "result.txt").read_text() == "new"

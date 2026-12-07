@@ -85,6 +85,8 @@ max_log_lines: 120
 timeout_sec: 180
 # Segundos adicionais por comando. --extend-timeout substitui este valor na rodada.
 extend_timeout_sec: 0
+# Opcional. Quando definido, substitui o limite herdado do agente para cada verificação.
+# validation_timeout_sec: 300
 
 # Cria commit Git local automaticamente a cada tarefa aprovada.
 auto_commit: true

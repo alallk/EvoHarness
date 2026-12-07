@@ -153,6 +153,7 @@ class IsolatedLoop(OrchestratorLoop):
             }],
         )
         try:
+            validation_only = bool(self.recovered and state.get("validation_pending"))
             authorized = worker.verifier.allowed_commands
             if self.review and authorized is not None:
                 requested = {
@@ -172,7 +173,17 @@ class IsolatedLoop(OrchestratorLoop):
                     record("exception_reviewed")
                     if accepted:
                         authorized.add(command)
-            result = worker.execute_task(isolated_task)
+            if validation_only:
+                if isolated_task.auto_acceptance and not isolated_task.acceptance_cmd and not isolated_task.criteria:
+                    isolated_task.acceptance_cmd = worker._discover_acceptance(task.id)
+                isolated_task.criteria = [
+                    replace(criterion, acceptance_cmd=worker._discover_acceptance(f"{task.id}-{criterion.id}"))
+                    if not criterion.human_review and not criterion.acceptance_cmd else criterion
+                    for criterion in isolated_task.criteria
+                ]
+                result = TaskResult(task.id, task.title, "PASSED", contract=isolated_task)
+            else:
+                result = worker.execute_task(isolated_task)
         except KeyboardInterrupt:
             result = self._interrupted_task(task)
         except (OSError, ValueError, RuntimeError) as error:
@@ -187,8 +198,13 @@ class IsolatedLoop(OrchestratorLoop):
             reason = result.diagnosis or "As verificações da tarefa ficaram pendentes."
             if git(worktree, "status", "--porcelain"):
                 result = replace(result, status="PARTIAL", diagnosis=reason)
-                record("partial", reason=reason, result=asdict(result), checkpoint=worker.verifier.snapshot_tree())
-                publish_status("Parcial", reason, "Inspecione o trabalho preservado.", str(journal))
+                pending = reason == "VALIDATION_TIMEOUT"
+                record("partial", reason=reason, result=asdict(result),
+                       checkpoint=worker.verifier.snapshot_tree(), validation_pending=pending)
+                action = f"Repita o aceite com evoharness run --resume {execution_id}." if pending else (
+                    "Inspecione o trabalho preservado."
+                )
+                publish_status("Parcial", reason, action, str(journal))
                 return result
             record("discarding_empty_worktree", reason=reason)
             git(repo, "worktree", "remove", str(worktree))
@@ -215,7 +231,23 @@ class IsolatedLoop(OrchestratorLoop):
                 if outside:
                     raise ValueError(f"Arquivos fora do escopo autorizado: {', '.join(outside)}.")
             verification = worker._run_validation_stages(isolated_task)
-            if not verification.passed or worker.verifier.snapshot_tree() != expected_tree:
+            unchanged = worker.verifier.snapshot_tree() == expected_tree
+            if unchanged and verification.timed_out:
+                result = replace(result, status="PARTIAL", diagnosis="VALIDATION_TIMEOUT",
+                                 criteria_results=verification.criteria)
+                record("partial", reason=verification.error, result=asdict(result),
+                       checkpoint=expected_tree, validation_pending=True)
+                publish_status("Parcial", verification.error,
+                               f"Repita o aceite com evoharness run --resume {execution_id}.", str(journal))
+                return result
+            if unchanged and validation_only and not verification.passed:
+                result = replace(result, status="PARTIAL", diagnosis="VALIDATION_FAILED",
+                                 criteria_results=verification.criteria)
+                record("partial", reason=verification.error, result=asdict(result),
+                       checkpoint=expected_tree, validation_pending=False)
+                publish_status("Parcial", verification.error, "Revise a falha antes de retomar a implementação.", str(journal))
+                return result
+            if not verification.passed or not unchanged:
                 raise ValueError(verification.error or "A validação modificou a árvore candidata.")
             for criterion in isolated_task.criteria:
                 if not criterion.human_review:
@@ -293,8 +325,8 @@ class IsolatedLoop(OrchestratorLoop):
         return result
 
 
-def resume_execution(repo: Path, execution_id: str) -> int:
-    """Reconcilia uma publicação verificada ou um rollback iniciado."""
+def resume_execution(repo: Path, execution_id: str, *, validation_timeout: int | None = None) -> int:
+    """Retoma uma validação, publicação verificada ou rollback iniciado."""
     from adapters.speckit_batch import SpecKitProgress
 
     if not re.fullmatch(r"[0-9a-f]{32}", execution_id):
@@ -308,7 +340,7 @@ def resume_execution(repo: Path, execution_id: str) -> int:
     if state["transition"] == "completed":
         return 0
     if state["transition"] == "partial":
-        return _resume_partial(repo, execution_id, state)
+        return _resume_partial(repo, execution_id, state, validation_timeout=validation_timeout)
     if state["transition"] == "restoring_step":
         worktree = repo / ".harness" / "worktrees" / execution_id
         branch = f"evoharness/{execution_id}"
@@ -370,7 +402,9 @@ def resume_execution(repo: Path, execution_id: str) -> int:
     return 0
 
 
-def _resume_partial(repo: Path, execution_id: str, state: dict) -> int:
+def _resume_partial(
+    repo: Path, execution_id: str, state: dict, *, validation_timeout: int | None = None,
+) -> int:
     from adapters.speckit_batch import SpecKitProgress
 
     for key in ("task", "config"):
@@ -390,6 +424,10 @@ def _resume_partial(repo: Path, execution_id: str, state: dict) -> int:
     legacy_agent_restart = config_values.pop("agent_restart_once", False)
     config_values.setdefault("agent_restart", legacy_agent_restart)
     config = RunConfig(**config_values)
+    if validation_timeout is not None:
+        if validation_timeout <= 0:
+            raise ValueError("O timeout de validação deve ser positivo.")
+        config = replace(config, validation_timeout_sec=validation_timeout)
     options = {}
     if sys.stdin.isatty():
         options["review"] = lambda question: input(f"{question}\nAprovar? [s/N] ").strip().lower() == "s"

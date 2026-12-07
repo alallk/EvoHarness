@@ -13,10 +13,12 @@ from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import datetime, timezone
+from fnmatch import fnmatchcase
 from hashlib import sha256
 from pathlib import Path
 from threading import Event, Thread
 from adapters.runner import AgentRunner
+from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.task_acceptance import detect_task_acceptance, new_test_has_assertion
 from adapters.verifier import CheckResult, Verifier
 from core.context import ContextBuilder, ContextBudgetExceeded
@@ -80,6 +82,7 @@ class _Validation:
     durations: dict[str, float] = field(default_factory=dict)
     criteria: list[CriterionEvidence] = field(default_factory=list)
     missing_required_evidence: bool = False
+    timed_out: bool = False
 
     @property
     def passed(self) -> bool:
@@ -130,7 +133,7 @@ class OrchestratorLoop:
         self.verifier = verifier or Verifier(
             repo_path=self.repo_path,
             max_log_lines=config.max_log_lines,
-            timeout_sec=config.timeout_sec,
+            timeout_sec=config.validation_timeout_sec or config.timeout_sec,
             allowed_commands={
                 config.fast_check.strip(), config.verify_suite.strip(), *config.allowed_commands,
             } if config.isolated else None,
@@ -194,6 +197,7 @@ class OrchestratorLoop:
             check = check_command("fast_check", fast_check)
             if not check.passed:
                 validation.failed_stage, validation.error = "fast_check", check.output
+                validation.timed_out = check.exit_code == 124
                 return validation
 
         evidence = []
@@ -216,6 +220,7 @@ class OrchestratorLoop:
             validation.failed_stage = "acceptance"
             validation.error = "\n".join(f"[{item.criterion_id}] {item.output or item.status}" for item in unresolved)
             validation.missing_required_evidence = any(item.status == "INCONCLUSIVE" for item in unresolved)
+            validation.timed_out = any(item.exit_code == 124 for item in unresolved)
             return validation
 
         remaining = (
@@ -228,6 +233,7 @@ class OrchestratorLoop:
                 check = check_command(stage, command)
                 if not check.passed:
                     validation.failed_stage, validation.error = stage, check.output
+                    validation.timed_out = check.exit_code == 124
                     break
         if preflight and self.config.isolated and validation.passed and any(
             criterion.human_review and criterion.required for criterion in task.criteria
@@ -267,9 +273,11 @@ class OrchestratorLoop:
         self, task: Task, attempts: list[AttemptRecord], *, internal: bool = False,
     ) -> TaskResult:
         original_criteria, original_acceptance = task.criteria, task.acceptance_cmd
+        rollback = self.config.rollback_on_fail and not self.config.isolated and not internal
+        rollback_point = self.verifier.capture_rollback_point() if rollback else None
         while True:
             try:
-                return self._execute_task(task, attempts, internal=internal)
+                return self._execute_task(task, attempts, internal=internal, rollback_point=rollback_point)
             except (_RestartRequested, _InternalTaskFinished) as event:
                 task.criteria, task.acceptance_cmd = original_criteria, original_acceptance
                 reason = (
@@ -296,7 +304,10 @@ class OrchestratorLoop:
             diagnosis="Interrompida pelo usuário (Ctrl+C).", contract=task,
         )
 
-    def _execute_task(self, task: Task, attempts: list[AttemptRecord], *, internal: bool) -> TaskResult:
+    def _execute_task(
+        self, task: Task, attempts: list[AttemptRecord], *, internal: bool,
+        rollback_point: tuple[str, str] | None,
+    ) -> TaskResult:
         """
         <summary>
         Executa rodadas de tentativas e restaura o checkpoint Git antes de cada recomeço.
@@ -427,6 +438,12 @@ class OrchestratorLoop:
                 )
 
             last = attempts[-1]
+            if last.stage_failed == "validation_timeout":
+                return TaskResult(
+                    task.id, task.title, "BLOCKED", attempts, "VALIDATION_TIMEOUT",
+                    restarts=restart, acceptance_cmd=task.acceptance_cmd, contract=task,
+                    preflight_criteria_results=preflight.criteria, criteria_results=last.criteria_results,
+                )
             if last.phase == "implementation" and last.stage_failed == "acceptance" and self._missing_evidence(
                 task, last.criteria_results,
             ):
@@ -437,8 +454,14 @@ class OrchestratorLoop:
                     preflight_criteria_results=preflight.criteria, criteria_results=last.criteria_results,
                 )
             if rollback:
+                if restart < max_restarts and last.agent_exit_code == 124 and rollback_point:
+                    after = self.verifier.capture_rollback_point()
+                    diff = self.verifier.git_output("diff", "--no-ext-diff", rollback_point[1], after[1]) if after else ""
+                    initial_error = self.verifier.sanitize_output(
+                        f"Resultado da tentativa anterior após timeout:\n{last.error_output}\n{diff}"
+                    )
                 self._report("Limite de tentativas atingido. Revertendo as alterações da tarefa")
-                if not self.verifier.rollback():
+                if not self.verifier.rollback(rollback_point):
                     raise RuntimeError(f"Falha no rollback Git da tarefa {task.id}. Execução interrompida.")
 
         return TaskResult(
@@ -536,12 +559,24 @@ class OrchestratorLoop:
             if tree:
                 candidate = self.verifier.snapshot_tree()
                 changed = self.verifier.changed_paths(tree, candidate)
-                if proposal is None and not agent_stage:
+                if proposal is None and not agent_stage and not timed_out:
                     agent_stage, agent_error = _agent_envelope(
                         agent_res.output, changed, can_restart=can_restart and agent_res.success,
                     )
                 if proposal is not None and changed:
                     scope_errors.append("Proponha a atividade interna antes de alterar arquivos.")
+                if timed_out and task.allowed_paths:
+                    outside = sorted(
+                        path for path in changed
+                        if not any(fnmatchcase(path, pattern) for pattern in task.allowed_paths)
+                    )
+                    if outside:
+                        scope_errors.append("Arquivos fora do escopo autorizado: " + ", ".join(outside))
+                if timed_out and any(
+                    any(part.casefold() in (*PROTECTED_DIRECTORIES, ".harness") for part in Path(path).parts)
+                    for path in changed
+                ):
+                    scope_errors.append("O diff altera documentos ou estado reservado.")
                 try:
                     if len(changed) > self.config.max_changed_files or (
                         self.verifier.changed_lines(tree, candidate) > self.config.max_changed_lines
@@ -605,11 +640,15 @@ class OrchestratorLoop:
                 diagnosis_conclusive = not validation.inconclusive
             elif timed_out and (task.criteria or task.acceptance_cmd.strip()):
                 self._report("O agente atingiu o timeout. Verificando o trabalho produzido.")
-                validation = self._run_validation_stages(task, preflight=True, step_only=depth > 0, internal=internal)
+                validation = self._run_validation_stages(
+                    task, preflight=not self.config.isolated, step_only=depth > 0, internal=internal,
+                )
                 passed, failed_stage, error_out, durations = (
                     validation.passed, validation.failed_stage, validation.error, validation.durations,
                 )
                 criteria_results = validation.criteria
+                if validation.timed_out and (not tree or candidate != tree):
+                    failed_stage = "validation_timeout"
 
             elif not agent_res.success:
                 reason = agent_res.output.partition("\n")[0] if agent_res.exit_code == 124 else f"código {agent_res.exit_code}"
@@ -623,8 +662,11 @@ class OrchestratorLoop:
                     validation.passed, validation.failed_stage, validation.error, validation.durations,
                 )
                 criteria_results = validation.criteria
+                if validation.timed_out and (not tree or candidate != tree):
+                    failed_stage = "validation_timeout"
 
-            if tree and (passed or diagnostic and durations) and self.verifier.snapshot_tree() != candidate:
+            should_check_tree = passed or (diagnostic and durations) or failed_stage == "validation_timeout"
+            if tree and should_check_tree and self.verifier.snapshot_tree() != candidate:
                 passed, failed_stage, error_out = False, "agent_scope", "A verificação alterou a árvore candidata."
                 diagnosis_conclusive = False
                 if diagnostic:
@@ -666,6 +708,8 @@ class OrchestratorLoop:
                 raise _InternalTaskFinished
             if passed or diagnosis_conclusive:
                 return True
+            if failed_stage == "validation_timeout":
+                return False
             if tree:
                 if self.on_state:
                     self.on_state("restoring_step", checkpoint=tree)
@@ -684,6 +728,9 @@ class OrchestratorLoop:
                 self._report(f"Tentativa {attempt_num}/{max_attempts} falhou na validação ({failed_stage}).")
             if not test_first and failed_stage == "acceptance" and self._missing_evidence(task, criteria_results):
                 return False
+            if tree and timed_out and candidate != tree and failed_stage in {"fast_check", "acceptance", "verify_suite"}:
+                diff = self.verifier.git_output("diff", "--no-ext-diff", tree, candidate)
+                error_out += "\nDiff da tentativa restaurada:\n" + diff
             previous_error = self.verifier.sanitize_output(error_out)
 
         return False

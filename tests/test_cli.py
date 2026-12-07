@@ -899,3 +899,33 @@ def test_run_rejects_second_process_and_releases_lock(tmp_path):
         assert b"ativa em" in second.stderr
         assert not (tmp_path / ".harness/run_log.json").exists()
     assert subprocess.run(command, capture_output=True, timeout=10).returncode == 0
+
+def test_rollback_preserves_existing_index_worktree_and_untracked_files(tmp_path):
+    repo = _setup_repo(tmp_path)
+    path = repo / "README.md"
+    path.write_text("staged", encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], cwd=repo, check=True)
+    path.write_text("unstaged", encoding="utf-8")
+    (repo / "local.txt").write_text("local", encoding="utf-8")
+    (repo / "agent_sim.py").write_text(
+        "from pathlib import Path\nimport subprocess\n"
+        "Path('.harness/agent-ran').touch()\n"
+        "Path('README.md').write_text('agent')\n"
+        "Path('local.txt').unlink()\n"
+        "Path('new.txt').touch()\n"
+        "subprocess.run(['git', 'add', 'README.md', 'new.txt'], check=True)\n",
+        encoding="utf-8",
+    )
+    (repo / "verify_sim.py").write_text("raise SystemExit(1)\n", encoding="utf-8")
+    assert main([
+        "run", "--repo", str(repo), "--task", "Edicao reprovada", "--no-isolated",
+        "--no-commit", "--rollback", "--max-retries", "1", "--max-restarts", "0",
+        "--agent-cmd", f'"{sys.executable}" agent_sim.py "{{prompt_file}}"',
+        "--verify", f'"{sys.executable}" verify_sim.py',
+    ]) == 1
+    assert (repo / ".harness/agent-ran").exists()
+    assert path.read_text() == "unstaged"
+    assert subprocess.check_output(["git", "show", ":README.md"], cwd=repo, text=True) == "staged"
+    assert (repo / "local.txt").read_text() == "local"
+    assert not (repo / "new.txt").exists()
+    assert subprocess.check_output(["git", "diff", "--cached", "--name-only"], cwd=repo, text=True).splitlines() == ["README.md"]

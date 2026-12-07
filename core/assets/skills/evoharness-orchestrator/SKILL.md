@@ -84,16 +84,17 @@ During `evoharness run`, enforce the following lifecycle for every task:
 - **Context Budget:** Inject project rule files (`rules_files`), target files, and sanitized previous error logs within `max_context_chars`.
 - **Test first:** For a Spec Kit task without an existing acceptance, the agent authors the test in its own phase. The harness must observe a functional failure before delegating implementation. Reuse the same test across retries and keep it as a regression check.
 - **Deterministic Validation:** Run `fast_check`, task-specific `acceptance_cmd` / `--verify`, and global `verify_suite`.
-- **Run configuration:** Explicit CLI options override their YAML defaults for the current run. Preserve the project YAML when running tasks. The command limit is `timeout_sec + extend_timeout_sec`. Use `--timeout` to override the base and `--extend-timeout` to override the extra seconds.
+- **Run configuration:** Explicit CLI options override their YAML defaults for the current run. Preserve the project YAML when running tasks. The agent limit is `timeout_sec + extend_timeout_sec`. Validation inherits it unless `validation_timeout_sec` or `--validation-timeout` sets an independent limit. Use `--timeout` to override the base and `--extend-timeout` to override the extra seconds.
 - **CLI discovery:** Use `evoharness capabilities --json` to verify the executable version and the `init-repo:1` capability without modifying the project.
 - **Configuration migration:** The CLI reports an outdated config schema when loading run options. Use `evoharness init --migrate-config` to add the schema version and missing defaults to a legacy YAML file while preserving local settings and comments. The configuration schema version is independent of the package version and Git commit recorded in `.harness/version.json`.
 - **Acceptance execution errors:** When a required, authorized test cannot execute during initial validation, give the configured agent one diagnostic attempt. Preserve existing assertions and rerun the same acceptance checks. Continue to implementation on a functional failure and block if required evidence remains inconclusive.
 - **Agent-requested restart:** When `agent_restart` is enabled, use `max_agent_restarts` as the per-task limit. Start again at initial validation with the current files and record each accepted request in the run log.
 - **Internal prerequisites:** Propose an internal task when a separate acceptance can establish a prerequisite for a required criterion. End the parent call before the internal task runs. Use the same `max_internal_tasks` budget for the full chain, and restart the parent at initial validation after the prerequisite passes.
 - **CLI interruption:** Ctrl+C stops the active command tree and the batch, preserves unfinished work for inspection, and records an interrupted task in the run log. Treat exit code 130 as user cancellation.
+- **Timeout recovery:** When a known acceptance applies, verify the candidate after an agent timeout. If validation of a changed isolated candidate times out, use `evoharness run --resume ID --validation-timeout SECONDS` to repeat validation on the preserved tree.
 - **Checkpoint on Pass:** Automatically stage and commit approved implementation changes when configured (`feat(harness): [ID] Title`).
 - **Spec Kit handoff:** Agents and validation commands must preserve `specs/`, `.specs/`, and `.specify/`. Only EvoHarness marks approved checkboxes in the selected checklist. The user's regular agent handles the other Spec Kit steps.
-- **Rollback on Exhausted Retries:** Restore only writable paths from the last Git checkpoint. Keep specification directories and EvoHarness state out of rollback.
+- **Rollback on Exhausted Retries:** Restore writable paths and the Git index to their state at task start in non-isolated mode. Keep specification directories and EvoHarness state out of rollback.
 
 ### 3. Audit & Evolve Rules (`evoharness audit`)
 

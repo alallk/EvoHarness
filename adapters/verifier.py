@@ -13,6 +13,7 @@ import time
 from dataclasses import dataclass
 from hashlib import file_digest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from adapters.process import run_shell
 from adapters.protected_paths import PROTECTED_DIRECTORIES, WRITABLE_PATHSPEC, ProtectedPathError, preserve_specifications
@@ -195,9 +196,11 @@ class Verifier:
                     snapshot[relative.as_posix()] = file_digest(stream, "sha256").hexdigest()
         return snapshot
 
-    def git_output(self, *args: str) -> str:
+    def git_output(self, *args: str, index: Path | None = None, path_input: str | None = None) -> str:
         result = subprocess.run(
             ["git", *args], cwd=self.repo_path, capture_output=True, encoding="utf-8", errors="replace",
+            env={**os.environ, "GIT_INDEX_FILE": str(index)} if index is not None else None,
+            input=path_input,
         )
         if result.returncode:
             raise RuntimeError(result.stderr.strip() or f"Falha em git {args[0]}.")
@@ -266,7 +269,31 @@ class Verifier:
             )
         return commit_res.returncode == 0
 
-    def rollback(self) -> bool:
+    def capture_rollback_point(self) -> tuple[str, str] | None:
+        exists = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"], cwd=self.repo_path, capture_output=True,
+        )
+        if exists.returncode:
+            return None
+        index_tree = self.git_output("write-tree").strip()
+        with TemporaryDirectory(prefix="evoharness-index-") as directory:
+            index = Path(directory) / "index"
+            self.git_output("read-tree", index_tree, index=index)
+            self._stage_writable(index)
+            return index_tree, self.git_output("write-tree", index=index).strip()
+
+    def _stage_writable(self, index: Path) -> None:
+        listed = self.git_output(
+            "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *_GIT_PATHS, index=index,
+        )
+        paths = [f":(literal){path}" for path in listed.split("\0") if path]
+        if paths:
+            self.git_output(
+                "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul",
+                index=index, path_input="\0".join(paths) + "\0",
+            )
+
+    def rollback(self, point: tuple[str, str] | None = None) -> bool:
         """
         <summary>
         Reverte os caminhos graváveis até o último checkpoint e remove
@@ -274,6 +301,24 @@ class Verifier:
         </summary>
         <returns>True se o rollback foi concluído com sucesso.</returns>
         """
+        if point is not None:
+            index_tree, working_tree = point
+            try:
+                current = self.git_output("write-tree").strip()
+                with TemporaryDirectory(prefix="evoharness-index-") as directory:
+                    index = Path(directory) / "index"
+                    self.git_output("read-tree", current, index=index)
+                    # Include files created by the task so restore can remove them.
+                    self._stage_writable(index)
+                    self.git_output(
+                        "restore", f"--source={working_tree}", "--worktree", "--", *_GIT_PATHS, index=index,
+                    )
+                if current != index_tree:
+                    self.git_output("restore", f"--source={index_tree}", "--staged", "--", *_GIT_PATHS)
+                return True
+            except RuntimeError:
+                return False
+
         reset_res = subprocess.run(
             ["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", *_GIT_PATHS],
             cwd=self.repo_path,

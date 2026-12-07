@@ -114,6 +114,11 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
     if type(extra_timeout) is not int or extra_timeout < 0:
         raise ValueError("--extend-timeout e extend_timeout_sec exigem um número inteiro de segundos maior ou igual a zero.")
     timeout_sec += extra_timeout
+    validation_timeout = args.validation_timeout
+    if validation_timeout is None:
+        validation_timeout = file_cfg.get("validation_timeout_sec")
+    if validation_timeout is not None and (type(validation_timeout) is not int or validation_timeout <= 0):
+        raise ValueError("O timeout de validação deve ser um inteiro positivo em segundos.")
     agent_restart = file_cfg.get("agent_restart", file_cfg.get("agent_restart_once", False))
     if type(agent_restart) is not bool:
         raise ValueError("agent_restart deve ser true ou false.")
@@ -152,6 +157,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         max_context_chars=max_context_chars,
         max_log_lines=max_log_lines,
         timeout_sec=timeout_sec,
+        validation_timeout_sec=validation_timeout,
         agent_restart=agent_restart,
         max_agent_restarts=max_agent_restarts,
         max_internal_tasks=max_internal_tasks,
@@ -308,7 +314,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         return _run_tasks(args, repo, file_cfg)
     with project_run_lock(repo):
         if args.resume:
-            return resume_execution(repo, args.resume)
+            return resume_execution(repo, args.resume, validation_timeout=args.validation_timeout)
         return _run_tasks(args, repo, file_cfg)
 
 
@@ -544,7 +550,7 @@ def build_parser() -> argparse.ArgumentParser:
     source_group = run_parser.add_mutually_exclusive_group(required=True)
     source_group.add_argument("--task", type=str, help="Objetivo de uma tarefa única direta.")
     source_group.add_argument("--tasks-file", type=str, help="Caminho para backlog.yaml.")
-    source_group.add_argument("--resume", metavar="ID", help="Recupera uma publicação validada ou um rollback iniciado.")
+    source_group.add_argument("--resume", metavar="ID", help="Retoma validação, publicação ou rollback registrados.")
     source_group.add_argument(
         "--speckit", nargs="?", const="", metavar="CAMINHO",
         help="Arquivo ou diretório do Spec Kit. Sem caminho, usa a feature ativa.",
@@ -568,9 +574,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--keep-runs", type=int, help="Limite de rodadas arquivadas (padrão: 20).")
     run_parser.add_argument("--max-context-chars", type=int, default=None, help="Orçamento máximo de caracteres no prompt.")
     run_parser.add_argument("--timeout", "--timeout-sec", type=int, default=None, help="Timeout por execução em segundos.")
+    run_parser.add_argument("--validation-timeout", type=int, help="Timeout independente por comando de validação.")
     run_parser.add_argument(
         "--extend-timeout", type=int, metavar="SEGUNDOS",
-        help="Acrescenta segundos ao limite de cada chamada ao agente ou comando de validação.",
+        help="Acrescenta segundos ao limite do agente e às verificações que herdam esse limite.",
     )
     run_parser.add_argument("--commit", action=argparse.BooleanOptionalAction, help="Controla commits automáticos ao passar.")
     run_parser.add_argument("--rollback", action=argparse.BooleanOptionalAction, help="Controla rollback automático ao falhar.")

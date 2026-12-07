@@ -90,6 +90,7 @@ class RunConfig:
     <param name="max_log_lines">Limite de linhas mantidas ao sanitizar saídas de erro.</param>
     <param name="max_context_chars">Orçamento máximo de caracteres permitidos no prompt montado.</param>
     <param name="timeout_sec">Tempo limite em segundos para comandos shell e execução do agente.</param>
+    <param name="validation_timeout_sec">Limite independente por verificação. Ausente, herda timeout_sec.</param>
     <param name="auto_commit">Indica se deve criar checkpoint Git automaticamente ao passar.</param>
     <param name="rollback_on_fail">Indica se deve reverter alterações não commitadas após falha total.</param>
     """
@@ -102,6 +103,7 @@ class RunConfig:
     max_log_lines: int = 60
     max_context_chars: int = 32000
     timeout_sec: int = 180
+    validation_timeout_sec: int | None = None
     auto_commit: bool = True
     rollback_on_fail: bool = True
     max_restarts: int = 3

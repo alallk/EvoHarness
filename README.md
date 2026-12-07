@@ -143,6 +143,8 @@ O perfil `host` é o padrão. No Linux com Bubblewrap, `--execution-profile sand
 
 Quando há uma intenção de rollback gravada, `--resume` restaura o checkpoint da tentativa interrompida. Uma execução parcial pode ser retomada com o mesmo ID se o contrato, o commit base, a fonte e a árvore preservada continuarem correspondendo ao registro.
 
+Se a validação de uma candidata isolada atingir o prazo, o EvoHarness preserva a árvore. Execute `evoharness run --resume ID --validation-timeout 600` para repetir o aceite sobre aquela árvore, sem outra chamada ao agente. Se o aceite reprovar, a falha fica registrada para orientar a próxima tentativa de implementação.
+
 Em uma sessão isolada interativa, um comando de aceite fora da allowlist exige aprovação registrada, válida para a tarefa atual. Em execução desassistida ele fica inconclusivo.
 
 No YAML, `dependencies` lista IDs de pré-requisitos e `allowed_paths` lista padrões de caminhos autorizados para o diff isolado. Um critério com `required: false` tem seu resultado registrado e pode permanecer sem evidência. O objetivo da tarefa continua exigindo aceite. Use `--batch-policy skip-dependents` para continuar pelas tarefas independentes ou `--batch-policy fail-fast` para parar na primeira falha.
@@ -190,6 +192,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 |---|---|
 | `timeout_sec` | Segundos por chamada ao agente ou por comando de validação. |
 | `extend_timeout_sec` | Segundos adicionais por comando, com padrão `0`. `--extend-timeout` substitui esse valor na rodada. |
+| `validation_timeout_sec` | Limite opcional e independente por comando de validação. `--validation-timeout` tem precedência. |
 | `max_retries` | Tentativas por rodada, contando a primeira. |
 | `max_restarts` | Rodadas extras depois de um rollback. Use `0` para evitar recomeços. |
 | `agent_restart` | Permite que o agente peça reinícios da tarefa. O padrão é `false`. |
@@ -226,11 +229,11 @@ Quando encontra um pré-requisito indispensável, o agente pode encerrar a chama
 Use opções na linha de comando para mudar os limites de uma única execução:
 
 ```powershell
-evoharness run --speckit --batch-size 1 --timeout 600 `
+evoharness run --speckit --no-isolated --batch-size 1 --timeout 600 `
   --max-retries 3 --max-restarts 0 --no-commit --no-rollback
 ```
 
-Nesse exemplo, o EvoHarness seleciona uma tarefa, tenta até três vezes por rodada e deixa as alterações na pasta para você revisar. O rollback automático usa o último commit como referência para os arquivos graváveis, por isso pode desfazer alterações locais que você ainda não salvou no Git.
+Nesse exemplo, o EvoHarness seleciona uma tarefa, tenta até três vezes por rodada e deixa as alterações na pasta para você revisar. Quando habilitado no modo não isolado, o rollback restaura os arquivos graváveis e o índice ao estado do início da tarefa, incluindo alterações locais que já existiam.
 
 Veja todas as opções em `evoharness run --help` ou consulte o [exemplo de configuração](core/assets/config.example.yaml).
 
@@ -295,22 +298,82 @@ python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
 
+## Gerar o EvoHarness Desktop no Windows
+
+Instale o Microsoft C++ Build Tools com a carga de trabalho **Desenvolvimento para desktop com C++**, o Microsoft Edge WebView2 Runtime e o Rust via rustup com destino MSVC. O arquivo `apps/desktop/rust-toolchain.toml` fixa a versão do Rust. Use as versões de Node.js e npm indicadas em `apps/desktop/package.json`. [Pré-requisitos do Tauri no Windows](https://v2.tauri.app/start/prerequisites/#windows).
+
+Na raiz do repositório, execute no PowerShell.
+
+```powershell
+Set-Location apps/desktop
+npm ci
+npm run tauri -- build --no-bundle -- --locked
+```
+
+O Tauri compila a interface, incorpora os arquivos no aplicativo e grava `apps/desktop/src-tauri/target/release/evoharness-desktop.exe` no diretório padrão do Cargo. `--locked` usa as dependências do `Cargo.lock`. O build gera um executável, com a geração de instaladores desabilitada.
+
+Ainda em `apps/desktop`, abra o executável com `.\src-tauri\target\release\evoharness-desktop.exe`. Para executar tarefas no modo CLI do Desktop, instale o EvoHarness e confirme que `evoharness capabilities --json` funciona no mesmo PowerShell.
+
+| Comando em `apps/desktop` | Quando usar |
+|---|---|
+| `npm run tauri -- dev` | Abre o aplicativo nativo em desenvolvimento, com recarga da interface. |
+| `npm run dev` | Abre o servidor Vite para trabalhar na interface no navegador. As funções nativas do Tauri exigem o aplicativo. |
+| `npm run build` | Verifica o TypeScript e gera os arquivos estáticos da interface em `dist`. |
+| `npm run typecheck` | Verifica os tipos do TypeScript sem gerar arquivos. |
+| `npm test` | Executa os testes unitários da interface sem abrir o aplicativo. |
+| `cargo test --locked --manifest-path src-tauri/Cargo.toml` | Executa os testes Rust sem abrir o aplicativo. |
+| `npm run test:e2e` | Compila a variante de teste e executa o WebDriver em uma sessão gráfica do Windows. |
+
 ## Comandos práticos
 
-Rode os comandos na pasta do projeto onde quer trabalhar. Para usar outra pasta, acrescente `--repo "C:\caminho\do\projeto"` aos comandos do EvoHarness.
+Rode os comandos na pasta do projeto onde quer trabalhar. `init`, `run`, `audit`, `learn` e `clean` também aceitam `--repo "C:\caminho\do\projeto"`.
+
+### Instalação e configuração
 
 | Comando | O que ele faz |
 |---|---|
 | `python -m pip install --upgrade "C:\estudo\ia\EvoHarness"` | Instala ou atualiza o EvoHarness a partir da pasta indicada. |
-| `evoharness capabilities --json` | Identifica a CLI e informa suas capacidades sem alterar o projeto. |
-| `evoharness init` | Prepara o projeto, cria a configuração se faltar e instala o guia do agente. |
-| `evoharness run --speckit --batch-size 3 --plan-only` | Mostra até três tarefas pendentes e a ordem em que serão executadas. |
-| `evoharness run --speckit` | Executa as tarefas pendentes do Spec Kit e para se uma falhar de vez ou ficar bloqueada. |
-| `evoharness run --speckit --batch-size 1 --no-commit --no-rollback` | Executa só uma tarefa e deixa as alterações na pasta para revisão, mesmo se ela falhar. |
+| `evoharness capabilities --json` | Mostra a versão e as capacidades declaradas pela CLI instalada. |
+| `evoharness init` | Cria a configuração se faltar e instala o guia do agente detectado. |
+| `evoharness init --agent codex --verify-suite "python -m pytest -q"` | Instala o guia do Codex e define a suíte ao gerar o YAML. Também aceita `opencode`, `claude` e `all`. |
+| `evoharness init --migrate-config` | Atualiza o esquema da configuração local preservando valores e comentários. |
+| `evoharness init --force` | Sobrescreve a configuração e a skill do agente quando você quer regenerar os arquivos. |
+
+### Escolher tarefas e validações
+
+| Comando | O que ele faz |
+|---|---|
 | `evoharness run --task "Corrigir a soma" --verify "pytest tests/test_soma.py -q"` | Executa uma tarefa avulsa e roda o teste indicado para confirmar o resultado. |
+| `evoharness run --task "Corrigir a soma" --tdd` | Descobre ou cria o aceite da tarefa antes de implementar. O Spec Kit já ativa esse comportamento por padrão. |
 | `evoharness run --tasks-file backlog.yaml` | Executa as tarefas descritas no arquivo YAML. |
+| `evoharness run --speckit` | Executa tarefas pendentes da feature ativa. |
+| `evoharness run --speckit "specs/002-execucao-segura-bandeja/tasks.md" --batch-size 3 --plan-only` | Mostra até três tarefas pendentes do arquivo escolhido e a ordem de execução, sem chamar o agente. |
+| `evoharness run --speckit --batch-size 3 --no-plan-only --batch-policy skip-dependents` | Executa o lote e, após uma falha, pula as dependentes e segue com as independentes. `fail-fast` encerra o lote na falha. |
+
+Use `--fast-check` para lint ou compilação rápida e `--verify-suite` para acrescentar uma suíte global. `--no-tdd` desativa a descoberta ou criação de aceite. `--config` seleciona outro YAML. `--agent-cmd` substitui o comando do agente só naquela execução. `--context` e `--rules` recebem listas de arquivos separadas por vírgula. [Exemplo de configuração](core/assets/config.example.yaml).
+
+### Isolamento, tempo e recuperação
+
+| Comando | O que ele faz |
+|---|---|
+| `evoharness run --speckit --isolated --non-interactive --batch-size 1` | Executa uma tarefa em worktree própria, sem diálogos. Use `--interactive` num terminal para tarefas que exigem revisão humana. |
+| `evoharness run --speckit --no-isolated --batch-size 1 --no-commit --no-rollback` | Executa direto na árvore local e deixa as alterações disponíveis para revisão, mesmo após falha. |
+| `evoharness run --speckit --batch-size 1 --timeout 300 --validation-timeout 900 --max-retries 3 --max-restarts 0` | Dá cinco minutos a cada chamada do agente e quinze a cada comando de validação. Permite até três tentativas contando a inicial e desativa recomeços após rollback. |
+| `evoharness run --resume ID --validation-timeout 1200` | Retoma a execução isolada registrada. Se a validação expirou, verifica o checkpoint preservado sem chamar o agente novamente. |
+
+`--execution-profile host` usa o ambiente da máquina. `--execution-profile sandbox` exige Linux com Bubblewrap e restringe o agente e os comandos de aceite a um ambiente sem rede. `--extend-timeout` acrescenta segundos ao limite do agente e às verificações que herdam esse limite. Os estados de recuperação e as condições de publicação estão descritos no [fluxo de execução](docs/fluxo-de-execucao.md).
+
+### Auditoria e manutenção
+
+| Comando | O que ele faz |
+|---|---|
 | `evoharness audit` | Lê o último log e grava um relatório em `.harness/improvements.md`. |
+| `evoharness audit --run-log ".harness/runs/NOME-DO-LOG.json"` | Audita uma rodada arquivada. Acrescente `--use-llm` para incluir a análise do agente configurado. |
+| `evoharness audit --history` | Consolida padrões de falha no histórico em `.harness/history-audit.md`. |
+| `evoharness audit --benchmark BASE.json CANDIDATO.json CAOS.xml` | Compara duas rodadas equivalentes e verifica os casos de caos no relatório JUnit. |
 | `evoharness learn` | Mostra sugestões baseadas em problemas que se repetiram no histórico. |
+| `evoharness learn --approve test-first-scope` | Aprova a orientação indicada para as próximas rodadas. Use `--revoke test-first-scope` para desativá-la. |
 | `evoharness clean` | Mostra quais arquivos antigos do EvoHarness podem ser removidos. |
 | `evoharness clean --apply` | Remove os arquivos listados pela limpeza, como logs antigos e temporários. |
-| `evoharness run --help` | Mostra todas as opções para executar tarefas. |
+| `evoharness clean --keep-runs 0 --apply` | Remove os logs arquivados e preserva o último log. |
+| `evoharness --help` | Lista os subcomandos. Use `evoharness run --help` ou a opção `--help` no subcomando desejado para ver seus parâmetros. |
