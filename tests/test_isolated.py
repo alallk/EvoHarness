@@ -86,13 +86,20 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
             encoding="utf-8",
         )
     if failure == "rollback":
-        with (repo / "agent.py").open("a", encoding="utf-8") as handle:
-            handle.write(
-                f"marker = Path({str(tmp_path / 'agent-ran')!r})\n"
-                "if not marker.exists():\n"
-                "    marker.touch()\n"
-                "    print('saída fora do envelope')\n"
-            )
+        agent = repo / "agent.py"
+        agent.write_text(
+            "import json\nfrom pathlib import Path\n"
+            f"marker = Path({str(tmp_path / 'agent-ran')!r})\n"
+            "Path('result.txt').write_text('new')\n"
+            "if marker.exists():\n"
+            "    print(json.dumps(dict(status_proposto='alteracao_aplicada', "
+            "arquivos_alterados=['result.txt'], resumo_alteracao='Atualizado', "
+            "hipotese_ou_duvida=None)))\n"
+            "else:\n"
+            "    marker.touch()\n"
+            "    print('resposta sem envelope')\n",
+            encoding="utf-8",
+        )
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "base")
     branch = _git(repo, "branch", "--show-current")
@@ -270,6 +277,31 @@ def test_malformed_json():
         "resumo_alteracao": "Pronto", "hipotese_ou_duvida": None,
     }), {"result.txt"})
     assert stage == "agent_scope"
+
+
+def test_envelope_extracted_from_agent_transcript():
+    envelope = json.dumps({
+        "status_proposto": "alteracao_aplicada", "arquivos_alterados": ["result.txt"],
+        "resumo_alteracao": "Atualizado", "hipotese_ou_duvida": None,
+    })
+    transcript = (
+        "\x1b[0m\n> build · qwen3.8-27b\nVou explorar o repositório.\n"
+        "→ Read tasks.md \n" + json.dumps({"outro": "objeto"}) + "\n" + envelope + "\n"
+    )
+    stage, error = _agent_envelope(transcript, {"result.txt"})
+    assert (stage, error) == ("", "")
+    pretty = (
+        "{\n  \"status_proposto\": \"alteracao_aplicada\",\n"
+        "  \"arquivos_alterados\": [\"result.txt\"],\n"
+        "  \"resumo_alteracao\": \"Atualizado\",\n"
+        "  \"hipotese_ou_duvida\": null\n}"
+    )
+    stage, _ = _agent_envelope("narrativa\n```json\n" + pretty + "\n```\n", {"result.txt"})
+    assert stage == ""
+    stage, _ = _agent_envelope("narrativa\n" + pretty + "\n", {"result.txt"})
+    assert stage == ""
+    stage, _ = _agent_envelope("resultado: pronto\n", {"result.txt"})
+    assert stage == "agent_format"
 
 
 def test_assertion_audit_rejects_trivial_python_test(tmp_path):

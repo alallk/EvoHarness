@@ -222,10 +222,10 @@ class ContextBuilder:
         restart_status = " ou reiniciar_tarefa" if can_restart else ""
         internal_status = f" ou {STATUS}" if internal_tasks_left else ""
         envelope = (
-            '\nResponda exclusivamente com JSON com os campos status_proposto '
+            '\nTermine com o envelope JSON como sua última mensagem, com os campos status_proposto '
             f'(alteracao_aplicada, bloqueio_encontrado, informacao_insuficiente{restart_status}{internal_status}), '
             'arquivos_alterados (lista de caminhos relativos), resumo_alteracao '
-            '(texto curto) e hipotese_ou_duvida (texto ou null).\n'
+            '(texto de até 500 caracteres) e hipotese_ou_duvida (texto de até 500 caracteres ou null).\n'
         )
         if len(rendered) + len(envelope) > config.max_context_chars:
             rendered = rendered.replace(context_text, "Consulte arquivos relevantes no workspace.", 1)

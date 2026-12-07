@@ -70,7 +70,7 @@ Set `max_context_chars` to `12000`-`16000` when running local models on 8 GB VRA
 
 ### 2. Verify Atomic Guarantees
 
-Use `evoharness run --isolated` for a dedicated Git branch and worktree per task. Start from a clean Git tree. Configure the agent to return only the requested JSON envelope. Check the execution record under `.harness/state/` when integration is interrupted. Use `evoharness run --resume ID` to finish publishing a previously validated candidate.
+Use `evoharness run --isolated` for a dedicated Git branch and worktree per task. Start from a clean Git tree. Configure the agent to end with the requested JSON envelope as its final message. Check the execution record under `.harness/state/` when integration is interrupted. Use `evoharness run --resume ID` to finish publishing a previously validated candidate.
 
 Use `--batch-policy skip-dependents` to keep processing independent tasks after a failure. Backlog YAML can declare prerequisites in `dependencies`, allowed diff paths in `allowed_paths`, and optional criteria with `required: false`.
 Mark subjective criteria with `human_review: true` for an interactive isolated run. Use `audit --history` to inspect recurring failures across archived runs.

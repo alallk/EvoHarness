@@ -7,7 +7,6 @@ feedback de erro, checkpoints Git, rollback em caso de falha e registro de telem
 </summary>
 """
 
-import json
 import re
 import time
 from collections.abc import Callable, Iterator
@@ -21,7 +20,7 @@ from adapters.runner import AgentRunner
 from adapters.task_acceptance import detect_task_acceptance, new_test_has_assertion
 from adapters.verifier import CheckResult, Verifier
 from core.context import ContextBuilder, ContextBudgetExceeded
-from core.internal_tasks import InternalTaskProposal, parse_proposal
+from core.internal_tasks import InternalTaskProposal, extract_envelope, parse_proposal
 from core.learning import ProjectLearning, detect_signals
 from core.models import AttemptRecord, CriterionEvidence, RunConfig, Task, TaskResult
 from core.redaction import redact
@@ -44,11 +43,10 @@ class _InternalTaskBlocked(Exception):
 
 
 def _agent_envelope(output: str, changed: set[str], *, can_restart: bool = False) -> tuple[str, str]:
-    try:
-        value = json.loads(output)
-    except ValueError:
+    value = extract_envelope(output)
+    if value is None:
         return "agent_format", "A sessão deve devolver somente o envelope JSON."
-    if not isinstance(value, dict) or set(value) != {
+    if set(value) != {
         "status_proposto", "arquivos_alterados", "resumo_alteracao", "hipotese_ou_duvida",
     }:
         return "agent_format", "O envelope deve conter os quatro campos previstos."

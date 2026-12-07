@@ -127,7 +127,7 @@ evoharness run --isolated --speckit --batch-size 1
 evoharness run --resume ID_DA_EXECUCAO
 ```
 
-`--isolated` exige um repositório Git com commit inicial, branch ativa e árvore limpa. Cada tarefa usa uma branch e uma worktree próprias. O agente encerra com um envelope JSON contendo `status_proposto`, `arquivos_alterados`, `resumo_alteracao` e `hipotese_ou_duvida`. O EvoHarness confere os caminhos com o Git, aplica os limites do diff, executa novamente os aceites sobre a árvore candidata e integra via fast-forward. No Spec Kit, atualiza o checklist depois da integração e mantém a marcação como alteração local.
+`--isolated` exige um repositório Git com commit inicial, branch ativa e árvore limpa. Cada tarefa usa uma branch e uma worktree próprias. O agente encerra com um envelope JSON contendo `status_proposto`, `arquivos_alterados`, `resumo_alteracao` e `hipotese_ou_duvida`; o EvoHarness extrai o último objeto JSON da resposta, tolerando a transcrição que a CLI do agente imprime antes do envelope. O EvoHarness confere os caminhos com o Git, aplica os limites do diff, executa novamente os aceites sobre a árvore candidata e integra via fast-forward. No Spec Kit, atualiza o checklist depois da integração e mantém a marcação como alteração local.
 
 `--non-interactive` também ativa a execução isolada e exige um caminho de validação executável, incluindo descoberta e criação de aceites com `--tdd` ou Spec Kit. Use `{prompt_file}` no comando do agente. O orçamento de contexto é medido em caracteres. Em caso de conflito, consulte o registro em `.harness/state/` e a worktree indicada no relatório. `--resume` recupera a publicação de um candidato já validado, incluindo o checklist e a limpeza da branch.
 

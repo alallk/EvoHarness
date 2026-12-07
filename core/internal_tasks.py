@@ -1,12 +1,59 @@
 """Protocolo de propostas de trabalho interno enviadas pelo agente."""
 
 import json
+import re
 from dataclasses import dataclass
 
 
 STATUS = "tarefa_interna"
 PREFIX = "EVOHARNESS_INTERNAL_TASK "
 ENVELOPE_FIELDS = {"status_proposto", "arquivos_alterados", "resumo_alteracao", "hipotese_ou_duvida"}
+
+_ANSI_RE = re.compile(r"\x1b\[[0-?]*[ -/]*[@-~]")
+_FENCE_RE = re.compile(r"```[A-Za-z0-9]*[ \t]*\n(.*?)\n?```", re.DOTALL)
+
+
+def extract_envelope(output: str) -> dict | None:
+    """Extrai o último objeto JSON da resposta do agente.
+
+    Tolera a transcrição que a CLI do agente imprime em volta do envelope
+    final (narrativa e chamadas de ferramenta). O envelope pode estar em
+    uma única linha compacta, formatado em múltiplas linhas ou dentro de
+    uma cerca de código. Retorna None quando nenhum objeto JSON parseável
+    estiver presente.
+    """
+    text = _ANSI_RE.sub("", output)
+    lines = [line.strip() for line in text.splitlines()]
+    for line in reversed(lines):
+        if line.startswith("{") and line.endswith("}"):
+            try:
+                value = json.loads(line)
+            except ValueError:
+                continue
+            if isinstance(value, dict):
+                return value
+    for block in reversed(_FENCE_RE.findall(text)):
+        try:
+            value = json.loads(block.strip())
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            return value
+    for index in range(len(lines) - 1, -1, -1):
+        if not lines[index].startswith("{"):
+            continue
+        candidate = "\n".join(lines[index:])
+        end = candidate.rfind("}")
+        if end == -1:
+            break
+        try:
+            value = json.loads(candidate[: end + 1])
+        except ValueError:
+            break
+        if isinstance(value, dict):
+            return value
+        break
+    return None
 
 
 @dataclass(frozen=True)
@@ -20,11 +67,8 @@ class InternalTaskProposal:
 
 def parse_proposal(output: str, *, isolated: bool) -> InternalTaskProposal | None:
     if isolated:
-        try:
-            envelope = json.loads(output)
-        except ValueError:
-            return None
-        if not isinstance(envelope, dict) or envelope.get("status_proposto") != STATUS:
+        envelope = extract_envelope(output)
+        if envelope is None or envelope.get("status_proposto") != STATUS:
             return None
         if set(envelope) != ENVELOPE_FIELDS | {STATUS} or envelope["arquivos_alterados"] != []:
             raise ValueError("A proposta deve usar o envelope JSON e declarar zero arquivos alterados.")
