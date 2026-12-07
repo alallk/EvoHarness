@@ -60,7 +60,7 @@ e a evidência disponível.
 
 - [x] T018 Implementar o diálogo de saída com as três escolhas em `apps/desktop/src/features/execution/ExitDialog.tsx` e `apps/desktop/src-tauri/src/domain/tray.rs`. Depende de T005 e T013. **Aceite B19, B20, B21** Diálogo com "deixar rodando", "parar e aguardar" e "cancelar". Cancelar mantém app aberto. Deixar rodando encerra o app, preserva o lock durável, execução continua. Parar e aguardar executa `stop_execution`; sem verificação, não afirma sucesso e volta à escolha.
 - [x] T019 [P] Implementar o comportamento da janela: fechar → bandeja, "Sair" → diálogo ou encerramento em `apps/desktop/src-tauri/src/domain/tray.rs`. Depende de T005. **Aceite B18** `window.close()` esconde a janela. Menu da bandeja: abrir e sair. Sair sem execução encerra. Sair com execução abre diálogo. Reabrir retoma o acompanhamento.
-- [ ] T020 Implementar a integração da bandeja na UI e o evento `desktop://tray-state` em `apps/desktop/src/ipc/execution.rs` e `apps/desktop/src/features/execution/Control.tsx`. Depende de T018 e T019. **Aceite B18–B21** Evento de mudança de estado da bandeja. UI reage à reabertura. Teste nativo em Windows e Linux.
+- [x] T020 Implementar a integração da bandeja na UI e o evento `desktop://tray-state` em `apps/desktop/src/ipc/execution.rs` e `apps/desktop/src/features/execution/Control.tsx`. Depende de T018 e T019. **Aceite B18–B21** Evento de mudança de estado da bandeja. UI reage à reabertura. Teste nativo em Windows e Linux.
 
 ## Fase 5 · Reconciliação na reabertura (US4)
 
@@ -68,7 +68,7 @@ e a evidência disponível.
 uma execução fora do app) e reabri-lo nos três estados possíveis: ainda ativa e
 verificável, resultado terminal verificável e verificação inconclusiva.
 
-- [ ] T021 Implementar o protocolo de reconciliação em `apps/desktop/src-tauri/src/domain/execution_reconciliation.rs`. Depende de T004, T015 e T016. **Aceite B22, B23, B24** Consulta o registro durável e a evidência da integração. Classifica como ativa com identidade da rodada e atividade vigente verificadas, terminal com registro legível vinculado à rodada mesmo sem código de saída, ou inconclusiva se faltar evidência. Exibe indisponibilidade no caso inconclusivo.
+- [x] T021 Implementar o protocolo de reconciliação em `apps/desktop/src-tauri/src/domain/execution_reconciliation.rs`. Depende de T004, T015 e T016. **Aceite B22, B23, B24** Consulta o registro durável e a evidência da integração. Classifica como ativa com identidade da rodada e atividade vigente verificadas, terminal com registro legível vinculado à rodada mesmo sem código de saída, ou inconclusiva se faltar evidência. Exibe indisponibilidade no caso inconclusivo.
 - [ ] T022 [P] Implementar `check_execution_on_reopen` no IPC e conectar ao fluxo de abertura em `apps/desktop/src-tauri/src/ipc/execution.rs` e `apps/desktop/src-tauri/src/domain/tray.rs`. Depende de T021. **Aceite B22–B24** Comando executado na abertura do app após a inicialização. Resultado dirigido à UI de reconciliação.
 - [ ] T023 Implementar a UI de reconciliação em `apps/desktop/src/features/execution/Reconcile.tsx`. Depende de T022. **Aceite B22–B24** Ativa verificável: retoma acompanhamento. Terminal verificável: mostra resultado no histórico. Inconclusiva: exibe indisponível, retoma quando houver evidência.
 
