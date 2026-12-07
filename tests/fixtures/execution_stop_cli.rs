@@ -57,6 +57,16 @@ fn main() {
         );
         return;
     }
+    if args.starts_with(&["init".into(), "--repo".into()]) {
+        fs::create_dir_all(".harness").unwrap();
+        fs::write(".harness/config.yaml", "{}\n").unwrap();
+        fs::write(".harness/version.json", r#"{"version":"0.5.0"}"#).unwrap();
+        fs::write(".gitignore", "/.harness/\n").unwrap();
+        let guide = Path::new(".agents/skills/evoharness-orchestrator");
+        fs::create_dir_all(guide).unwrap();
+        fs::write(guide.join("SKILL.md"), "# Fixture EvoHarness\n").unwrap();
+        return;
+    }
 
     install_handler();
     if args == ["fixture-descendant"] {
@@ -68,6 +78,22 @@ fn main() {
 
     assert_eq!(args.first().map(String::as_str), Some("run"));
     let mode = fs::read_to_string("mode").unwrap();
+    if mode == "resume" {
+        let invocation = format!("{args:?}");
+        if Path::new("cli-interrupted").is_file() {
+            assert_eq!(fs::read_to_string("initial-args").unwrap(), invocation);
+            fs::write("resume-pid.tmp", process::id().to_string()).unwrap();
+            fs::rename("resume-pid.tmp", "resume-pid").unwrap();
+            await_condition(|| {
+                if Path::new("continued-report.json").is_file() {
+                    fs::rename("continued-report.json", ".harness/run_log.json").unwrap();
+                }
+                Path::new("release").is_file() || INTERRUPTED.load(Ordering::Relaxed)
+            });
+            return;
+        }
+        fs::write("initial-args", invocation).unwrap();
+    }
     let descendant = if mode == "active" {
         let child = Command::new(env::current_exe().unwrap())
             .arg("fixture-descendant")
@@ -82,6 +108,17 @@ fn main() {
         assert!(args.windows(2).any(|pair| pair == ["--task-delay", "60"]));
     }
     fs::write("ready", b"").unwrap();
+    if mode == "exit-continuity" {
+        await_condition(|| {
+            if let Ok(token) = fs::read("probe-cli") {
+                fs::write("cli-response", token).unwrap();
+            }
+            Path::new("release").is_file() || INTERRUPTED.load(Ordering::Relaxed)
+        });
+        if !INTERRUPTED.load(Ordering::Relaxed) {
+            return;
+        }
+    }
     await_condition(|| INTERRUPTED.load(Ordering::Relaxed));
     fs::write("cli-interrupted", b"").unwrap();
 
@@ -91,7 +128,7 @@ fn main() {
     if mode == "timeout" {
         await_condition(|| Path::new("release").is_file());
     }
-    if mode != "missing-log" {
+    if !matches!(mode.as_str(), "missing-log" | "exit-continuity") {
         fs::rename("terminal-report.json", ".harness/run_log.json").unwrap();
     }
     process::exit(if mode == "wrong-exit" { 1 } else { 130 });

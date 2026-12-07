@@ -5,6 +5,9 @@ import { Assistant } from './features/onboarding/Assistant';
 import { Projects, ProjectDetails } from './features/projects/Projects';
 import { Preferences, Profiles } from './features/profiles/Profiles';
 import { Recovery } from './features/recovery/Recovery';
+import { Preparation } from './features/execution/Preparation';
+import { Control, useExecutionQuery, hasExecutionEvidence } from './features/execution/Control';
+import { ExitDialog } from './features/execution/ExitDialog';
 import './locales';
 import './styles.css';
 
@@ -63,13 +66,23 @@ export function App() {
   const firstProject = state?.initialAction === 'onboarding' && !projects.length;
   const showAssistant = view === 'assistant' || (!dismissed && firstProject && view !== 'settings' && view !== 'profiles' && view !== 'recovery');
   const open = (id: string) => { setSelected(id); setView('project'); };
+  const queryActive = useCallback(async () => {
+    if (view !== 'project' || forceRecovery) return null;
+    return desktop.getActiveExecution();
+  }, [view, forceRecovery]);
+  const [active, refreshActive] = useExecutionQuery(queryActive);
+  const executionActive = hasExecutionEvidence(active) && active.state === 'active';
+  const activeProject = executionActive
+    ? projects.find((entry) => entry.status === 'registered' && entry.id === active.projectId)
+    : undefined;
 
   return (
     <main className="shell">
+      <ExitDialog />
       <header className="top">
         <h1>EvoHarness Desktop</h1>
         <nav aria-label={t('nav.label')}>
-          <button className="nav" aria-current={view === 'projects' ? 'page' : undefined} onClick={() => { setView('projects'); void refresh(); }}>{t('nav.projects')}</button>
+          <button className="nav" aria-current={view === 'projects' ? 'page' : undefined} onClick={() => { firstLoad.current = false; setView('projects'); void refresh(); }}>{t('nav.projects')}</button>
           <button className="nav" aria-current={view === 'settings' ? 'page' : undefined} onClick={() => setView('settings')}>{t('nav.settings')}</button>
           <button className="nav" aria-current={view === 'recovery' ? 'page' : undefined} onClick={() => setView('recovery')}>{t('nav.recovery')}</button>
         </nav>
@@ -92,6 +105,20 @@ export function App() {
               setDismissed(false); setRemovalPending([]); setSelected(undefined); setView('projects'); void refresh();
             }} />
             <button className="secondary" onClick={() => setView('profiles')}>{t('profile.title')}</button>
+            {executionActive && <div className="notice">
+              <p role="status">{t('error.execution_active')}</p>
+              {activeProject && activeProject.id !== current.id && <button className="secondary"
+                onClick={() => open(activeProject.id)}>{t('control.follow')}</button>}
+            </div>}
+            <Control key={current.id} project={current}
+              anotherActive={executionActive && active.projectId !== current.id}
+              onExecutionChanged={refreshActive} />
+            {current.mode === 'cli' && <Preparation
+              key={JSON.stringify([current.id, current.revision, current.scope, state.settingsRevision])}
+              project={current}
+              blocked={executionActive}
+              onExecutionChanged={refreshActive}
+            />}
           </>
           : <Projects items={projects} open={open} add={() => setView('assistant')} refresh={() => void refresh()} onRemovalPending={setRemovalPending} />)}
       </div>

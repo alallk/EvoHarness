@@ -1,4 +1,13 @@
 const COMMANDS: &[&str] = &[
+    "prepare_execution",
+    "start_execution",
+    "stop_execution",
+    "request_exit",
+    "confirm_exit",
+    "resume_execution",
+    "get_execution_status",
+    "get_active_execution",
+    "list_execution_history",
     "get_app_state",
     "list_recovery_issues",
     "list_recovery_options",

@@ -39,6 +39,8 @@ pub struct PreparedExecution {
     pub task_source_args: Vec<String>,
     #[serde(skip)]
     pub executable: Option<PathBuf>,
+    #[serde(skip)]
+    cli_status: CapabilityStatus,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -217,7 +219,14 @@ impl Desktop {
                 })
                 .collect(),
             forwarded_summary: result.forwarded_summary,
-            preview: result.preview.unwrap_or_default(),
+            preview: result.preview.map_or_else(String::new, |preview| {
+                let destination = preview_arg(&context.project.path.to_string_lossy());
+                preview.replacen(
+                    "evoharness run",
+                    &format!("evoharness run --project {destination}"),
+                    1,
+                )
+            }),
             warnings: result
                 .warnings
                 .into_iter()
@@ -233,6 +242,7 @@ impl Desktop {
                 .map(|arg| (*arg).to_owned())
                 .collect(),
             executable,
+            cli_status: cli.clone(),
         };
         if preparation.block_reason.is_none() {
             let id = self
@@ -271,6 +281,14 @@ impl Desktop {
             .preparations
             .confirm(id, now, |_, _| Ok(context.binding))
             .map_err(|_| OnboardingError::ProposalInvalid)?;
+        if preparation.executable.is_some() {
+            let inspection = cli::inspect(context.settings.cli_path.as_deref(), INSPECT_TIMEOUT);
+            if inspection.executable != preparation.executable
+                || inspection.status != preparation.cli_status
+            {
+                return Err(OnboardingError::ProposalInvalid);
+            }
+        }
         preparation.preparation_id = id.to_string();
         Ok((preparation, context.project.path))
     }
@@ -476,19 +494,21 @@ fn command_preview(forwarded: &[ForwardedOption], task_source_args: &[&str]) -> 
     }
     if let [flag, values @ ..] = task_source_args {
         args.push((*flag).to_owned());
-        for value in values {
-            let masked = mask_credentials(value);
-            if masked
-                .chars()
-                .all(|ch| ch.is_alphanumeric() || "-._/\\".contains(ch))
-            {
-                args.push(masked);
-            } else {
-                args.push(format!("{masked:?}"));
-            }
-        }
+        args.extend(values.iter().map(|value| preview_arg(value)));
     }
     args.join(" ")
+}
+
+fn preview_arg(value: &str) -> String {
+    let masked = mask_credentials(value);
+    if masked
+        .chars()
+        .all(|ch| ch.is_alphanumeric() || "-._/\\:".contains(ch))
+    {
+        masked
+    } else {
+        format!("{masked:?}")
+    }
 }
 
 fn mask_credentials(value: &str) -> String {

@@ -24,6 +24,9 @@ pub struct Desktop {
         super::consent::Consent<super::execution_preparation::PreparedExecution>,
     pub(crate) execution_process:
         std::sync::Mutex<Option<crate::integrations::execution::ExecutionProcess>>,
+    pub(super) execution_invocations: std::sync::Mutex<
+        std::collections::HashMap<String, super::execution_control::ExecutionInvocation>,
+    >,
     base: Option<PathBuf>,
     storage: Result<Storage, RootError>,
 }
@@ -74,6 +77,7 @@ impl Desktop {
             proposals: Default::default(),
             preparations: Default::default(),
             execution_process: Default::default(),
+            execution_invocations: Default::default(),
         }
     }
 

@@ -91,10 +91,31 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 | MEL-03.3 | Configuração e prévia da execução | Projetos novos começam com perfil global. Ao ativar o perfil local pela primeira vez, o app copia os valores globais vigentes. O perfil local permanece independente e reaparece se for reativado. Na preparação de uma execução, o app explica flags compatíveis, valida parâmetros e dependências e mostra um resumo e a prévia do comando com segredos ocultos. Opções incompatíveis ficam preservadas e inativas. A configuração usa os controles da interface. |
 | MEL-03.4 | Execução, parada e bandeja | O app aceita uma execução ativa por vez entre os projetos e oferece acesso ao acompanhamento quando outra for solicitada. A parada e a retomada são delegadas ao EvoHarness. Fechar a janela mantém o acompanhamento na bandeja. Ao sair com execução ativa, o usuário pode deixá-la rodando, solicitar parada segura e aguardar, ou cancelar. Ao reabrir, o app recupera o estado disponível e retoma o acompanhamento verificável. |
 
+Na MEL-03.3, a tela do projeto em modo CLI já oferece a seleção da fonte das tarefas, o
+resumo com origem e encaminhamento e a prévia mascarada. A confirmação usa o identificador
+da preparação, e o Desktop revalida a compatibilidade da CLI antes de iniciar.
+
 Na MEL-03.4, o controle de execução do Desktop já consulta a evidência vigente da Skill nos
 projetos cadastrados. Uma atividade Skill verificável bloqueia a reserva CLI e identifica o
 projeto e a rodada para acompanhamento. Quando há evidências conflitantes, a consulta global
 indica indisponibilidade.
+
+O IPC do Desktop já consulta o estado por projeto, a execução ativa global e o histórico
+terminal do projeto. O histórico aceita um limite e retorna as rodadas verificadas mais
+recentes primeiro. A configuração e as saídas brutas dos relatórios ficam fora dos DTOs.
+
+O acompanhamento já mostra tarefa, etapa, tentativas e resultados conforme a evidência disponível.
+Uma execução ativa bloqueia um novo início e permite abrir o acompanhamento do projeto ativo.
+No modo CLI, a interface delega a parada segura e a retomada ao EvoHarness e informa se o resultado
+foi verificado. A parada durante uma pausa informa que nenhuma nova tarefa foi iniciada.
+
+O Desktop já mantém a janela oculta ao fechar e oferece **Abrir janela** e **Sair** na
+bandeja. **Sair** encerra o aplicativo quando a consulta confirma que não há execução ativa.
+Com execução ativa, o diálogo oferece **Deixar rodando**, **Parar e aguardar** e **Cancelar**.
+Se o resultado da parada for inconclusivo, o diálogo informa que a parada não foi verificada
+e volta a oferecer as três escolhas. Enquanto o Desktop está aberto, o código de saída
+da CLI iniciada por ele confirma o fim do processo e libera a execução ativa.
+A reconciliação ao reiniciar o Desktop segue prevista.
 | MEL-03.5 | Dashboard e histórico | Exibe estado do projeto, modo, tarefas e etapas, validações, erros, bloqueios, tentativas, arquivos alterados, linha do tempo e histórico. Modelo, provedor, duração e tokens aparecem quando a origem os disponibiliza. Dados sem evidência são apresentados como indisponíveis. O dashboard inicial usa as informações já expostas pelo EvoHarness e incorpora métricas adicionais à medida que MEL-01 e MEL-02 avançarem. |
 | MEL-03.6 | Notificações | O perfil ativo escolhe um canal, dentro do app ou no sistema operacional. Cada tipo de evento pode ser ligado ou desligado. Por padrão, início, conclusão, falha, bloqueio e decisão necessária ficam ativos, e avisos de conclusão por tarefa ficam desativados. A lista interna ordena dos mais recentes aos mais antigos. No canal interno, permite marcar itens como lidos individualmente ou em lote. No canal do sistema, os itens aparecem como lidos. Ao reabrir, eventos verificáveis entram na lista, sem disparos retroativos no desktop. |
 | MEL-03.7 | Dados, migrações e perfis portáveis | Os dados próprios do app ficam em YAML versionado fora dos repositórios, sem sincronização automática. Migrações criam backup, validam o resultado e preservam valores existentes. Novas opções entram com seus padrões. YAML inválido é preservado e pode ser recuperado a partir de uma cópia válida. Os padrões são 10 backups e 90 dias de histórico, com retenção configurável. A importação valida e mostra diferenças antes de substituir o perfil. A exportação omite segredos por padrão e exige confirmação para incluí-los. |

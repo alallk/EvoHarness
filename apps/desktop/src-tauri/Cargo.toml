@@ -15,7 +15,7 @@ serde = { version = "=1.0.228", features = ["derive"] }
 serde_json = "=1.0.154"
 serde_yaml = "=0.9.34"
 sha2 = "=0.10.9"
-tauri = { version = "=2.13.0", features = [] }
+tauri = { version = "=2.13.0", features = ["tray-icon"] }
 tauri-plugin-wdio-webdriver = { version = "=2.0.0-next.1", optional = true }
 tempfile = "=3.27.0"
 time = { version = "=0.3.47", features = ["serde", "parsing", "formatting"] }

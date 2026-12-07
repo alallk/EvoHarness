@@ -37,7 +37,7 @@ export type CliInspection = {
 } & (
   | { kind: 'absent' | 'incompatible' }
   | { kind: 'invocation_error'; detail: InvocationFailure }
-  | { kind: 'usable'; detail: { version: string } }
+  | { kind: 'usable'; detail: { version: string; capabilities?: string[] } }
 );
 
 export type SkillActivity =
@@ -107,9 +107,37 @@ function isStateEvent(value: unknown): value is StateEvent {
       || (typeof event.projectId === 'string' && /^[a-f0-9]{32}$/.test(event.projectId)));
 }
 
+export interface ExecutionStatus {
+  projectId: string;
+  runId: string | null;
+  state: 'active' | 'completed' | 'failed' | 'interrupted' | 'unavailable';
+  evidenceSource: string;
+  currentTask: { taskId: string; taskTitle: string; state: string } | null;
+  currentPhase: string | null;
+  attempts: { attempt: number; passed: boolean; phase: string | null; stageFailed: string | null }[] | null;
+  results: { taskId: string; status: string }[] | null;
+}
+
+export type ExitChoice = 'leave_running' | 'stop_and_wait' | 'cancel';
+type ExitDecision = 'choice_pending' | 'exiting' | 'cancelled' | 'unverified' | 'leave_running_failed';
+
 export const desktop = {
+  requestExit: () => invoke<ExitDecision>('request_exit'),
+  confirmExit: (choice: ExitChoice) => invoke<ExitDecision>('confirm_exit', { choice }),
+  onExitChoice: (open: () => void) => listen('desktop://exit-choice', open),
+  getActiveExecution: () => invoke<ExecutionStatus | null>('get_active_execution'),
+  getExecutionStatus: (projectId: string) => invoke<ExecutionStatus>('get_execution_status', { projectId }),
+  listExecutionHistory: (projectId: string) => invoke<ExecutionStatus[]>('list_execution_history', { projectId }),
+  stopExecution: (projectId: string) => invoke<{
+    verified: boolean;
+    outcome: 'TaskInterrupted' | 'PauseInterrupted' | 'Unverified';
+    details: string | null;
+  }>('stop_execution', { projectId }),
+  resumeExecution: (projectId: string) => invoke<{ verified: boolean }>('resume_execution', { projectId }),
   prepareExecution: (projectId: string, overrides?: ExecutionOverrides, taskSource?: TaskSource) =>
     invoke<ExecutionPreparation>('prepare_execution', { projectId, overrides, taskSource }),
+  startExecution: (projectId: string, preparationId: string) =>
+    invoke<{ runId: string; pid: number }>('start_execution', { projectId, preparationId }),
   getAppState: () => invoke<AppState>('get_app_state'),
   validateProjectPath: (path: string, projectId?: string) => invoke<PathValidation>('validate_project_path', {
     input: projectId ? { path, purpose: 'move', projectId } : { path, purpose: 'register' },

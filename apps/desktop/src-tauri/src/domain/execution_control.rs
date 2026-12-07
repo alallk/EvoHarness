@@ -1,12 +1,15 @@
 use super::onboarding::{Desktop, OnboardingError, catalog_target, read_project};
 use crate::integrations::{
-    execution::{ExecutionProcess, running_since},
+    execution::{
+        ExecutionProcess, ExecutionStatus as QueryStatus, ResultEvidence, TaskOutcome,
+        running_since, terminal_reports,
+    },
     project_path::ProjectPath,
-    skill::{self, SkillActivity},
+    skill::{self, RunState, SkillActivity},
 };
 use crate::storage::{
     atomic::{Revision, Storage, StorageError, Transaction},
-    documents::{Catalog, CatalogState, Document, Mode},
+    documents::{Catalog, CatalogState, Document, Mode, RepositoryIdentity},
     execution_documents::{
         EXECUTION_STATE_FILENAME, ExecutionLock, ExecutionState, ExecutionStateLock,
         ExecutionStatus,
@@ -14,10 +17,12 @@ use crate::storage::{
     root::StorageRoot,
 };
 use std::{
+    ffi::OsString,
     fs,
     path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::Duration,
+    thread,
+    time::{Duration, Instant},
 };
 use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 
@@ -53,6 +58,20 @@ pub struct StopResult {
     pub details: Option<String>,
 }
 
+#[derive(Debug, serde::Serialize)]
+pub struct ResumeResult {
+    pub verified: bool,
+}
+
+pub(super) struct ExecutionInvocation {
+    executable: PathBuf,
+    project_path: PathBuf,
+    identity: RepositoryIdentity,
+    args: Vec<OsString>,
+    run_id: String,
+    interrupted: Option<StopReport>,
+}
+
 impl From<StopOutcome> for StopResult {
     fn from(outcome: StopOutcome) -> Self {
         Self {
@@ -75,23 +94,53 @@ impl Desktop {
         let (prepared, project_path) = self
             .confirm_execution_preparation(&transaction, project_id, preparation_id, now)
             .map_err(StartError::Preparation)?;
-        let executable = prepared.executable.ok_or(StartError::Spawn)?;
-        let mut command = Command::new(executable);
+        let project = read_project(&transaction, project_id).map_err(StartError::Preparation)?;
+        let mut args = vec![
+            "run".into(),
+            "--project".into(),
+            project_path.clone().into(),
+        ];
+        for option in prepared.forwarded_summary {
+            args.push(option.flag.into());
+            if option.name != "auto_calibration" {
+                args.push(option.value.into());
+            }
+        }
+        args.extend(prepared.task_source_args.into_iter().map(OsString::from));
+        let invocation = ExecutionInvocation {
+            executable: prepared.executable.ok_or(StartError::Spawn)?,
+            project_path,
+            identity: project.identity,
+            args,
+            run_id: uuid::Uuid::new_v4().to_string(),
+            interrupted: None,
+        };
+        let mut invocations = self
+            .execution_invocations
+            .lock()
+            .map_err(|_| StartError::Unverified)?;
+        let lock = self.launch_execution(&transaction, project_id, &invocation)?;
+        invocations.insert(project_id.to_owned(), invocation);
+        publish_active(&transaction, &lock)?;
+        Ok(ExecutionStarted {
+            run_id: lock.run_id,
+            pid: lock.cli_pid.ok_or(StartError::Unverified)?,
+        })
+    }
+
+    fn launch_execution(
+        &self,
+        transaction: &Transaction<'_>,
+        project_id: &str,
+        invocation: &ExecutionInvocation,
+    ) -> Result<ExecutionLock, StartError> {
+        let mut command = Command::new(&invocation.executable);
         command
-            .current_dir(&project_path)
-            .arg("run")
-            .arg("--project")
-            .arg(&project_path)
+            .current_dir(&invocation.project_path)
+            .args(&invocation.args)
             .stdin(Stdio::null())
             .stdout(Stdio::null())
             .stderr(Stdio::null());
-        for option in prepared.forwarded_summary {
-            command.arg(option.flag);
-            if option.name != "auto_calibration" {
-                command.arg(option.value);
-            }
-        }
-        command.args(prepared.task_source_args);
 
         let mut process_slot = self
             .execution_process
@@ -100,8 +149,10 @@ impl Desktop {
         let mut lock = ExecutionLock::new(
             std::process::id(),
             project_id.to_owned(),
-            uuid::Uuid::new_v4().to_string(),
-            now.format(&Rfc3339).map_err(|_| StartError::Unverified)?,
+            invocation.run_id.clone(),
+            OffsetDateTime::now_utc()
+                .format(&Rfc3339)
+                .map_err(|_| StartError::Unverified)?,
         );
         let path = Path::new(LOCK_FILE);
         let pending = lock.encode().map_err(StorageError::from)?;
@@ -111,7 +162,7 @@ impl Desktop {
             lock.cli_pid = Some(process.id());
             lock.cli_started_at = Some(running_since(process.id()).ok_or(StartError::Unverified)?);
             let bytes = lock.encode().map_err(StorageError::from)?;
-            publish_index(&transaction, path, Some(Revision::of(&pending)), &bytes)?;
+            publish_index(transaction, path, Some(Revision::of(&pending)), &bytes)?;
             Ok::<_, StartError>(process)
         };
         let process = match launch() {
@@ -121,14 +172,8 @@ impl Desktop {
                 return Err(error);
             }
         };
-        let pid = process.id();
         *process_slot = Some(process);
-        // The lock and the process remain available for reconciliation if the index fails.
-        publish_active(&transaction, &lock)?;
-        Ok(ExecutionStarted {
-            run_id: lock.run_id,
-            pid,
-        })
+        Ok(lock)
     }
 
     pub fn stop_execution(
@@ -167,7 +212,10 @@ impl Desktop {
         if !path.matches(&project.identity) {
             return unverified();
         }
-        let Some(outcome) = stop_outcome(path.path(), &lock) else {
+        let Some(report) = StopReport::read(path.path(), &lock) else {
+            return unverified();
+        };
+        let Some(outcome) = report.stop_outcome() else {
             return unverified();
         };
         let mut state = ExecutionState::new(lock.project_id);
@@ -179,14 +227,95 @@ impl Desktop {
         drop(slot);
         let transaction = self.transaction()?;
         confirm_completion(&transaction, &state)?;
+        if let Ok(mut invocations) = self.execution_invocations.lock() {
+            if let Some(invocation) = invocations.get_mut(project_id).filter(|invocation| {
+                Some(invocation.run_id.as_str()) == state.run_id.as_deref()
+                    && path.matches(&invocation.identity)
+            }) {
+                invocation.interrupted = Some(report);
+            }
+        }
         if let Ok(mut slot) = self.execution_process.lock() {
             *slot = None;
         }
         Ok(outcome.into())
     }
+
+    pub fn resume_execution(
+        &self,
+        project_id: &str,
+        timeout: Duration,
+    ) -> Result<ResumeResult, StartError> {
+        let unverified = Ok(ResumeResult { verified: false });
+        let transaction = self.transaction().map_err(StartError::Preparation)?;
+        check_slot(&transaction, running_since)?;
+        let project = read_project(&transaction, project_id).map_err(StartError::Preparation)?;
+        let mut invocations = self
+            .execution_invocations
+            .lock()
+            .map_err(|_| StartError::Unverified)?;
+        let Some(invocation) = invocations.get_mut(project_id) else {
+            return unverified;
+        };
+        let Some(previous) = invocation.interrupted.as_ref() else {
+            return unverified;
+        };
+        let state = transaction
+            .read(&index_path(project_id))?
+            .and_then(|bytes| ExecutionState::decode(&bytes).ok());
+        if !state.is_some_and(|state| {
+            state.project_id == project_id
+                && state.status == ExecutionStatus::Interrupted
+                && state.run_id.as_deref() == Some(invocation.run_id.as_str())
+        }) || project.mode != Mode::Cli
+            || project.path != invocation.project_path
+            || project.identity != invocation.identity
+            || !ProjectPath::inspect(&project.path)
+                .is_ok_and(|path| path.matches(&project.identity))
+            || StopReport::read_current(&project.path).as_ref() != Some(previous)
+        {
+            return unverified;
+        }
+
+        let interrupted_run_id =
+            std::mem::replace(&mut invocation.run_id, uuid::Uuid::new_v4().to_string());
+        let lock = match self.launch_execution(&transaction, project_id, invocation) {
+            Ok(lock) => lock,
+            Err(error) => {
+                invocation.run_id = interrupted_run_id;
+                return Err(error);
+            }
+        };
+        let previous = invocation
+            .interrupted
+            .take()
+            .ok_or(StartError::Unverified)?;
+        publish_active(&transaction, &lock)?;
+        drop(invocations);
+        drop(transaction);
+
+        let pid = lock.cli_pid.ok_or(StartError::Unverified)?;
+        let started = Instant::now();
+        loop {
+            if running_since(pid) != lock.cli_started_at {
+                return unverified;
+            }
+            if StopReport::read(&project.path, &lock)
+                .is_some_and(|report| report.continues(&previous))
+                && running_since(pid) == lock.cli_started_at
+            {
+                return Ok(ResumeResult { verified: true });
+            }
+            let remaining = timeout.saturating_sub(started.elapsed());
+            if remaining.is_zero() {
+                return unverified;
+            }
+            thread::sleep(remaining.min(Duration::from_millis(20)));
+        }
+    }
 }
 
-#[derive(serde::Deserialize)]
+#[derive(PartialEq, serde::Deserialize)]
 struct StopReport {
     schema_version: u32,
     run_id: String,
@@ -195,54 +324,96 @@ struct StopReport {
     results: Vec<StopTask>,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(PartialEq, serde::Deserialize)]
 struct StopSummary {
     total_tasks: usize,
     passed_tasks: usize,
     interrupted_tasks: usize,
 }
 
-#[derive(serde::Deserialize)]
+#[derive(PartialEq, serde::Deserialize)]
 struct StopTask {
-    status: String,
+    status: TaskOutcome,
+    task_id: Option<String>,
+    attempts: Option<Vec<serde_json::Value>>,
 }
 
-fn stop_outcome(project_path: &Path, lock: &ExecutionLock) -> Option<StopOutcome> {
-    let bytes = fs::read(project_path.join(".harness").join("run_log.json")).ok()?;
-    let report: StopReport = serde_json::from_slice(&bytes).ok()?;
-    let recorded = timestamp(&report.timestamp_utc)?;
-    let started = timestamp(&lock.started_at)?;
-    if report.schema_version != 1
-        || report.run_id.trim().is_empty()
-        || recorded < started
-        || recorded > OffsetDateTime::now_utc()
-        || report.summary.total_tasks != report.results.len()
-        || report.summary.passed_tasks
-            != report
-                .results
-                .iter()
-                .filter(|task| task.status == "PASSED")
-                .count()
-        || report.results.iter().any(|task| {
-            !matches!(
-                task.status.as_str(),
-                "PASSED" | "FAILED" | "BLOCKED" | "PARTIAL" | "SKIPPED" | "INTERRUPTED"
-            )
-        })
-    {
-        return None;
+impl StopReport {
+    fn read_current(project_path: &Path) -> Option<Self> {
+        let bytes = fs::read(project_path.join(".harness").join("run_log.json")).ok()?;
+        serde_json::from_slice(&bytes).ok()
     }
-    let interrupted = report
-        .results
-        .iter()
-        .filter(|task| task.status == "INTERRUPTED")
-        .count();
-    match (interrupted, report.summary.interrupted_tasks) {
-        (1, 1) if report.results.last()?.status == "INTERRUPTED" => {
-            Some(StopOutcome::TaskInterrupted)
+
+    fn read(project_path: &Path, lock: &ExecutionLock) -> Option<Self> {
+        let report = Self::read_current(project_path)?;
+        let recorded = timestamp(&report.timestamp_utc)?;
+        let started = timestamp(&lock.started_at)?;
+        if report.schema_version != 1
+            || report.run_id.trim().is_empty()
+            || recorded < started
+            || recorded > OffsetDateTime::now_utc()
+            || report.summary.total_tasks != report.results.len()
+            || report.summary.passed_tasks
+                != report
+                    .results
+                    .iter()
+                    .filter(|task| task.status == TaskOutcome::Passed)
+                    .count()
+            || report.summary.interrupted_tasks
+                != report
+                    .results
+                    .iter()
+                    .filter(|task| task.status == TaskOutcome::Interrupted)
+                    .count()
+        {
+            return None;
         }
-        (0, 0) if !report.results.is_empty() => Some(StopOutcome::PauseInterrupted),
-        _ => None,
+        Some(report)
+    }
+
+    fn stop_outcome(&self) -> Option<StopOutcome> {
+        match self.summary.interrupted_tasks {
+            1 if self.results.last()?.status == TaskOutcome::Interrupted => {
+                Some(StopOutcome::TaskInterrupted)
+            }
+            0 if !self.results.is_empty() => Some(StopOutcome::PauseInterrupted),
+            _ => None,
+        }
+    }
+
+    fn continues(&self, previous: &Self) -> bool {
+        if self.run_id == previous.run_id
+            || timestamp(&self.timestamp_utc) <= timestamp(&previous.timestamp_utc)
+            || self.results.iter().any(|task| {
+                task.task_id
+                    .as_deref()
+                    .is_none_or(|id| id.trim().is_empty())
+                    || task.attempts.is_none()
+            })
+        {
+            return false;
+        }
+        match previous.stop_outcome() {
+            Some(StopOutcome::PauseInterrupted) => {
+                self.results.len() > previous.results.len()
+                    && self.results.starts_with(&previous.results)
+            }
+            Some(StopOutcome::TaskInterrupted) => {
+                let Some((interrupted, completed)) = previous.results.split_last() else {
+                    return false;
+                };
+                self.results.starts_with(completed)
+                    && self.results.get(completed.len()).is_some_and(|next| {
+                        next.task_id == interrupted.task_id
+                            && matches!((&next.attempts, &interrupted.attempts),
+                                (Some(next_attempts), Some(prior_attempts))
+                                    if next_attempts.starts_with(prior_attempts)
+                                        && (next.status != interrupted.status
+                                            || next_attempts.len() > prior_attempts.len()))
+                    })
+            }
+            _ => false,
+        }
     }
 }
 
@@ -279,6 +450,222 @@ impl From<StorageError> for StartError {
     fn from(error: StorageError) -> Self {
         Self::Storage(error)
     }
+}
+
+impl Desktop {
+    pub(super) fn can_exit_without_confirmation(&self) -> bool {
+        self.active_execution_status().is_ok_and(|active| active.is_none())
+    }
+
+    fn reconcile_natural_exit(&self, transaction: &Transaction<'_>) -> Result<bool, StorageError> {
+        let Some(lock) = transaction
+            .read(Path::new(LOCK_FILE))?
+            .and_then(|bytes| ExecutionLock::decode(&bytes).ok())
+            .filter(|lock| lock.app_pid == std::process::id())
+        else {
+            return Ok(false);
+        };
+        let Ok(mut slot) = self.execution_process.try_lock() else {
+            return Ok(false);
+        };
+        let Some(process) = slot
+            .as_mut()
+            .filter(|process| Some(process.id()) == lock.cli_pid)
+        else {
+            return Ok(false);
+        };
+        // A requested stop still requires its own terminal report.
+        let Ok(Some(code)) = process.natural_exit_code() else {
+            return Ok(false);
+        };
+        let mut state = ExecutionState::new(lock.project_id);
+        state.run_id = Some(lock.run_id);
+        state.status = if code == 0 {
+            ExecutionStatus::Completed
+        } else {
+            ExecutionStatus::Failed
+        };
+        state.started_at = Some(lock.started_at);
+        state.finished_at = OffsetDateTime::now_utc().format(&Rfc3339).ok();
+        state.exit_code = Some(code);
+        confirm_completion(transaction, &state)?;
+        *slot = None;
+        Ok(true)
+    }
+
+    pub(super) fn leave_execution_running(&self) -> bool {
+        self.execution_process.try_lock().is_ok_and(|mut slot| {
+            slot.as_mut()
+                .is_none_or(|process| process.leave_running().is_ok())
+        })
+    }
+
+    pub(crate) fn active_execution_status(&self) -> Result<Option<QueryStatus>, StartError> {
+        let transaction = self.transaction().map_err(StartError::Preparation)?;
+        let observed = active_execution(&transaction, running_since);
+        let active = if self.reconcile_natural_exit(&transaction)? {
+            active_execution(&transaction, running_since)
+        } else {
+            observed
+        };
+        let Some(active) = active? else {
+            return Ok(None);
+        };
+        if active.cli_lock.is_some() {
+            let project =
+                read_project(&transaction, &active.project_id).map_err(StartError::Preparation)?;
+            if !ProjectPath::inspect(&project.path)
+                .is_ok_and(|path| path.matches(&project.identity))
+            {
+                return Err(StartError::Unverified);
+            }
+        }
+        Ok(Some(active_status(active)))
+    }
+
+    pub(crate) fn execution_status(
+        &self,
+        project_id: &str,
+    ) -> Result<QueryStatus, OnboardingError> {
+        let transaction = self.transaction()?;
+        let project = read_project(&transaction, project_id)?;
+        let unavailable = || QueryStatus::new(project_id, None, "unavailable", "unavailable");
+        let Ok(path) = ProjectPath::inspect(&project.path) else {
+            return Ok(unavailable());
+        };
+        if !path.matches(&project.identity) {
+            return Ok(unavailable());
+        }
+        if project.mode == Mode::Skill {
+            return Ok(
+                match skill::inspect(path.path(), path.identity(), OffsetDateTime::now_utc()) {
+                    SkillActivity::Active { run_id } => {
+                        QueryStatus::new(project_id, Some(run_id), "active", "skill")
+                    }
+                    SkillActivity::Historical { run_id, state } => terminal_reports(
+                        project_id,
+                        path.path(),
+                        None,
+                        Some((&run_id, terminal_skill_state(state))),
+                    )
+                    .into_iter()
+                    .find(|status| status.is_run(&run_id))
+                    .unwrap_or_else(unavailable),
+                    SkillActivity::Unavailable => unavailable(),
+                },
+            );
+        }
+        let observed = cli_execution(&transaction, running_since);
+        if !self.reconcile_natural_exit(&transaction)?
+            && let Ok(Some(active)) = observed
+            && active.project_id == project_id
+        {
+            return Ok(active_status(active));
+        }
+        let stored = transaction.read(&index_path(project_id))?;
+        let Some(state) = stored
+            .as_deref()
+            .and_then(|bytes| ExecutionState::decode(bytes).ok())
+        else {
+            return Ok(unavailable());
+        };
+        let terminal = match state.status {
+            ExecutionStatus::Completed => "completed",
+            ExecutionStatus::Failed => "failed",
+            ExecutionStatus::Interrupted => "interrupted",
+            _ => return Ok(unavailable()),
+        };
+        if state.project_id != project_id
+            || !state
+                .run_id
+                .as_deref()
+                .is_some_and(|id| uuid::Uuid::parse_str(id).is_ok())
+            || state.finished_at.as_deref().and_then(timestamp) > Some(OffsetDateTime::now_utc())
+        {
+            return Ok(unavailable());
+        }
+        let mut status = QueryStatus::new(
+            project_id,
+            state.run_id.clone(),
+            terminal,
+            "execution_state",
+        );
+        if state.status == ExecutionStatus::Interrupted
+            && let Ok(invocations) = self.execution_invocations.lock()
+            && let Some(invocation) = invocations.get(project_id)
+            && Some(invocation.run_id.as_str()) == state.run_id.as_deref()
+            && path.matches(&invocation.identity)
+            && let Some(report) = &invocation.interrupted
+        {
+            status = status.with_results(
+                report
+                    .results
+                    .iter()
+                    .filter_map(|task| {
+                        Some(ResultEvidence {
+                            task_id: task.task_id.clone().filter(|id| !id.trim().is_empty())?,
+                            status: task.status.clone(),
+                        })
+                    })
+                    .collect(),
+            );
+        }
+        Ok(status)
+    }
+
+    pub(crate) fn execution_history(
+        &self,
+        project_id: &str,
+        limit: Option<usize>,
+    ) -> Result<Vec<QueryStatus>, OnboardingError> {
+        let transaction = self.transaction()?;
+        let project = read_project(&transaction, project_id)?;
+        let Ok(path) = ProjectPath::inspect(&project.path) else {
+            return Ok(Vec::new());
+        };
+        if !path.matches(&project.identity) || limit == Some(0) {
+            return Ok(Vec::new());
+        }
+        let (active, terminal) = if project.mode == Mode::Skill {
+            match skill::inspect(path.path(), path.identity(), OffsetDateTime::now_utc()) {
+                SkillActivity::Active { run_id } => (Some(run_id), None),
+                SkillActivity::Historical { run_id, state } => {
+                    (None, Some((run_id, terminal_skill_state(state))))
+                }
+                SkillActivity::Unavailable => (None, None),
+            }
+        } else {
+            (None, None)
+        };
+        let mut reports = terminal_reports(
+            project_id,
+            path.path(),
+            active.as_deref(),
+            terminal.as_ref().map(|(id, state)| (id.as_str(), *state)),
+        );
+        if let Some(limit) = limit {
+            reports.truncate(limit);
+        }
+        Ok(reports)
+    }
+}
+
+fn terminal_skill_state(state: RunState) -> &'static str {
+    match state {
+        RunState::Completed => "completed",
+        RunState::Failed => "failed",
+        RunState::Interrupted => "interrupted",
+        RunState::Running => "unavailable",
+    }
+}
+
+fn active_status(active: ActiveExecution) -> QueryStatus {
+    let source = if active.cli_lock.is_some() {
+        "process"
+    } else {
+        "skill"
+    };
+    QueryStatus::new(&active.project_id, Some(active.run_id), "active", source)
 }
 
 pub struct ExecutionControl {
@@ -325,12 +712,7 @@ impl ExecutionControl {
             .as_ref()
             .map_err(|error| *error)?
             .transaction()?;
-        let cli = cli_execution(&transaction, probe)?;
-        match (cli, skill_slot(&transaction)?) {
-            (None, SkillSlot::Active(active)) => Ok(Some(active)),
-            (cli, SkillSlot::Empty) => Ok(cli),
-            _ => Err(StartError::Unverified),
-        }
+        active_execution(&transaction, probe)
     }
 
     /// Release the slot using independently verified terminal evidence.
@@ -341,6 +723,18 @@ impl ExecutionControl {
             .map_err(|error| *error)?
             .transaction()?;
         confirm_completion(&transaction, terminal)
+    }
+}
+
+fn active_execution(
+    transaction: &Transaction<'_>,
+    probe: impl FnOnce(u32) -> Option<String>,
+) -> Result<Option<ActiveExecution>, StartError> {
+    let cli = cli_execution(transaction, probe)?;
+    match (cli, skill_slot(transaction)?) {
+        (None, SkillSlot::Active(active)) => Ok(Some(active)),
+        (cli, SkillSlot::Empty) => Ok(cli),
+        _ => Err(StartError::Unverified),
     }
 }
 

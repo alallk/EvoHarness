@@ -38,6 +38,12 @@ Todos os comandos usam a pasta atual por padrão. Se estiver em outra pasta, pas
 
 Neste repositório, abra o Codex ou o OpenCode na raiz para usar o Spec Kit. As especificações ficam em `specs/`, incluindo a feature do Desktop. Consulte o `AGENTS.md` para as regras do projeto. A constituição em `.specify/memory/constitution.md` documenta as regras específicas do Desktop.
 
+Em um projeto Desktop no modo CLI, selecione a fonte das tarefas e revise a prévia. O resumo mostra o perfil em uso, a origem de cada valor e as opções encaminhadas. A prévia oculta segredos e exige confirmação explícita para iniciar.
+
+O acompanhamento exibe os dados disponíveis da execução. Se outro projeto estiver em execução, o início fica bloqueado e a interface oferece acesso ao projeto ativo. No modo CLI, solicite a parada segura ou confirme a retomada de tarefas pendentes no acompanhamento. O resultado da operação aparece após a resposta do EvoHarness.
+
+No Desktop, fechar a janela mantém o aplicativo na bandeja do sistema. Selecione **Abrir janela** para voltar ou **Sair** para encerrar. Com uma execução ativa, escolha **Deixar rodando**, **Parar e aguardar** ou **Cancelar**. A parada encerra o aplicativo quando o EvoHarness confirma o resultado. Se a confirmação estiver indisponível, o diálogo permanece aberto.
+
 Na pasta do projeto, rode:
 
 ```powershell

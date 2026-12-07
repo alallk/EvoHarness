@@ -8,3 +8,4 @@ pub mod project_removal;
 pub mod projects;
 pub mod recovery;
 pub mod transfer;
+pub mod tray;

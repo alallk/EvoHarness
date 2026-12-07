@@ -12,7 +12,7 @@ use time::{OffsetDateTime, format_description::well_known::Rfc3339};
 #[derive(Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub(crate) struct ExecutionStatus {
-    project_id: String,
+    pub(crate) project_id: String,
     run_id: Option<String>,
     state: &'static str,
     current_task: Option<Value>,
@@ -20,6 +20,41 @@ pub(crate) struct ExecutionStatus {
     attempts: Option<Vec<AttemptEvidence>>,
     results: Option<Vec<ResultEvidence>>,
     evidence_source: &'static str,
+}
+
+impl ExecutionStatus {
+    pub(crate) fn new(
+        project_id: &str,
+        run_id: Option<String>,
+        state: &'static str,
+        evidence_source: &'static str,
+    ) -> Self {
+        Self {
+            project_id: project_id.to_owned(),
+            run_id,
+            state,
+            current_task: None,
+            current_phase: None,
+            attempts: None,
+            results: None,
+            evidence_source,
+        }
+    }
+
+    fn attach_report(&mut self, report: RunReport) {
+        let (results, attempts): (Vec<_>, Vec<_>) = report
+            .results
+            .into_iter()
+            .map(|task| (task.result, task.attempts))
+            .unzip();
+        self.results = Some(results);
+        self.attempts = Some(attempts.into_iter().flatten().collect());
+    }
+
+    pub(crate) fn with_results(mut self, results: Vec<ResultEvidence>) -> Self {
+        self.results = Some(results);
+        self
+    }
 }
 
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
@@ -33,14 +68,14 @@ struct AttemptEvidence {
 
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all(serialize = "camelCase"))]
-struct ResultEvidence {
-    task_id: String,
-    status: TaskOutcome,
+pub(crate) struct ResultEvidence {
+    pub(crate) task_id: String,
+    pub(crate) status: TaskOutcome,
 }
 
 #[derive(Clone, Deserialize, PartialEq, Serialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
-enum TaskOutcome {
+pub(crate) enum TaskOutcome {
     Passed,
     Failed,
     Blocked,
@@ -53,7 +88,8 @@ enum TaskOutcome {
 struct RunReport {
     schema_version: u32,
     run_id: String,
-    timestamp_utc: String,
+    #[serde(with = "time::serde::rfc3339")]
+    timestamp_utc: OffsetDateTime,
     summary: RunSummary,
     results: Vec<ReportedTask>,
 }
@@ -75,11 +111,10 @@ struct ReportedTask {
 impl RunReport {
     fn read(path: &Path, started_at: OffsetDateTime) -> Option<Self> {
         let report: Self = serde_json::from_slice(&std::fs::read(path).ok()?).ok()?;
-        let recorded_at = OffsetDateTime::parse(&report.timestamp_utc, &Rfc3339).ok()?;
         if report.schema_version != 1
             || report.run_id.trim().is_empty()
-            || recorded_at < started_at
-            || recorded_at > OffsetDateTime::now_utc()
+            || report.timestamp_utc < started_at
+            || report.timestamp_utc > OffsetDateTime::now_utc()
             || report.summary.total_tasks != report.results.len()
             || report.summary.passed_tasks
                 != report
@@ -97,6 +132,86 @@ impl RunReport {
             return None;
         }
         Some(report)
+    }
+}
+
+pub(crate) fn terminal_reports(
+    project_id: &str,
+    repository: &Path,
+    active_run: Option<&str>,
+    skill_terminal: Option<(&str, &'static str)>,
+) -> Vec<ExecutionStatus> {
+    let harness = repository.join(".harness");
+    let runs = harness.join("runs");
+    let archived = std::fs::read_dir(&runs).into_iter().flatten().flatten();
+    let paths = archived
+        .map(|entry| (entry.path(), true))
+        .chain(std::iter::once((harness.join("run_log.json"), false)));
+    let mut reports = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for (path, archived) in paths {
+        if path.extension().and_then(|ext| ext.to_str()) != Some("json")
+            || !path.canonicalize().is_ok_and(|canonical| canonical == path)
+            || !path.is_file()
+        {
+            continue;
+        }
+        let Some(report) = RunReport::read(&path, OffsetDateTime::UNIX_EPOCH) else {
+            continue;
+        };
+        let id = &report.run_id;
+        if !valid_report_id(id)
+            || (archived && path.file_stem().and_then(|name| name.to_str()) != Some(id))
+            || active_run == Some(id)
+            || !seen.insert(id.clone())
+        {
+            continue;
+        }
+        let state = if let Some((_, state)) = skill_terminal.filter(|(run, _)| *run == id) {
+            state
+        } else if report
+            .results
+            .iter()
+            .any(|task| task.result.status == TaskOutcome::Interrupted)
+        {
+            "interrupted"
+        } else if report.summary.passed_tasks == report.summary.total_tasks {
+            "completed"
+        } else {
+            "failed"
+        };
+        let recorded = report.timestamp_utc;
+        let mut status = ExecutionStatus::new(project_id, Some(id.clone()), state, "run_log");
+        status.attach_report(report);
+        reports.push((recorded, status));
+    }
+    reports.sort_unstable_by(|(left_time, left), (right_time, right)| {
+        right_time
+            .cmp(left_time)
+            .then_with(|| right.run_id.cmp(&left.run_id))
+    });
+    reports.into_iter().map(|(_, status)| status).collect()
+}
+
+fn valid_report_id(id: &str) -> bool {
+    let Some((stamp, uuid)) = id.split_once('-') else {
+        return false;
+    };
+    let stamp = stamp.as_bytes();
+    stamp.len() == 22
+        && stamp[8] == b'T'
+        && stamp[21] == b'Z'
+        && stamp[..8]
+            .iter()
+            .chain(&stamp[9..21])
+            .all(u8::is_ascii_digit)
+        && uuid.len() == 32
+        && uuid.bytes().all(|byte| byte.is_ascii_hexdigit())
+}
+
+impl ExecutionStatus {
+    pub(crate) fn is_run(&self, id: &str) -> bool {
+        self.run_id.as_deref() == Some(id)
     }
 }
 
@@ -131,26 +246,11 @@ impl ExecutionMonitor {
             _ => ("unavailable", "unavailable"),
         };
         let report = RunReport::read(&self.log_path, self.started_at);
-        let mut status = ExecutionStatus {
-            project_id: self.project_id.clone(),
-            run_id: None,
-            state,
-            // Schema 1 reports historical attempts and results, without live task or phase.
-            current_task: None,
-            current_phase: None,
-            attempts: None,
-            results: None,
-            evidence_source,
-        };
+        // Schema 1 reports historical attempts and results, without live task or phase.
+        let mut status = ExecutionStatus::new(&self.project_id, None, state, evidence_source);
         if let Some(report) = report {
-            status.run_id = Some(report.run_id);
-            let (results, attempts): (Vec<_>, Vec<_>) = report
-                .results
-                .into_iter()
-                .map(|task| (task.result, task.attempts))
-                .unzip();
-            status.results = Some(results);
-            status.attempts = Some(attempts.into_iter().flatten().collect());
+            status.run_id = Some(report.run_id.clone());
+            status.attach_report(report);
         }
 
         let previous = self.previous.as_ref();
@@ -250,10 +350,12 @@ fn process_created_at(pid: u32) -> Option<OffsetDateTime> {
     OffsetDateTime::from_unix_timestamp_nanos((ticks - 116_444_736_000_000_000) * 100).ok()
 }
 
-/// Owns the execution tree. Dropping it terminates the tree.
+/// Owns the execution tree until it is explicitly left running.
 pub struct ExecutionProcess {
     #[cfg(windows)]
-    _job: std::os::windows::io::OwnedHandle,
+    job: std::os::windows::io::OwnedHandle,
+    #[cfg(target_os = "linux")]
+    leave_running: bool,
     child: Child,
     interrupt_requested: bool,
 }
@@ -263,6 +365,13 @@ impl ExecutionProcess {
         self.child.id()
     }
 
+    pub(crate) fn natural_exit_code(&mut self) -> io::Result<Option<i32>> {
+        if self.interrupt_requested {
+            return Ok(None);
+        }
+        self.exit_code()
+    }
+
     #[cfg(target_os = "linux")]
     pub fn spawn(mut command: Command) -> io::Result<Self> {
         use std::os::unix::process::CommandExt;
@@ -270,6 +379,7 @@ impl ExecutionProcess {
         command.process_group(0);
         Ok(Self {
             child: command.spawn()?,
+            leave_running: false,
             interrupt_requested: false,
         })
     }
@@ -278,10 +388,21 @@ impl ExecutionProcess {
     pub fn spawn(command: Command) -> io::Result<Self> {
         let (child, job) = windows::spawn(command)?;
         Ok(Self {
-            _job: job,
+            job,
             child,
             interrupt_requested: false,
         })
+    }
+
+    #[cfg(target_os = "linux")]
+    pub(crate) fn leave_running(&mut self) -> io::Result<()> {
+        self.leave_running = true;
+        Ok(())
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn leave_running(&mut self) -> io::Result<()> {
+        windows::set_job_limits(&self.job, 0)
     }
 
     pub(crate) fn request_interrupt(&mut self) -> io::Result<()> {
@@ -354,8 +475,10 @@ impl Drop for ExecutionProcess {
     fn drop(&mut self) {
         use nix::sys::signal::{Signal, killpg};
 
-        let _ = killpg(self.group_id(), Signal::SIGKILL);
-        let _ = self.child.wait();
+        if !self.leave_running {
+            let _ = killpg(self.group_id(), Signal::SIGKILL);
+            let _ = self.child.wait();
+        }
     }
 }
 
@@ -500,8 +623,13 @@ mod windows {
             return Err(io::Error::last_os_error());
         }
         let job = unsafe { OwnedHandle::from_raw_handle(raw_job) };
+        set_job_limits(&job, JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE)?;
+        Ok(job)
+    }
+
+    pub(super) fn set_job_limits(job: &OwnedHandle, flags: u32) -> io::Result<()> {
         let mut limits = JOBOBJECT_EXTENDED_LIMIT_INFORMATION::default();
-        limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
+        limits.BasicLimitInformation.LimitFlags = flags;
         let configured = unsafe {
             SetInformationJobObject(
                 job.as_raw_handle(),
@@ -513,7 +641,7 @@ mod windows {
         if configured == 0 {
             return Err(io::Error::last_os_error());
         }
-        Ok(job)
+        Ok(())
     }
 
     fn resume_primary_thread(pid: u32) -> io::Result<()> {

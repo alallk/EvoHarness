@@ -1,5 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use evoharness_desktop::domain::tray;
+
 fn main() {
     let context = tauri::generate_context!();
 
@@ -7,12 +9,14 @@ fn main() {
     let (builder, context) = e2e_app(context);
 
     #[cfg(not(feature = "e2e"))]
-    let builder =
-        tauri::Builder::default().manage(evoharness_desktop::domain::onboarding::Desktop::new(
+    let builder = tauri::Builder::default()
+        .manage(evoharness_desktop::domain::onboarding::Desktop::new(
             evoharness_desktop::storage::root::platform_config_directory(),
-        ));
+        ))
+        .setup(tray::install);
 
     evoharness_desktop::ipc::register(builder)
+        .on_window_event(tray::handle_window_event)
         .run(context)
         .expect("Falha ao abrir o EvoHarness Desktop");
 }
@@ -44,7 +48,7 @@ fn e2e_app(
                 root,
             )));
             window.build()?;
-            Ok(())
+            tray::install(app)
         });
     (builder, context)
 }
