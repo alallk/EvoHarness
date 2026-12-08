@@ -20,6 +20,7 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-08 | Mostrar o plano de tarefas ao montar o comando de execução | Proposta | MEL-03.3 para a prévia no Desktop e `run --speckit --plan-only` para a seleção. |
 | MEL-09 | Guiar a implementação por critério no Spec Kit isolado | Implementada | Usa os aceites e o fluxo de publicação existentes. |
 | MEL-10 | Verificar segurança durante implementação e aceite | Proposta | Usa os critérios independentes e as verificações de publicação existentes. Integração posterior com a orientação por critério da MEL-09. |
+| MEL-11 | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Proposta | Parte do fluxo por critério da MEL-09. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -35,6 +36,7 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - Manter o histórico legível por ferramentas, com retenção configurável e tratamento de informação sensível. Documentar campos, unidades e leitura de arquivos antigos.
 - Registrar os limites efetivos por fase e a origem da decisão de calibração de MEL-02.1, inclusive quando a CLI prevalecer. Expor esses dados ao dashboard de MEL-03.5 e associar a seleção de contexto de MEL-04 à tentativa em que foi usada.
 - Para avaliar MEL-04.1, vincular à tentativa o modo de montagem, o tamanho observado do cartão e a referência à evidência da comparação pareada.
+- Para avaliar MEL-11, registrar o formato do prompt, a identidade do modelo e a origem da contagem de tokens. Vincular as chamadas de planejamento, teste, implementação e correção à tarefa original.
 
 **Critérios de conclusão**
 
@@ -55,6 +57,7 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - Sugerir ações ligadas aos dados, como ajustar o limite de uma fase, investigar falhas de ambiente ou revisar a granularidade de tarefas com retentativas recorrentes.
 - Registrar decisão, hipótese e métrica de comparação. Aplicar orientações aprendidas após aprovação explícita e apenas à etapa pertinente.
 - Para MEL-04.1, propor ajustes nas janelas, na compactação ou nos limites de leitura a partir da terceira execução distinta com o mesmo padrão de falha.
+- Para MEL-11, comparar tokens por tarefa aprovada, taxa de aprovação e retentativas entre formatos, incluindo o custo das tarefas que falharam.
 
 **Critérios de conclusão**
 
@@ -215,6 +218,8 @@ Hoje o EvoHarness monta um prompt novo por chamada e inclui arquivos de contexto
 
 **Integração posterior.** Avaliar por CLI o suporte a `read_range`, com limite por chamada e por passo, e a edição ancorada. Fazer cumprir os limites também nas ferramentas nativas do agente quando a integração oferecer leitura e escrita mediadas. Validar a revisão do arquivo ou o digest do intervalo inteiro antes da escrita. Para dar retorno imediato ao agente, avaliar validadores declarados pelo projeto ou fornecidos pelo adaptador, com escopo por arquivo ou grupo de arquivos. Reutilizar ferramentas já disponíveis no projeto, como `node --check` para JavaScript, e usar parsers da stdlib quando aplicáveis. Se a CLI não oferecer retorno na mesma sessão, usar o `fast_check` após a chamada do agente. Registrar quando a checagem não estiver disponível. Os aceites continuam independentes dessas verificações.
 
+A MEL-11 investiga como serializar o contexto selecionado por MEL-04.1 sem perder requisitos ou evidências.
+
 ### MEL-04.2 · Explicar o bloqueio por limite de contexto
 
 **Objetivo.** Mostrar no terminal por que a preparação do contexto bloqueou uma tarefa e como ajustar o limite.
@@ -291,6 +296,8 @@ Com TDD e sem um aceite explícito da tarefa, o EvoHarness percorre os critério
 
 **Evidência de validação.** Um teste de regressão exercita dois critérios com um agente simulado. O primeiro teste quebra com erro de sintaxe ou de execução. A chamada seguinte recebe o diagnóstico, corrige o teste preservado e a implementação do primeiro critério passa antes de começar o segundo. O checklist é atualizado após a validação conjunta. [Teste de execução isolada](../tests/test_isolated.py)
 
+A MEL-11 estende esse fluxo para tarefas cujos critérios ainda exigem mais de uma etapa verificável.
+
 ## MEL-10 · Verificar segurança durante implementação e aceite
 
 **Objetivo.** Incorporar requisitos e verificações de segurança no próprio ciclo de implementação, teste e aprovação da tarefa.
@@ -304,3 +311,66 @@ Com TDD e sem um aceite explícito da tarefa, o EvoHarness percorre os critério
 - Uma tarefa com requisito de segurança recebe instruções específicas na implementação e uma verificação própria antes da publicação.
 - Um teste de regressão comprova que a falha de um critério obrigatório bloqueia a aprovação mesmo quando a suíte funcional geral passa.
 - Uma tarefa sem requisito de segurança aplicável segue o ciclo normal, sem exigir ferramentas adicionais.
+
+## MEL-11 · Decompor tarefas e avaliar um protocolo compacto para modelos pequenos
+
+**Objetivo.** Ajudar modelos pequenos a executar uma etapa simples por chamada, com contexto suficiente para implementar e verificar o comportamento pedido. A proposta investiga um protocolo próprio com semântica independente do modelo e estratégias de serialização intercambiáveis.
+
+### Decomposição
+
+- Partir da tarefa, dos critérios, das restrições e dos aceites já disponíveis. Quando um critério exigir várias ações, dividi-lo em etapas pequenas com objetivo observável, escopo de alteração, dependências e verificação própria.
+- Reaproveitar critérios e testes existentes e manter o vínculo entre cada etapa e seu requisito de origem. Antes de avançar, o EvoHarness valida a resposta e executa a verificação da etapa. A aprovação da tarefa original exige que todos os critérios obrigatórios continuem satisfeitos na validação final.
+- Dar ao modelo apenas a etapa atual, os trechos pertinentes e a evidência necessária para corrigir uma falha. Se uma ambiguidade mudar o resultado esperado, registrar a decisão pendente.
+
+### Formatos a comparar
+
+| Mecanismo | Uso proposto |
+| --- | --- |
+| Inglês conciso | Instruções semânticas sobre o que fazer, o que preservar e quando encerrar. |
+| Linguagem estruturada ou DSL própria | Objetivo, escopo, restrições e critérios de aceite. Usar uma gramática pequena e nomes legíveis. |
+| Pseudolinguagem compacta | Alternativa de texto estruturado para comparar custo e interpretação com uma DSL ou YAML. |
+| TOON — Token-Oriented Object Notation | Serializar listas homogêneas, como resultados de testes e inventários. O formato tabular declara os campos uma vez e permite comparar a contagem com JSON usando o tokenizer do modelo. [Repositório do TOON](https://github.com/toon-format/toon) |
+| JSON Schema | Validar a estrutura das respostas. O EvoHarness também verifica escopo, critérios e resultados com as verificações do projeto. |
+| Adaptadores por modelo | Selecionar o formato e a estratégia de serialização com evidência de comparação para o modelo configurado. |
+| Tokenizer do modelo | Medir os tokens do prompt antes da chamada, quando disponível. Registrar separadamente o consumo observado na execução, quando o provedor o expuser. |
+
+Ilustração da mesma etapa em duas notações candidatas.
+
+```yaml
+task: Implement JWT authentication
+validate:
+  - signature
+  - expiration
+invalid_token: HTTP 401
+scope: authentication module only
+```
+
+```text
+TASK: JWT auth
+CHECK: signature, expiration
+INVALID => HTTP 401
+SCOPE: auth module only
+```
+
+Exemplo de lista tabular em TOON.
+
+```text
+[3]{id,status,priority}:
+  T01,pending,high
+  T02,done,low
+  T03,pending,high
+```
+
+Evitar abreviações complexas, símbolos arbitrários e Base64 como forma de compactar prompts. Preservar informações essenciais para os aceites e testar a compreensão de cada formato no modelo que vai usá-lo.
+
+### Como medir
+
+**Métrica principal.** Tokens de entrada e saída gastos por tarefa original implementada e validada pelo EvoHarness, incluindo planejamento, testes, correções e retentativas. Em lotes, incluir no custo as chamadas de tarefas que não chegaram à aprovação e publicar também a taxa de aprovação. Se o provedor não expuser o consumo de uma chamada, registrar a medição indisponível e identificar estimativas do tokenizer como tais.
+
+**Critérios de conclusão**
+
+- Demonstrar a decomposição de uma tarefa com vários critérios, com verificação por etapa e validação final da tarefa inteira.
+- Comparar o fluxo atual com pelo menos uma representação candidata, usando os mesmos requisitos, commit base, testes, modelo e ambiente. Registrar tokens por tarefa aprovada, taxa de aprovação, chamadas, tempo e falhas de interpretação do formato.
+- Demonstrar que os campos necessários aos aceites permanecem disponíveis em cada formato candidato. Usar os resultados para decidir quais formatos oferecer por modelo.
+
+[Diagrama do fluxo proposto](fluxo-de-execucao.md#proposta-de-decomposição-e-protocolo-compacto)

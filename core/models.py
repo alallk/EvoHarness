@@ -118,6 +118,7 @@ class RunConfig:
     agent_restart: bool = False
     max_agent_restarts: int = 1
     max_internal_tasks: int = 3
+    max_envelope_text_chars: int = 500
 
 
 @dataclass

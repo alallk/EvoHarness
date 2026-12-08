@@ -86,7 +86,7 @@ def test_diagnoses_inconclusive_acceptance_before_implementation(tmp_path, repai
     result = loop.run_all([task])[0]
 
     assert result.preflight_criteria_results[0].exit_code == 2
-    assert "Diagnostique por que o aceite não conseguiu executar" in prompts[0]
+    assert "Diagnose why the acceptance test could not run" in prompts[0]
     assert "Dependencia indisponivel" in prompts[0]
     assert "check.py" in prompts[0]
     assert result.attempts[0].criteria_results[0].exit_code == repaired_exit_code

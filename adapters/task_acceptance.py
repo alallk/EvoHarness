@@ -64,17 +64,17 @@ def detect_task_acceptance(repo: Path, task_id: str, *, paths: set[str] | None =
 def test_authoring_instructions(repo: Path, task_id: str) -> str:
     if (repo / "package.json").is_file():
         return (
-            f"Use node:test em tests/{task_id}.test.js e inicie o título do cenário com "
-            f'\"{task_id}: \". Se testar uma CLI, rode-a com process.execPath e caminhos '
-            "relativos à raiz do projeto. Verifique o código de saída e a saída esperada."
+            f"Use node:test in tests/{task_id}.test.js and start the test title with "
+            f'\"{task_id}: \". When testing a CLI, use process.execPath and paths '
+            "relative to the project root. Check the exit code and expected output."
         )
     if any((repo / manifest).is_file() for manifest in ("pyproject.toml", "pytest.ini", "setup.cfg")):
         name = task_id.lower().replace("-", "_")
-        return f"Adicione um cenário pytest em tests/test_{name}.py."
+        return f"Add a pytest scenario in tests/test_{name}.py."
     return (
-        f"Crie tests/acceptance/{task_id}.py como adaptador fino que chama o runner ou a interface "
-        "nativa do projeto. Retorne 0 se o cenário passar, 1 se a expectativa funcional falhar "
-        "e 2 em caso de dependência ou configuração ausente."
+        f"Create tests/acceptance/{task_id}.py as a thin adapter around the project's runner or "
+        "native interface. Return 0 on success, 1 for a functional assertion failure, "
+        "and 2 for a missing dependency or setup error."
     )
 
 

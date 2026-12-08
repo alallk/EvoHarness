@@ -340,6 +340,13 @@ def test_extend_timeout_rejects_negative_seconds(tmp_path):
         _build_run_config(args, tmp_path, {"agent_cmd": "agent"})
 
 
+@pytest.mark.parametrize("limit", [0, -1, True, "500", None])
+def test_envelope_limit_rejects_values_that_are_not_positive_integers(tmp_path, limit):
+    args = build_parser().parse_args(["run", "--task", "Exemplo"])
+    with pytest.raises(ValueError, match="max_envelope_text_chars"):
+        _build_run_config(args, tmp_path, {"agent_cmd": "agent", "max_envelope_text_chars": limit})
+
+
 def test_run_uses_yaml_defaults_and_cli_overrides_without_rewriting_yaml(tmp_path, capsys):
     tasks = tmp_path / "tasks.md"
     tasks.write_text("- [ ] T001 Primeira\n- [ ] T002 Segunda\n", encoding="utf-8")
@@ -445,7 +452,7 @@ def test_internal_prerequisites_restart_parent_and_share_limit(tmp_path, limit, 
         "                   criterion_id='objetivo', acceptance_cmd=f'\"{sys.executable}\" check.py {dependency}')\n"
         "    print('EVOHARNESS_INTERNAL_TASK ' + json.dumps(payload))\n"
         f"elif step != 'leaf' or not {leaf_fails!r}:\n"
-        "    if dependency: assert 'Atividade interna' in prompt and 'Aceite executado' in prompt\n"
+        "    if dependency: assert 'Internal task' in prompt and 'Acceptance command' in prompt\n"
         "    Path(step).touch()\n",
         encoding="utf-8",
     )
@@ -667,7 +674,7 @@ def test_discovers_acceptance_and_uses_failure_to_retry_with_or_without_speckit(
         "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
         f"assert ('Regra exclusiva da integração.' in prompt) is {spec_kit!r}\n"
         "output = Path('calc.js')\n"
-        "if 'Etapa de teste primeiro' in prompt:\n"
+        "if 'Test-first phase' in prompt:\n"
         "    assert not output.exists()\n"
         f"    assert {test_path!r} in prompt\n"
         "    Path('tests').mkdir()\n"
@@ -751,7 +758,7 @@ def test_speckit_does_not_start_implementation_without_functional_failure(tmp_pa
         "from pathlib import Path\n"
         "import sys\n"
         "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
-        "assert 'Etapa de teste primeiro' in prompt\n"
+        "assert 'Test-first phase' in prompt\n"
         "test = Path('tests/acceptance/T001.py')\n"
         "test.parent.mkdir(parents=True)\n"
         f"test.write_text('raise SystemExit({check_exit})')\n"

@@ -46,7 +46,7 @@ flowchart TD
     B -->|"Não, descoberta automática habilitada"| D["Pedir ao agente apenas o teste"]
     B -->|"Não, sem teste a gerar"| J["Registrar bloqueio"]
     D --> E{"Teste confirma falha funcional?"}
-    D -->|"Erro apenas no formato do envelope e diff válido"| V["Preservar teste e pedir correção do envelope"]
+    D -->|"Erro no envelope, incluindo limite de texto, e diff válido"| V["Preservar teste e pedir correção do envelope"]
     D -->|"Timeout do agente sem asserção reconhecida"| Y["Registrar timeout e informar a causa à próxima tentativa"]
     Y -->|"Há tentativa disponível"| D
     Y -->|"Limite esgotado ou falha repetida"| J
@@ -123,6 +123,17 @@ flowchart TD
 
 Ao preparar a rodada, a CLI usa as opções explícitas, depois os valores de `.harness/config.yaml` e por fim os padrões internos. Os valores de linha de comando valem só para a rodada.
 
+**Idioma da execução.** Os prompts internos de implementação, teste e auditoria usam instruções em inglês. `locale` escolhe o idioma de apresentação ao usuário entre `pt-BR` (padrão) e `en`, inclusive o idioma solicitado para explicações do agente. O contexto do projeto e as saídas do runner entram como evidência no idioma de origem.
+
+```mermaid
+flowchart LR
+    A["Instruções do EvoHarness em inglês"] --> B["Prompt da LLM"]
+    C["Requisitos, código e evidência no idioma original"] --> B
+    D["locale no YAML"] --> E["Mensagens da CLI"]
+    D --> F["Idioma solicitado para as explicações ao usuário"]
+    F --> B
+```
+
 O registro `.harness/version.json` guarda a versão do pacote e o commit de origem da instalação, quando disponível. O YAML usa uma `config_schema_version` independente. A CLI avisa sobre um esquema antigo ao carregar a configuração da rodada. `init --migrate-config` acrescenta a versão e os padrões ausentes a arquivos antigos, preservando valores e comentários. A execução normal só lê a configuração.
 
 O agente usa a soma de `timeout_sec` e `extend_timeout_sec`. Por padrão, cada comando de validação herda essa soma. Configure `validation_timeout_sec` ou passe `--validation-timeout` para usar um limite independente por comando de validação. `--timeout` substitui o limite base e `--extend-timeout` substitui os segundos adicionais.
@@ -141,7 +152,7 @@ Quando o filho passa no aceite, o EvoHarness recomeça a atividade pai pela vali
 
 ### Diagnóstico do aceite
 
-No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste. Se apenas o envelope falhar, o EvoHarness conserva o diff dentro do escopo e informa o campo que excedeu o limite de 500 caracteres, quando aplicável.
+No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste. Se apenas o envelope falhar, o EvoHarness conserva o diff dentro do escopo e informa o campo que excedeu o limite, quando aplicável. O YAML define o limite por campo textual com `max_envelope_text_chars`. O padrão é 500 caracteres e o prompt informa o valor efetivo.
 
 Quando o agente atinge o timeout na criação do aceite sem deixar uma asserção reconhecida, a tentativa registra `agent_timeout`. Se esse for o motivo do bloqueio final, a tarefa registra `TIMEOUT_EXCEEDED`.
 
@@ -242,3 +253,21 @@ Em uma retomada, o Evo lê a memória, confere se as fontes da tarefa mudaram e 
 ### Primeira validação da proposta
 
 Usar a calculadora CLI para exercitar o ciclo com uma implementação incompleta, um teste quebrado e uma tarefa já atendida. Conferir se o Evo escolhe, respectivamente, corrigir a implementação, diagnosticar o teste e aprovar com evidência existente. Medir também o tamanho de cada cartão e verificar que nenhuma obrigação ou restrição essencial fica de fora.
+
+## Proposta de decomposição e protocolo compacto
+
+A [MEL-11](backlog-de-melhorias.md#mel-11--decompor-tarefas-e-avaliar-um-protocolo-compacto-para-modelos-pequenos) investiga a decomposição em etapas verificáveis e a escolha da representação de cada etapa pelo adaptador do modelo.
+
+```mermaid
+flowchart TD
+    A["Solicitação ou tarefa de uma fonte estruturada"] --> B["Interpretar e decompor em etapas verificáveis"]
+    B --> C["Modelo estruturado da etapa com requisitos, escopo e aceite"]
+    C --> D["Adaptador escolhe o formato e conta tokens com o tokenizer disponível"]
+    D --> E["Prompt compacto com instruções em inglês"]
+    E --> F["Modelo recebe uma etapa"]
+    F --> G["Resposta estruturada"]
+    G --> H["Validar estrutura, escopo e aceite da etapa"]
+    H -->|"Falha corrigível"| D
+    H -->|"Etapa aprovada e há outra pendente"| C
+    H -->|"Última etapa aprovada"| I["Revalidar todos os critérios da tarefa original"]
+```

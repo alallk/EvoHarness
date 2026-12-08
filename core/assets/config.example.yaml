@@ -12,6 +12,10 @@
 # Use evoharness init --migrate-config para migrar o YAML do projeto.
 config_schema_version: 1
 
+# Idioma das mensagens do EvoHarness e dos textos destinados ao usuário.
+# Valores aceitos: pt-BR e en. As instruções internas dos prompts usam inglês.
+locale: pt-BR
+
 # Template de invocação do agente CLI (suporta {prompt_file} ou {prompt}).
 # Exemplos:
 #   OpenCode (local/Ollama): 'opencode run --standalone < "{prompt_file}"'
@@ -79,6 +83,9 @@ max_internal_tasks: 3
 # Recomendação para GPU 8GB VRAM (ex.: RTX 5070): 12000 a 16000 chars.
 # Recomendação para modelos frontier / contexto amplo: 32000 a 64000 chars.
 max_context_chars: 14000
+
+# Limite por campo de texto livre no envelope isolado (resumo e dúvida).
+max_envelope_text_chars: 500
 
 # Limite máximo de linhas preservadas ao sanitizar logs de falha (cabeçalho + cauda).
 max_log_lines: 120

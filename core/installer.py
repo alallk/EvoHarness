@@ -16,6 +16,8 @@ from pathlib import Path
 
 from core.config_schema import CONFIG_SCHEMA_VERSION, migrate_config
 from core.harness_files import project_run_lock, write_snapshot
+from core.models import RunConfig
+from core.locale import DEFAULT_LOCALE
 from core.release import release_info
 from core.validation_defaults import detect_verify_suite
 
@@ -195,6 +197,7 @@ def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_su
     else:
         config = (
             f"config_schema_version: {CONFIG_SCHEMA_VERSION}\n"
+            f"locale: {DEFAULT_LOCALE}\n"
             "agent_cmd: ''\n"
             "fast_check: ''\n"
             "verify: ''\n"
@@ -211,6 +214,7 @@ def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_su
             "max_agent_restarts: 1\n"
             "max_internal_tasks: 3\n"
             "max_context_chars: 14000\n"
+            f"max_envelope_text_chars: {RunConfig.max_envelope_text_chars}\n"
             "max_log_lines: 120\n"
             "keep_runs: 20\n"
             "timeout_sec: 180\n"

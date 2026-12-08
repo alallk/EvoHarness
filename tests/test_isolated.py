@@ -244,14 +244,14 @@ def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path
         "assert ('marcador beta' in prompt) is not first\n"
         "assert ('Atualizar segundo resultado' not in prompt) if first else Path('a.txt').exists()\n"
         "result = Path('a.txt' if first else 'b.txt')\n"
-        "if 'Etapa de teste primeiro' in prompt:\n"
+        "if 'Test-first phase' in prompt:\n"
         "    test = Path('tests/acceptance') / ('T01-C01.py' if first else 'T01-C02.py')\n"
         "    test.parent.mkdir(parents=True, exist_ok=True)\n"
         "    if first and not test.exists():\n"
         f"        test.write_text({('assert (\n' if error_type == 'SyntaxError' else 'from pathlib import Path\nassert Path.cwd()\nraise RuntimeError("runner indisponivel")\n')!r})\n"
         "    else:\n"
         "        if first:\n"
-        f"            assert {error_type!r} in prompt and 'Corrija o erro abaixo no teste preservado' in prompt\n"
+        f"            assert {error_type!r} in prompt and 'Fix the error below in the preserved test' in prompt\n"
         "        test.write_text('import sys\\nfrom pathlib import Path\\n'"
         " + f'p = Path({result.name!r})\\ntry:\\n    assert p.exists()\\n'"
         " + 'except AssertionError:\\n    print(\"resultado ausente\")\\n    sys.exit(1)\\n')\n"
@@ -287,6 +287,7 @@ def test_explicit_node_acceptance_blocks_missing_file_but_implements_on_assertio
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "Evo Test")
     (tmp_path / ".gitignore").write_text(".harness/\n", encoding="utf-8")
+    (tmp_path / "evo.yaml").write_text("locale: en\n", encoding="utf-8")
     (tmp_path / "value.txt").write_text("antes", encoding="utf-8")
     (tmp_path / "agent.py").write_text(
         "from pathlib import Path\n"
@@ -310,20 +311,26 @@ def test_explicit_node_acceptance_blocks_missing_file_but_implements_on_assertio
         "run", "--repo", str(tmp_path), "--isolated", "--non-interactive", "--task", "Atualizar resultado",
         "--verify", "node --test target.test.cjs", "--max-retries", "1",
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+        "--config", str(tmp_path / "evo.yaml"),
     ])
     journal, = (tmp_path / ".harness/state").glob("*.json")
     state = json.loads(journal.read_text(encoding="utf-8"))
     evidence, = state["result"]["preflight_criteria_results"]
+    output = capsys.readouterr().out
+    assert "Task 1/1" in output
     if missing:
         assert code == 1
         assert evidence["status"] == "INCONCLUSIVE"
         assert evidence["exit_code"] == 1
         assert state["reason"] == "ACCEPTANCE_TEST_NOT_FOUND"
         assert not state.get("attempts")
-        assert "target.test.cjs" in capsys.readouterr().out
+        assert "Status: Blocked" in output
+        assert "The acceptance test file is missing" in output
+        assert "target.test.cjs" in output
     else:
         assert code == 0
         assert evidence["status"] == "FAILED"
+        assert "Status: Completed" in output
         assert [item["phase"] for item in state["attempts"]] == ["implementation"]
         assert (tmp_path / "value.txt").read_text() == "ok"
 
@@ -447,7 +454,7 @@ def test_new_isolated_round_recovers_feedback_only_for_matching_base(tmp_path, c
         "assert not test.exists()\n"
         f"marker = Path({str(tmp_path / 'started')!r})\n"
         "if marker.exists():\n"
-        "    expected = 'Evidência da rodada isolada anterior' in prompt\n"
+        "    expected = 'Evidence from the previous isolated run' in prompt\n"
         f"    Path({str(tmp_path / 'feedback')!r}).write_text(str(expected and 'ERR_MODULE_NOT_FOUND' in prompt))\n"
         "else:\n"
         "    marker.touch()\n"
@@ -471,8 +478,8 @@ def test_new_isolated_round_recovers_feedback_only_for_matching_base(tmp_path, c
     assert _git(repo, "status", "--porcelain") == ""
 
 
-@pytest.mark.parametrize("retries", [1, 2])
-def test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error(tmp_path, capsys, retries):
+@pytest.mark.parametrize(("retries", "configured_limit"), [(1, None), (2, 650)])
+def test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error(tmp_path, capsys, retries, configured_limit):
     repo = tmp_path / "project"
     repo.mkdir()
     _git(repo, "init")
@@ -484,20 +491,25 @@ def test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error(tm
     acceptance.parent.mkdir(parents=True)
     acceptance.write_text("assert 'movimento'.islower()\n", encoding="utf-8")
     (repo / "result.txt").write_text("old", encoding="utf-8")
+    limit = configured_limit or 500
+    if configured_limit is not None:
+        (repo / "evo.yaml").write_text(f"max_envelope_text_chars: {limit}\n", encoding="utf-8")
     (repo / "agent.py").write_text(
         "import json, sys\n"
         "from pathlib import Path\n"
         "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        f"assert 'text up to {limit} characters' in prompt\n"
         "test = Path('tests/acceptance/T01.py')\n"
         "regression = \"from pathlib import Path\\nassert Path('result.txt').read_text() == 'new'\\n\"\n"
         "doubt = None\n"
-        "if 'Etapa de teste primeiro' in prompt:\n"
+        "if 'Test-first phase' in prompt:\n"
         "    files = [test.as_posix()]\n"
-        "    if 'O diff de teste foi preservado' in prompt:\n"
+        "    if 'The test diff was preserved' in prompt:\n"
         "        assert test.read_text() == regression\n"
+        f"        doubt = 'x' * {limit}\n"
         "    else:\n"
         "        test.write_text(regression)\n"
-        "        doubt = 'x' * 501\n"
+        f"        doubt = 'x' * {limit + 1}\n"
         "else:\n"
         "    assert test.read_text() == regression\n"
         "    files = ['result.txt']\n"
@@ -512,8 +524,9 @@ def test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error(tm
         "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md",
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
         "--max-retries", str(retries),
+        *([] if configured_limit is None else ["--config", str(repo / "evo.yaml")]),
     ])
-    assert "O campo hipotese_ou_duvida tem 501 caracteres. Limite: 500." in capsys.readouterr().out
+    assert f"O campo hipotese_ou_duvida tem {limit + 1} caracteres. Limite: {limit}." in capsys.readouterr().out
     if retries == 1:
         assert result == 1
         worktree, = (repo / ".harness/worktrees").iterdir()

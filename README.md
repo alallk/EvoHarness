@@ -213,6 +213,8 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `max_agent_restarts` | Limite de pedidos de reinício aceitos por tarefa. O padrão é `1`. |
 | `max_internal_tasks` | Total de atividades internas por tarefa original, incluindo as encadeadas. O padrão é `3`. Use `0` para desativar. |
 | `max_context_chars` | Tamanho do contexto que vai para o agente. |
+| `max_envelope_text_chars` | Limite por campo de texto livre no envelope da execução isolada. Padrão `500`; aceita inteiro positivo no YAML. |
+| `locale` | Idioma das mensagens do EvoHarness e das explicações solicitadas ao agente para o usuário. Aceita `pt-BR` (padrão) ou `en`. |
 | `max_log_lines` | Quantas linhas da saída de cada erro são mantidas. |
 | `fast_check` | Uma checagem rápida, como compilação ou lint. |
 | `verify_suite` | A suíte geral de testes do projeto. |
@@ -230,6 +232,8 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `tdd` | Habilita descoberta e criação de aceite. `null` ativa esse comportamento automaticamente no Spec Kit. |
 | `batch_size`, `plan_only` | Seleção do lote e prévia do Spec Kit. Com `batch_size: null`, seleciona todas as pendentes. |
 | `batch_policy` | Com `null`, o Spec Kit e a execução isolada param na primeira tarefa sem aprovação. No modo direto, o lote para se encontrar uma tarefa bloqueada. Use `skip-dependents` para seguir com as tarefas independentes. |
+
+O EvoHarness escreve em inglês as instruções internas dos prompts de implementação, testes e auditoria. A configuração `locale` controla a apresentação ao usuário. Requisitos, arquivos, trechos de código e saídas de ferramentas são mantidos no idioma original. As chaves JSON, comandos e códigos de estado continuam com os mesmos nomes.
 | `non_interactive` | Ativa a execução isolada sem diálogo. |
 
 Com `timeout_sec: 180` e `extend_timeout_sec: 60`, cada comando tem 240 segundos. `evoharness run --speckit --batch-size 1 --extend-timeout 120` usa 300 segundos por comando. Passe `--extend-timeout 0` para usar só o limite base. Use `--no-plan-only` para executar um lote quando o YAML estiver configurado para prévia.

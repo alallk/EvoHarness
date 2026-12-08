@@ -13,6 +13,7 @@ from collections import Counter
 from pathlib import Path
 from core.harness_files import write_snapshot
 from core.learning import ProjectLearning
+from core.locale import response_language, tr
 from core.redaction import redact
 from adapters.runner import AgentRunner
 
@@ -81,10 +82,10 @@ class HarnessAuditor:
                     if stage:
                         outcomes[(attempt.get("phase", "implementation"), stage)] += 1
                     signals.update(attempt.get("learning_signals", []))
-        lines = ["# Auditoria do histórico", "", f"Execuções analisadas: {len(history)}.", ""]
-        lines.extend(f"- `{phase}` / `{stage}`: {count} tentativas." for (phase, stage), count in outcomes.most_common())
+        lines = [tr("# Auditoria do histórico", "# Run history audit"), "", tr(f"Execuções analisadas: {len(history)}.", f"Runs analyzed: {len(history)}."), ""]
+        lines.extend(tr(f"- `{phase}` / `{stage}`: {count} tentativas.", f"- `{phase}` / `{stage}`: {count} attempts.") for (phase, stage), count in outcomes.most_common())
         if signals:
-            lines.extend(["", "## Hipóteses para validar", ""])
+            lines.extend(["", tr("## Hipóteses para validar", "## Hypotheses to validate"), ""])
             lines.extend(
                 f"- `{signal}`: medir se a orientação correspondente reduz a frequência "
                 f"do sinal (observado {count} vezes), mantendo os aceites e o modelo comparáveis."
@@ -107,7 +108,7 @@ class HarnessAuditor:
         friction_tasks = self._extract_friction_tasks(log_data)
 
         if not friction_tasks:
-            failed_text = "Nenhuma tarefa apresentou falha ou retentativa nesta execução."
+            failed_text = "No task failed or required a retry in this run."
         else:
             blocks: list[str] = []
             for task in friction_tasks:
@@ -120,9 +121,9 @@ class HarnessAuditor:
                 blocks.append(
                     f"### [{task.get('task_id')}] {task.get('title')}\n"
                     f"- Status: {task.get('status')}\n"
-                    f"- Diagnóstico: {task.get('diagnosis')}\n"
-                    f"- Tentativas: {len(attempts)}\n"
-                    f"- Último Erro:\n```\n{last_err}\n```"
+                    f"- Diagnosis: {task.get('diagnosis')}\n"
+                    f"- Attempts: {len(attempts)}\n"
+                    f"- Last error:\n```\n{last_err}\n```"
                 )
             failed_text = "\n\n".join(blocks)
 
@@ -137,6 +138,7 @@ class HarnessAuditor:
             audit_tpl.replace("{telemetry_summary}", summary_json)
             .replace("{failed_details}", failed_text)
             .replace("{worker_prompt}", worker_tpl)
+            + f"\nWrite the user-facing report in {response_language()}.\n"
         )
 
     def generate_heuristic_report(self, output_rel_path: str = ".harness/improvements.md") -> Path:
@@ -156,62 +158,70 @@ class HarnessAuditor:
         recommendations: list[str] = []
         if counts["MISSING_CONTEXT_OR_DEPENDENCY"] > 0:
             recommendations.append(
-                "- **Contexto/Dependências Ausentes:** Adicione os arquivos de estrutura/imports "
-                "em `context_files` ou documente a árvore de módulos nos `rules_files`."
+                tr("- **Contexto/Dependências Ausentes:** Adicione os arquivos de estrutura/imports "
+                   "em `context_files` ou documente a árvore de módulos nos `rules_files`.",
+                   "- **Missing Context or Dependencies:** Add relevant structure and import files to "
+                   "`context_files` or document the module tree in `rules_files`.")
             )
         if counts["SYNTAX_OR_BUILD_ERROR"] > 0:
             recommendations.append(
-                "- **Erros de Sintaxe/Compilação:** Configure um `fast_check` leve (ex: `py_compile`, "
-                "`tsc --noEmit` ou `dotnet build --no-restore`) para capturar falhas antes da suíte completa."
+                tr("- **Erros de Sintaxe/Compilação:** Configure um `fast_check` leve (ex: `py_compile`, "
+                   "`tsc --noEmit` ou `dotnet build --no-restore`) para capturar falhas antes da suíte completa.",
+                   "- **Syntax or Build Errors:** Configure a quick `fast_check` such as `py_compile`, "
+                   "`tsc --noEmit`, or `dotnet build --no-restore` to catch failures before the full suite.")
             )
         if counts["TIMEOUT_EXCEEDED"] > 0:
             recommendations.append(
-                "- **Estouro de Tempo (`TIMEOUT_EXCEEDED`):** Aumente `timeout_sec` ou divida "
-                "a tarefa em unidades menores com testes mais direcionados."
+                tr("- **Estouro de Tempo (`TIMEOUT_EXCEEDED`):** Aumente `timeout_sec` ou divida "
+                   "a tarefa em unidades menores com testes mais direcionados.",
+                   "- **Timeout (`TIMEOUT_EXCEEDED`):** Increase `timeout_sec` or split the task into smaller units with focused tests.")
             )
         if counts["TEST_ASSERTION_FAILURE"] > 0:
             recommendations.append(
-                "- **Falhas de Asserção:** Verifique se `constraints` explícitas ou exemplos de "
-                "entrada/saída estão claros no objetivo da tarefa."
+                tr("- **Falhas de Asserção:** Verifique se `constraints` explícitas ou exemplos de "
+                   "entrada/saída estão claros no objetivo da tarefa.",
+                   "- **Assertion Failures:** Check whether the objective states explicit `constraints` or clear input and output examples.")
             )
         if summary.get("blocked_tasks", 0):
             recommendations.append(
-                "- **Aceites inconclusivos:** Consulte os critérios bloqueados e associe ou repare seus validadores "
-                "antes de retomar."
+                tr("- **Aceites inconclusivos:** Consulte os critérios bloqueados e associe ou repare seus validadores "
+                   "antes de retomar.",
+                   "- **Inconclusive Acceptance:** Review the blocked criteria and attach or repair their checks before resuming.")
             )
         if not recommendations:
             recommendations.append(
-                "- **Execução Limpa:** Todas as tarefas passaram de primeira. Nenhuma alteração estrutural necessária."
+                tr("- **Execução Limpa:** Todas as tarefas passaram de primeira. Nenhuma alteração estrutural necessária.",
+                   "- **Clean Run:** All tasks passed on the first attempt. No structural changes are needed.")
             )
 
         lines = [
-            "# Relatório de Auditoria do EvoHarness",
+            tr("# Relatório de Auditoria do EvoHarness", "# EvoHarness audit report"),
             "",
-            "## Métricas da Rodada",
-            f"- Total de tarefas: **{summary.get('total_tasks', 0)}**",
-            f"- Aprovadas: **{summary.get('passed_tasks', 0)}** (de primeira: **{summary.get('first_try_passed', 0)}**)",
-            f"- Falhas: **{summary.get('failed_tasks', 0)}**",
-            f"- Bloqueadas: **{summary.get('blocked_tasks', 0)}**",
-            f"- Taxa de sucesso: **{round(summary.get('success_rate', 0.0) * 100, 1)}%**",
+            tr("## Métricas da Rodada", "## Run metrics"),
+            tr(f"- Total de tarefas: **{summary.get('total_tasks', 0)}**", f"- Total tasks: **{summary.get('total_tasks', 0)}**"),
+            tr(f"- Aprovadas: **{summary.get('passed_tasks', 0)}** (de primeira: **{summary.get('first_try_passed', 0)}**)", f"- Passed: **{summary.get('passed_tasks', 0)}** (first attempt: **{summary.get('first_try_passed', 0)}**)"),
+            tr(f"- Falhas: **{summary.get('failed_tasks', 0)}**", f"- Failed: **{summary.get('failed_tasks', 0)}**"),
+            tr(f"- Bloqueadas: **{summary.get('blocked_tasks', 0)}**", f"- Blocked: **{summary.get('blocked_tasks', 0)}**"),
+            tr(f"- Taxa de sucesso: **{round(summary.get('success_rate', 0.0) * 100, 1)}%**", f"- Success rate: **{round(summary.get('success_rate', 0.0) * 100, 1)}%**"),
         ]
 
         if "passed_by" in summary:
             modes = summary["passed_by"]
             lines.extend([
-                f"- Aprovadas no aceite inicial: **{modes.get('preflight', 0)}**",
-                f"- Aprovadas após a primeira chamada ao agente: **{modes.get('agent', 0)}**",
-                f"- Aprovadas após nova tentativa: **{modes.get('after_retry', 0)}**",
-                f"- Aprovadas ao validar o trabalho após timeout: **{modes.get('after_timeout', 0)}**",
+                tr(f"- Aprovadas no aceite inicial: **{modes.get('preflight', 0)}**", f"- Passed at preflight: **{modes.get('preflight', 0)}**"),
+                tr(f"- Aprovadas após a primeira chamada ao agente: **{modes.get('agent', 0)}**", f"- Passed after the first agent call: **{modes.get('agent', 0)}**"),
+                tr(f"- Aprovadas após nova tentativa: **{modes.get('after_retry', 0)}**", f"- Passed after a retry: **{modes.get('after_retry', 0)}**"),
+                tr(f"- Aprovadas ao validar o trabalho após timeout: **{modes.get('after_timeout', 0)}**", f"- Passed when validating work after a timeout: **{modes.get('after_timeout', 0)}**"),
             ])
-        lines.extend(["", "## Diagnósticos Detectados"])
+        lines.extend(["", tr("## Diagnósticos Detectados", "## Recorded diagnoses")])
 
         if counts:
             for diag, qty in counts.items():
-                lines.append(f"- `{diag}`: {qty} ocorrência(s)")
+                lines.append(tr(f"- `{diag}`: {qty} ocorrência(s)", f"- `{diag}`: {qty} occurrence(s)"))
         else:
-            lines.append("- Nenhum atrito registrado.")
+            lines.append(tr("- Nenhum atrito registrado.", "- No issues recorded."))
 
-        lines.extend(["", "## Ações Recomendadas", *recommendations, ""])
+        lines.extend(["", tr("## Ações Recomendadas", "## Recommended actions"), *recommendations, ""])
 
         out_path = self.repo_path / output_rel_path
         out_path.parent.mkdir(parents=True, exist_ok=True)

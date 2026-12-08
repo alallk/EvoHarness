@@ -16,6 +16,7 @@ from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
 from core.harness_files import write_snapshot
 from core.loop import OrchestratorLoop
+from core.locale import execution_status, tr
 from core.models import AcceptanceCriterion, CriterionEvidence, RunConfig, SourceReference, Task, TaskResult
 from core.redaction import redact, redact_fields
 
@@ -31,7 +32,8 @@ def git(repo: Path, *args: str) -> str:
 
 class DirtyWorktreeError(ValueError):
     def __init__(self, branch: str, changes: list[str]):
-        super().__init__("A árvore de trabalho do Git está suja (há alterações locais).")
+        super().__init__(tr("A árvore de trabalho do Git está suja (há alterações locais).",
+                            "The Git worktree has local changes."))
         self.branch = branch
         self.changes = changes
 
@@ -39,7 +41,7 @@ class DirtyWorktreeError(ValueError):
 def original_state(repo: Path, *, source: str = "") -> tuple[str, str]:
     root = Path(git(repo, "rev-parse", "--show-toplevel").strip()).resolve()
     if root != repo.resolve():
-        raise ValueError("A execução isolada exige a raiz do repositório Git.")
+        raise ValueError(tr("A execução isolada exige a raiz do repositório Git.", "Isolated runs require the Git repository root."))
     branch = git(repo, "symbolic-ref", "--short", "HEAD").strip()
     head = git(repo, "rev-parse", "HEAD").strip()
     exclusions = [":(exclude,top).harness"]
@@ -91,13 +93,13 @@ def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, 
                     and error.strip() == "O novo teste está inconclusivo. Nenhuma asserção reconhecida no diff."
                 ):
                     error = (
-                        "A criação do aceite anterior atingiu o timeout do agente sem deixar uma asserção reconhecida. "
-                        "Priorize um cenário mínimo que execute e falhe numa asserção do requisito."
+                        "Acceptance test authoring timed out before producing a recognized assertion. "
+                        "Start with the smallest runnable scenario that fails on the required behavior."
                     )
                 feedback[key] = (
-                    f"Evidência da rodada isolada anterior ({path.stem}). "
-                    "A nova worktree começa no commit base. O diff anterior não foi reaplicado. "
-                    "Use o diagnóstico para corrigir a causa antes de repetir a tentativa.\n"
+                    f"Evidence from the previous isolated run ({path.stem}). "
+                    "The new worktree starts at the base commit without the previous diff. "
+                    "Use the diagnostic below to address the cause before retrying.\n"
                     f"{redact(error).strip()[:1600]}"
                 )
         if seen:
@@ -130,7 +132,7 @@ class IsolatedLoop(OrchestratorLoop):
         journal = repo / ".harness" / "state" / f"{execution_id}.json"
         for directory in (journal.parent, worktree.parent):
             if directory.resolve() != directory:
-                raise ValueError(f"Diretório de execução fora de .harness: {directory}")
+                raise ValueError(tr(f"Diretório de execução fora de .harness: {directory}", f"Execution directory is outside .harness: {directory}"))
         journal.parent.mkdir(parents=True, exist_ok=True)
         worktree.parent.mkdir(parents=True, exist_ok=True)
         task_source = Path(task.origin.path) if task.origin and not self.prepare_source else None
@@ -159,15 +161,14 @@ class IsolatedLoop(OrchestratorLoop):
             write_snapshot(journal, json.dumps(persisted, ensure_ascii=False, indent=2))
 
         def publish_status(status: str, reason: str, action: str, evidence: str) -> None:
-            self._report(redact(
-                f"Estado: {status}\nCausa / Resumo: {reason}\n"
-                f"Branch / Arquivos: {branch}; tarefa {task_branch}; {worktree}\n"
-                f"Evidências / Pendências: {evidence}\nPróxima ação: {action}"
-            ))
+            self._report(redact(execution_status(
+                status, reason, tr(f"{branch}; tarefa {task_branch}; {worktree}", f"{branch}; task {task_branch}; {worktree}"),
+                evidence, action,
+            )))
 
         def blocked(result: TaskResult, reason: str) -> TaskResult:
             record(state["transition"], blocked=True, reason=reason, result=asdict(result))
-            publish_status("Bloqueada", reason, "Inspecione a árvore da tarefa preservada.", str(journal))
+            publish_status(tr("Bloqueada", "Blocked"), reason, tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree."), str(journal))
             return replace(result, status="BLOCKED", diagnosis=reason)
 
         if not self.recovered:
@@ -227,7 +228,7 @@ class IsolatedLoop(OrchestratorLoop):
                 for command in sorted(requested - authorized):
                     question = "Autorizar este comando de aceite para a tarefa atual? " + command
                     record("awaiting_exception", question=question)
-                    publish_status("Pausada", "Comando ausente da allowlist.", "Aprove ou recuse o comando.", command)
+                    publish_status(tr("Pausada", "Paused"), tr("Comando ausente da allowlist.", "Command is missing from the allowlist."), tr("Aprove ou recuse o comando.", "Approve or deny the command."), command)
                     accepted = self.review(redact(question))
                     state.setdefault("decisions", []).append({
                         "command": command, "question": question, "accepted": accepted,
@@ -258,7 +259,7 @@ class IsolatedLoop(OrchestratorLoop):
         if result.status == "INTERRUPTED":
             result = replace(result, contract=task)
             record("interrupted", reason=result.diagnosis, result=asdict(result))
-            publish_status("Interrompida", result.diagnosis, "Inspecione a árvore da tarefa preservada.", str(journal))
+            publish_status(tr("Interrompida", "Interrupted"), result.diagnosis, tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree."), str(journal))
             return result
         record("validating", result=asdict(result))
         if result.status != "PASSED":
@@ -268,28 +269,29 @@ class IsolatedLoop(OrchestratorLoop):
                 pending = reason == "VALIDATION_TIMEOUT"
                 record("partial", reason=reason, result=asdict(result),
                        checkpoint=worker.verifier.snapshot_tree(), validation_pending=pending)
-                action = f"Repita o aceite com evoharness run --resume {execution_id}." if pending else (
-                    "Inspecione o trabalho preservado."
+                action = tr(f"Repita o aceite com evoharness run --resume {execution_id}.",
+                            f"Retry acceptance with evoharness run --resume {execution_id}.") if pending else (
+                    tr("Inspecione o trabalho preservado.", "Inspect the preserved work.")
                 )
-                publish_status("Parcial", reason, action, str(journal))
+                publish_status(tr("Parcial", "Partial"), reason, action, str(journal))
                 return result
             record("discarding_empty_worktree", reason=reason)
             git(repo, "worktree", "remove", str(worktree))
             git(repo, "branch", "-d", task_branch)
             record("blocked", reason=reason)
-            publish_status("Bloqueada", reason, "Resolva a pendência registrada e execute novamente.", str(journal))
+            publish_status(tr("Bloqueada", "Blocked"), reason, tr("Resolva a pendência registrada e execute novamente.", "Resolve the reported issue and run again."), str(journal))
             return replace(result, status="BLOCKED", diagnosis=reason)
 
         try:
             if git(worktree, "rev-parse", "HEAD").strip() != base:
-                raise ValueError("O agente alterou o commit base da tarefa.")
+                raise ValueError(tr("O agente alterou o commit base da tarefa.", "The agent changed the task base commit."))
             expected_tree = worker.verifier.snapshot_tree()
             paths = sorted(worker.verifier.changed_paths(base, expected_tree))
             if any(
                 any(part.casefold() in (*PROTECTED_DIRECTORIES, ".harness") for part in Path(path).parts)
                 for path in paths
             ):
-                raise ValueError("O diff altera documentos ou estado reservado.")
+                raise ValueError(tr("O diff altera documentos ou estado reservado.", "The diff changes protected documents or state."))
             if task.allowed_paths:
                 outside = [
                     path for path in paths
@@ -304,15 +306,16 @@ class IsolatedLoop(OrchestratorLoop):
                                  criteria_results=verification.criteria)
                 record("partial", reason=verification.error, result=asdict(result),
                        checkpoint=expected_tree, validation_pending=True)
-                publish_status("Parcial", verification.error,
-                               f"Repita o aceite com evoharness run --resume {execution_id}.", str(journal))
+                publish_status(tr("Parcial", "Partial"), verification.error,
+                               tr(f"Repita o aceite com evoharness run --resume {execution_id}.",
+                                  f"Retry acceptance with evoharness run --resume {execution_id}."), str(journal))
                 return result
             if unchanged and validation_only and not verification.passed:
                 result = replace(result, status="PARTIAL", diagnosis="VALIDATION_FAILED",
                                  criteria_results=verification.criteria)
                 record("partial", reason=verification.error, result=asdict(result),
                        checkpoint=expected_tree, validation_pending=False)
-                publish_status("Parcial", verification.error, "Revise a falha antes de retomar a implementação.", str(journal))
+                publish_status(tr("Parcial", "Partial"), verification.error, tr("Revise a falha antes de retomar a implementação.", "Review the failure before resuming implementation."), str(journal))
                 return result
             if not verification.passed or not unchanged:
                 raise ValueError(verification.error or "A validação modificou a árvore candidata.")
@@ -321,7 +324,7 @@ class IsolatedLoop(OrchestratorLoop):
                     continue
                 question = f"[{criterion.id}] {criterion.description}"
                 record("awaiting_review", tree=expected_tree, question=question)
-                publish_status("Pausada", question, "Revise a árvore candidata e registre a decisão.", expected_tree)
+                publish_status(tr("Pausada", "Paused"), question, tr("Revise a árvore candidata e registre a decisão.", "Review the candidate and record your decision."), expected_tree)
                 accepted = self.review(redact(question)) if self.review else False
                 decision = {
                     "criterion": criterion.id, "question": question, "accepted": accepted,
@@ -330,7 +333,7 @@ class IsolatedLoop(OrchestratorLoop):
                 state.setdefault("decisions", []).append(decision)
                 record("reviewed")
                 if not accepted and criterion.required:
-                    raise ValueError(f"Revisão humana não aprovada para {criterion.id}.")
+                    raise ValueError(tr(f"Revisão humana não aprovada para {criterion.id}.", f"Human review did not approve {criterion.id}."))
                 verification.criteria = [
                     CriterionEvidence(
                         evidence.criterion_id, "PASSED" if accepted else "FAILED",
@@ -339,24 +342,24 @@ class IsolatedLoop(OrchestratorLoop):
                     for evidence in verification.criteria
                 ]
             if worker.verifier.snapshot_tree() != expected_tree:
-                raise ValueError("A árvore candidata mudou durante a revisão.")
+                raise ValueError(tr("A árvore candidata mudou durante a revisão.", "The candidate tree changed during review."))
             if paths:
                 record("committing", files=paths)
                 git(worktree, "commit", "-m", f"feat(harness): [{task.id}] {task.title}")
                 if git(worktree, "rev-parse", "HEAD^{tree}").strip() != expected_tree:
-                    raise ValueError("O commit divergiu da árvore verificada.")
+                    raise ValueError(tr("O commit divergiu da árvore verificada.", "The commit differs from the verified tree."))
             candidate = git(worktree, "rev-parse", "HEAD").strip()
             source = Path(task.protected_files[0]).relative_to(repo).as_posix() if self.prepare_source else ""
             actual_branch, original_head = original_state(repo, source=source)
             if actual_branch != branch:
-                raise ValueError("A branch original mudou durante a execução.")
+                raise ValueError(tr("A branch original mudou durante a execução.", "The original branch changed during execution."))
             if original_head != base:
-                raise ValueError("O commit da branch original mudou durante a execução.")
+                raise ValueError(tr("O commit da branch original mudou durante a execução.", "The original branch commit changed during execution."))
             publication = self.prepare_source(task) if self.prepare_source else None
             if source_digest and (
                 not task_source.is_file() or sha256(task_source.read_bytes()).hexdigest() != source_digest
             ):
-                raise ValueError("A fonte da tarefa mudou durante a execução.")
+                raise ValueError(tr("A fonte da tarefa mudou durante a execução.", "The task source changed during execution."))
             record("integrating", candidate=candidate, files=paths, publication=publication)
             if candidate != base:
                 git(repo, "merge", "--ff-only", candidate)
@@ -380,15 +383,18 @@ class IsolatedLoop(OrchestratorLoop):
             action = (
                 f"Execute evoharness run --resume {execution_id} para concluir a publicação."
                 if transition in {"integrating", "updating_source", "cleaning"}
-                else "Inspecione a árvore da tarefa preservada."
+                else tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree.")
             )
-            publish_status("Interrompida", interrupted.diagnosis, action, str(journal))
+            publish_status(tr("Interrompida", "Interrupted"), interrupted.diagnosis, action, str(journal))
             return interrupted
         except (ValueError, RuntimeError) as error:
             return blocked(result, str(error))
 
         record("completed")
-        publish_status("Concluída", f"Commit {candidate} integrado.", "Nenhuma", str(journal))
+        publish_status(
+            tr("Concluída", "Completed"), tr(f"Commit {candidate} integrado.", f"Integrated commit {candidate}."),
+            tr("Nenhuma", "None"), str(journal),
+        )
         return result
 
 
@@ -397,13 +403,13 @@ def resume_execution(repo: Path, execution_id: str, *, validation_timeout: int |
     from adapters.speckit_batch import SpecKitProgress
 
     if not re.fullmatch(r"[0-9a-f]{32}", execution_id):
-        raise ValueError("Informe o identificador de 32 caracteres do registro de execução.")
+        raise ValueError(tr("Informe o identificador de 32 caracteres do registro de execução.", "Provide the 32-character execution record ID."))
     journal = repo / ".harness" / "state" / f"{execution_id}.json"
     if journal.resolve() != journal:
-        raise ValueError("O registro deve estar dentro de .harness/state.")
+        raise ValueError(tr("O registro deve estar dentro de .harness/state.", "The execution record must be inside .harness/state."))
     state = json.loads(journal.read_text(encoding="utf-8"))
     if state["schema_version"] != 1:
-        raise ValueError("Versão do registro de execução incompatível.")
+        raise ValueError(tr("Versão do registro de execução incompatível.", "Incompatible execution record version."))
     if state["transition"] == "completed":
         return 0
     if state["transition"] == "partial":
@@ -429,17 +435,17 @@ def resume_execution(repo: Path, execution_id: str, *, validation_timeout: int |
         verifier.restore_tree(checkpoint)
         state.update(transition="partial", blocked=False)
         write_snapshot(journal, json.dumps(state, ensure_ascii=False, indent=2))
-        print(
-            f"Estado: Parcial\nCausa / Resumo: Rollback do passo recuperado.\n"
-            f"Branch / Arquivos: {state['original_branch']}; tarefa {branch}; {worktree}\n"
-            f"Evidências / Pendências: {journal}\nPróxima ação: Revise o checkpoint preservado."
-        )
+        print(execution_status(
+            tr("Parcial", "Partial"), tr("Rollback do passo recuperado.", "Step rollback recovered."),
+            f"{state['original_branch']}; {branch}; {worktree}", str(journal),
+            tr("Revise o checkpoint preservado.", "Review the preserved checkpoint."),
+        ))
         return 1
     if state["transition"] not in {"integrating", "updating_source", "cleaning"}:
-        raise ValueError(f"A execução parou em {state['transition']}. Inspecione a worktree registrada em {journal}.")
+        raise ValueError(tr(f"A execução parou em {state['transition']}. Inspecione a worktree registrada em {journal}.", f"The run stopped in {state['transition']}. Inspect the worktree recorded in {journal}."))
     base, candidate = state["base"], state["candidate"]
     if not all(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", item) for item in (base, candidate)):
-        raise ValueError("O registro contém referências Git inválidas.")
+        raise ValueError(tr("O registro contém referências Git inválidas.", "The execution record contains invalid Git references."))
     worktree = repo / ".harness" / "worktrees" / execution_id
     branch = f"evoharness/{execution_id}"
     publication = state["publication"]
@@ -462,10 +468,10 @@ def resume_execution(repo: Path, execution_id: str, *, validation_timeout: int |
         git(repo, "branch", "-d", branch)
     state.update(transition="completed", blocked=False)
     write_snapshot(journal, json.dumps(state, ensure_ascii=False, indent=2))
-    print(
-        f"Estado: Concluída\nCausa / Resumo: Commit {candidate} integrado.\n"
-        f"Branch / Arquivos: {actual_branch}\nEvidências / Pendências: {journal}\nPróxima ação: Nenhuma"
-    )
+    print(execution_status(
+        tr("Concluída", "Completed"), tr(f"Commit {candidate} integrado.", f"Integrated commit {candidate}."),
+        actual_branch, str(journal), tr("Nenhuma", "None"),
+    ))
     return 0
 
 
@@ -493,7 +499,7 @@ def _resume_partial(
     config = RunConfig(**config_values)
     if validation_timeout is not None:
         if validation_timeout <= 0:
-            raise ValueError("O timeout de validação deve ser positivo.")
+            raise ValueError(tr("O timeout de validação deve ser positivo.", "The validation timeout must be positive."))
         config = replace(config, validation_timeout_sec=validation_timeout)
     options = {}
     if sys.stdin.isatty():

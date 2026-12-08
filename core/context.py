@@ -12,6 +12,7 @@ import re
 from pathlib import Path
 from adapters.task_acceptance import test_authoring_instructions
 from core.internal_tasks import PREFIX, STATUS
+from core.locale import response_language
 from core.models import RunConfig, Task
 from core.redaction import redact
 
@@ -61,8 +62,8 @@ class ContextBuilder:
         for rel_path in dict.fromkeys(rules_files):
             content = self._read_repo_file(rel_path)
             if content and content.strip():
-                sections.append(f"### Arquivo de Regra: {rel_path}\n{content.strip()}")
-        return "\n\n".join(sections) if sections else "Nenhuma regra adicional especificada."
+                sections.append(f"### Project rules: {rel_path}\n{content.strip()}")
+        return "\n\n".join(sections) if sections else "No additional project rules."
 
     def _collect_context_files(self, context_files: list[str], budget_chars: int) -> str:
         """
@@ -74,7 +75,7 @@ class ContextBuilder:
         <returns>Blocos de código/texto formatados dentro do limite estipulado.</returns>
         """
         if not context_files:
-            return "Nenhum arquivo de contexto pré-carregado. Explore apenas o estritamente necessário."
+            return "No files were preloaded. Inspect only what this step requires."
 
         sections: list[str] = []
         used_chars = 0
@@ -82,19 +83,19 @@ class ContextBuilder:
         for rel_path in context_files:
             content = self._read_repo_file(rel_path)
             if content is None:
-                sections.append(f"### Arquivo: {rel_path}\n[Arquivo ainda não existe — será criado se necessário]")
+                sections.append(f"### File: {rel_path}\n[File does not exist. Create it if required.]")
                 continue
 
-            header = f"### Arquivo: {rel_path}\n```\n"
+            header = f"### File: {rel_path}\n```\n"
             footer = "\n```"
             remaining = budget_chars - used_chars - len(header) - len(footer)
 
             if remaining <= 100:
-                sections.append(f"### Arquivo: {rel_path}\n[Omitido para preservar orçamento de contexto]")
+                sections.append(f"### File: {rel_path}\n[Omitted to fit the context budget.]")
                 continue
 
             if len(content) > remaining:
-                truncated = content[:remaining] + "\n... [conteúdo truncado pelo orçamento de contexto]"
+                truncated = content[:remaining] + "\n... [truncated to fit the context budget]"
                 block = f"{header}{truncated}{footer}"
             else:
                 block = f"{header}{content}{footer}"
@@ -122,7 +123,7 @@ class ContextBuilder:
                 excerpt = line
                 if line.startswith("#") and index + 1 < len(lines) and lines[index + 1].startswith("- "):
                     excerpt += "\n" + lines[index + 1]
-                excerpts.append(f"Linha {index + 1}: {excerpt}")
+                excerpts.append(f"Line {index + 1}: {excerpt}")
         return redact("\n".join(excerpts))[:1200]
 
     def build(
@@ -141,31 +142,31 @@ class ContextBuilder:
         """
         template = self.template_path.read_text(encoding="utf-8")
         environment = (
-            "Ambiente Windows. Use as ferramentas de leitura e edição do agente. "
-            "Se o terminal usar PowerShell, use Get-ChildItem, Get-Content -Encoding utf8 "
-            "e New-Item -ItemType Directory -Force. Execute comandos separadamente, sem &&."
+            "Windows environment. Use the agent's read and edit tools. "
+            "In PowerShell, use Get-ChildItem, Get-Content -Encoding utf8 "
+            "and New-Item -ItemType Directory -Force. Run commands separately without &&."
             if os.name == "nt"
-            else "Use a sintaxe do shell disponível para executar comandos."
+            else "Use the available shell's syntax to run commands."
         )
         template = template.replace("{execution_environment}", environment)
         rules_text = self._collect_rules(config.rules_files)
         if learned_rules:
             guidance = "\n".join(f"- {instruction}" for instruction in learned_rules.values())
-            rules_text += f"\n\n### Orientações aprovadas para este projeto\n{guidance}"
+            rules_text += f"\n\n### Approved guidance for this project\n{guidance}"
         constraints = list(task.constraints)
-        constraints.extend(f"Preservar: {item}" for item in task.preserve)
-        constraints.extend(f"Fora do escopo: {item}" for item in task.out_of_scope)
+        constraints.extend(f"Preserve: {item}" for item in task.preserve)
+        constraints.extend(f"Out of scope: {item}" for item in task.out_of_scope)
         if task.allowed_paths:
-            constraints.append("Caminhos permitidos no diff: " + ", ".join(task.allowed_paths))
-        constraints.append("Leia specs/, .specs/ e .specify/ como referência. Preserve todos os arquivos dessas pastas.")
-        constraints.extend(f"Preserve o arquivo reservado ao orquestrador: {path}" for path in task.protected_files)
+            constraints.append("Allowed paths in the diff: " + ", ".join(task.allowed_paths))
+        constraints.append("Read specs/, .specs/, and .specify/ for reference. Preserve all files in those directories.")
+        constraints.extend(f"Preserve this file reserved for the orchestrator: {path}" for path in task.protected_files)
         constraints_text = "\n".join(f"- {constraint}" for constraint in constraints)
         if not constraints_text:
-            constraints_text = "- Nenhuma restrição específica além das regras do projeto."
+            constraints_text = "- The project rules are the only additional constraints."
         error_text = (
-            f"A validação identificou o seguinte problema:\n```\n{previous_error.strip()}\n```"
+            f"Validation found this issue:\n```\n{previous_error.strip()}\n```"
             if previous_error.strip()
-            else "Primeira tentativa (sem erros anteriores)."
+            else "First attempt. There is no previous error."
         )
 
         if diagnostic:
@@ -174,59 +175,60 @@ class ContextBuilder:
                 if criterion.acceptance_cmd.strip()
             ))
             instructions = (
-                "Diagnostique por que o aceite não conseguiu executar. Corrija apenas a preparação "
-                "do ambiente, dependências ou fixtures necessárias para executar o teste existente. "
-                "Faça a preparação funcionar no próprio comando de aceite, inclusive a limpeza de "
-                "recursos temporários. Preserve as asserções, os comandos e os requisitos do produto. "
-                "Se houver um impedimento externo, informe a causa. O EvoHarness repetirá o aceite.\n"
-                f"Comandos de aceite:\n{commands}"
+                "Diagnose why the acceptance test could not run. Fix only the environment setup, "
+                "dependencies, or fixtures needed to run the existing test. "
+                "Make the acceptance command self-contained, including cleanup of "
+                "temporary resources. Preserve the assertions, commands, and product requirements. "
+                "Report the cause of any external blocker. EvoHarness will rerun the acceptance test.\n"
+                f"Acceptance commands:\n{commands}"
             )
         elif test_first:
             instructions = (
-                "Etapa de teste primeiro. Edite apenas o teste de aceite e suas fixtures em tests/. "
-                "Reproduza o requisito ou defeito por uma interface normal do projeto. "
-                "O requisito do produto abaixo descreve o que o teste deve verificar. "
-                "Se houver um erro da tentativa anterior, corrija primeiro o problema do teste apontado abaixo. "
-                "O teste precisa executar e chegar à asserção do comportamento esperado. "
-                "Deixe a implementação como está. O EvoHarness executará o teste antes de pedir o reparo. "
+                "Test-first phase. Edit only the acceptance test and its fixtures in tests/. "
+                "Reproduce the requirement or defect through a normal project interface. "
+                "The product requirement below defines what the test must verify. "
+                "If the previous attempt reported an error, fix that problem in the test first. "
+                "The test must run and reach an assertion about the expected behavior. "
+                "Leave the implementation intact. EvoHarness will run the test before requesting a fix. "
                 + test_authoring_instructions(self.repo_path, task.id)
             )
         else:
             instructions = (
-                "Implemente apenas o comportamento pedido, mantendo os testes de aceite e corrigindo "
-                "a causa da falha. Use os padrões e ferramentas da tecnologia do projeto."
+                "Implement only the requested behavior. Preserve the acceptance tests and correct "
+                "the cause of the failure. Use the project's conventions and tools."
             )
             if task.acceptance_cmd.strip():
-                instructions += f" O EvoHarness validará com: {task.acceptance_cmd}"
+                instructions += f" EvoHarness will validate with: {task.acceptance_cmd}"
         if can_restart:
             reply = (
-                'Responda pelo envelope JSON com status_proposto "reiniciar_tarefa" e arquivos_alterados vazio.'
+                'Return the JSON envelope with status_proposto "reiniciar_tarefa" and an empty arquivos_alterados array.'
                 if config.isolated
-                else "Termine com a linha exata EVOHARNESS_RESTART_TASK como resposta final."
+                else "End your response with the exact line EVOHARNESS_RESTART_TASK."
             )
             instructions += (
-                "\nAntes de editar, avalie se faz sentido reiniciar a execução desta tarefa "
-                "com uma nova validação inicial. Se a resposta for sim, preserve os arquivos. "
-                f"{reply} Se a resposta for não, prossiga com a etapa. "
-                "O EvoHarness controla quantos reinícios ainda estão disponíveis para a tarefa."
+                "\nBefore editing, consider whether to restart this task "
+                "with a new preflight validation. To request a restart, preserve the files. "
+                f"{reply} Otherwise, continue with the current step. "
+                "EvoHarness tracks remaining restarts for the task."
             )
         if internal_tasks_left:
             ids = ", ".join(criterion.id for criterion in task.acceptance_criteria()
                             if criterion.required and not criterion.human_review)
             protocol = (
-                f'Use status_proposto "{STATUS}", arquivos_alterados vazio e o campo "{STATUS}" com um objeto.'
-                if config.isolated else f"Encerre com uma linha iniciada por {PREFIX}seguida por um objeto JSON."
+                f'Use status_proposto "{STATUS}", an empty arquivos_alterados array, and an object in "{STATUS}".'
+                if config.isolated else f"End with a line beginning with {PREFIX}followed by a JSON object."
             )
             instructions += (
-                f"\nRestam {internal_tasks_left} atividades internas para a tarefa original. "
-                f"Se descobrir um pré-requisito indispensável para um critério ({ids}), "
-                "termine a chamada antes de editar e proponha uma atividade com aceite executável próprio. "
-                f"{protocol} Use title, objective, reason, criterion_id e acceptance_cmd, todos textuais. "
-                "O EvoHarness executará o pré-requisito antes de recomeçar esta atividade."
+                f"\nThe original task has {internal_tasks_left} internal tasks remaining. "
+                f"If a criterion ({ids}) has an essential prerequisite, "
+                "end this call before editing and propose an internal task with its own executable acceptance check. "
+                f"{protocol} Use strings for title, objective, reason, criterion_id, and acceptance_cmd. "
+                "EvoHarness will run the prerequisite before restarting this step."
             )
+        instructions += f"\nWrite user-facing explanations in {response_language()}."
         template = template.replace("{work_instructions}", instructions)
         criteria = "\n".join(f"- [{criterion.id}] {criterion.description}" for criterion in task.criteria)
-        template = template.replace("{criteria}", criteria or "O aceite se refere ao objetivo da tarefa.")
+        template = template.replace("{criteria}", criteria or "Acceptance is based on the task objective.")
 
         # Reserva orçamento fixo para instruções, regras e erro; destina o restante aos arquivos
         overhead = len(template) + len(rules_text) + len(task.objective) + len(constraints_text) + len(error_text)
@@ -234,7 +236,7 @@ class ContextBuilder:
         spec_excerpt = self._criterion_spec_excerpt(task) if guided_step else ""
         context_text = self._collect_context_files(task.context_files, max(0, files_budget - len(spec_excerpt)))
         if spec_excerpt:
-            context_text = f"### Referências do critério em spec.md\n\n```\n{spec_excerpt}\n```\n\n{context_text}"
+            context_text = f"### Criterion references in spec.md\n\n```\n{spec_excerpt}\n```\n\n{context_text}"
 
         rendered = (
             template.replace("{rules}", rules_text)
@@ -247,16 +249,17 @@ class ContextBuilder:
         )
         if not config.isolated:
             return rendered
-        restart_status = " ou reiniciar_tarefa" if can_restart else ""
-        internal_status = f" ou {STATUS}" if internal_tasks_left else ""
+        restart_status = " or reiniciar_tarefa" if can_restart else ""
+        internal_status = f" or {STATUS}" if internal_tasks_left else ""
         envelope = (
-            '\nTermine com o envelope JSON como sua última mensagem, com os campos status_proposto '
+            '\nReturn the JSON envelope as your final message, with the fields status_proposto '
             f'(alteracao_aplicada, bloqueio_encontrado, informacao_insuficiente{restart_status}{internal_status}), '
-            'arquivos_alterados (lista de caminhos relativos), resumo_alteracao '
-            '(texto de até 500 caracteres) e hipotese_ou_duvida (texto de até 500 caracteres ou null).\n'
+            'arquivos_alterados (array of relative paths), resumo_alteracao '
+            f'(text up to {config.max_envelope_text_chars} characters) and hipotese_ou_duvida '
+            f'(text up to {config.max_envelope_text_chars} characters or null).\n'
         )
         if len(rendered) + len(envelope) > config.max_context_chars:
-            rendered = rendered.replace(context_text, "Consulte arquivos relevantes no workspace.", 1)
+            rendered = rendered.replace(context_text, "Inspect relevant files in the workspace.", 1)
         if len(rendered) + len(envelope) > config.max_context_chars:
             raise ContextBudgetExceeded("O contexto obrigatório excede max_context_chars.")
         return rendered + envelope
