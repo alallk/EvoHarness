@@ -4,16 +4,22 @@ Melhorias propostas para entender como as tarefas são executadas, usar essa evi
 
 Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos dois sentidos as dependências, os dados compartilhados e os critérios de conclusão que a mudança afetar. Identifique o que é pré-requisito e o que é integração posterior.
 
+Quando todos os critérios de conclusão de uma melhoria forem atendidos e validados, atualize seu estado na tabela para **Implementada** no mesmo conjunto de alterações. Registre a evidência de validação na descrição do item. Para entregas parciais, indique o que foi implementado e o que ainda falta.
+
 | ID | Proposta | Estado | Dependência |
 | --- | --- | --- | --- |
 | MEL-01 | Estruturar as métricas de execução | Proposta | — |
 | MEL-02 | Transformar o histórico em sugestões verificáveis | Proposta | MEL-01 para as novas análises |
 | MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
-| MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Proposta | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
+| MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Diagnóstico entre rodadas isoladas implementado | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
 | MEL-04.1 | Fatiar o contexto do agente de forma determinística | Proposta | O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente. |
 | MEL-04.2 | Explicar o bloqueio por limite de contexto | Proposta | Montagem de contexto atual |
 | MEL-05 | Configurar pausa entre tarefas em lote | Proposta | — |
 | MEL-06 | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | Falha reproduzida | Leitor atual do Spec Kit |
+| MEL-07 | Encaminhar dúvidas bloqueantes por hook e responder no Desktop | Proposta | MEL-03.4 e MEL-03.6 para acompanhamento e notificação. MEL-04 para reaproveitar o contexto. |
+| MEL-08 | Mostrar o plano de tarefas ao montar o comando de execução | Proposta | MEL-03.3 para a prévia no Desktop e `run --speckit --plan-only` para a seleção. |
+| MEL-09 | Guiar a implementação por critério no Spec Kit isolado | Implementada | Usa os aceites e o fluxo de publicação existentes. |
+| MEL-10 | Verificar segurança durante implementação e aceite | Proposta | Usa os critérios independentes e as verificações de publicação existentes. Integração posterior com a orientação por critério da MEL-09. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -97,6 +103,10 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 | MEL-03.8 | Diagnóstico, ajuda e atualização do app | O diagnóstico apresenta a evidência, o impacto provável e os campos da correção proposta. A aplicação exige aprovação explícita e é seguida de validação. O app oferece documentação e ajuda contextual para CLI e Skill. Também verifica atualizações do próprio app e oferece a instalação, com decisão do usuário. |
 | MEL-03.9 | Ciclo de auditoria e aprendizado | Permite auditar o histórico, acompanhar sinais, revisar propostas, aprovar ou desativar orientações e avaliar o que mudou nas execuções. O app apresenta evidências e oferece as ações. O EvoHarness detecta os sinais, registra as decisões e aplica as orientações. |
 
+A MEL-07 usa o acompanhamento de MEL-03.4 e o canal de decisão necessária de MEL-03.6 para abrir a dúvida da tarefa e receber uma orientação diretamente no Desktop.
+
+A MEL-08 amplia a prévia de MEL-03.3 com a lista ordenada de tarefas que o EvoHarness seleciona para o lote Spec Kit.
+
 Na MEL-03.3, a tela do projeto em modo CLI já oferece a seleção da fonte das tarefas, o
 resumo com origem e encaminhamento e a prévia mascarada. A confirmação usa o identificador
 da preparação, e o Desktop revalida a compatibilidade da CLI antes de iniciar.
@@ -159,6 +169,12 @@ Os segredos ficam em texto plano no YAML local, conforme a especificação. A in
 - Verificação de novas versões da CLI, quando houver uma fonte confiável de releases.
 
 ## MEL-04 · Melhorar a memória e a seleção de contexto reutilizável por tarefa
+
+**Implementado.** Uma nova rodada isolada da mesma tarefa recupera o diagnóstico da última tentativa registrada por etapa quando o contrato, a revisão da fonte, a branch e o commit base coincidem. O primeiro prompt de cada etapa recebe essa evidência. A recuperação da tentativa que estava em execução no momento da interrupção continua proposta.
+
+A MEL-07 amplia o contexto da próxima chamada com a orientação dada pelo usuário para uma dúvida bloqueante da mesma tarefa.
+
+No caso da T-032 do `bomber-remake`, duas chamadas atingiram 660 segundos e o diagnóstico antigo atribuiu o bloqueio à falta de asserção. O EvoHarness passou a registrar o timeout durante a criação do aceite e a interpretar esse registro legado pelo código de saída 124 quando recuperar o contexto.
 
 **Objetivo.** Reduzir a repetição de investigações, diagnósticos e buscas por contexto. Para cada tarefa e etapa, o EvoHarness seleciona o material relevante já conhecido e o inclui em um prompt novo, dentro do orçamento de contexto.
 
@@ -237,3 +253,54 @@ Como solução temporária, os cinco itens auxiliares foram convertidos em marca
 - Um teste de regressão cobre um checklist auxiliar antes da lista de tarefas. A prévia e a execução selecionam a primeira tarefa pendente elegível.
 - Os itens auxiliares ficam fora da seleção, do registro de progresso e da marcação automática de checkboxes, com o texto original preservado.
 - Um checkbox órfão dentro da lista de tarefas continua gerando diagnóstico com o número da linha. Os formatos de tarefas em lista simples e agrupada continuam aceitos.
+
+## MEL-07 · Encaminhar dúvidas bloqueantes por hook e responder no Desktop
+
+**Objetivo.** Quando o agente encontrar uma dúvida que o impede de prosseguir na implementação, pedir uma decisão ao usuário e carregar a resposta na próxima chamada da tarefa.
+
+**Escopo inicial**
+
+- O agente declara a dúvida bloqueante em uma resposta estruturada, com a pergunta e o contexto mínimo para decidir. O EvoHarness registra a pendência com o projeto, a tarefa, a etapa e a tentativa, e suspende novas chamadas daquela tarefa enquanto aguarda a resposta.
+- Ao registrar a pendência, o EvoHarness dispara um hook configurável com um evento versionado e um identificador da dúvida. A primeira implementação usa o canal de notificação do Desktop. O usuário pode configurar outro destino ou uma integração própria sem depender da CLI do agente.
+- Ao abrir a notificação, o Desktop mostra a pergunta, o contexto relevante e um campo para o usuário responder com uma decisão, uma explicação ou uma orientação. O EvoHarness grava a resposta vinculada à dúvida e inclui seu texto no prompt novo da próxima chamada da tarefa.
+- A dúvida e a resposta persistem entre reinícios. A espera pela resposta fica fora do tempo do agente e da contagem de retentativas. O aceite da implementação continua sendo verificado pelo EvoHarness.
+
+**Critérios de conclusão**
+
+- Uma dúvida declarada pelo agente gera uma pendência e uma notificação que abre a tela da tarefa. A resposta enviada por essa tela aparece no primeiro prompt após a retomada.
+- Se o Desktop fechar ou o hook falhar, a dúvida continua disponível para consulta e resposta. Reentregar o mesmo evento mantém uma única pendência.
+- Um teste usa um hook personalizado para receber o evento. Outro confirma que a orientação persiste após reinício e permanece vinculada à tarefa e à etapa que a solicitaram.
+
+## MEL-08 · Mostrar o plano de tarefas ao montar o comando de execução
+
+**Objetivo.** Mostrar, na tela de preparação da execução, quais tarefas do Spec Kit o EvoHarness pretende executar e em que ordem.
+
+- Ao montar um comando com `--speckit`, o Desktop consulta o planejador do EvoHarness com os parâmetros da execução que está sendo preparada. A prévia usa a mesma fonte, o mesmo tamanho de lote e a mesma resolução de dependências da execução real.
+- Mostrar o ID e o título de cada tarefa na ordem planejada, com as dependências que determinam a sequência. Exibir a política do lote, explicando se ele para na primeira falha ou se segue com tarefas independentes.
+- Atualizar a prévia quando a fonte, o tamanho do lote ou a política mudar. Se a seleção estiver vazia ou o planejamento falhar, mostrar o motivo na tela.
+
+**Critérios de conclusão**
+
+- Com os mesmos parâmetros e o mesmo estado do checklist, a prévia e a execução selecionam as mesmas tarefas na mesma ordem.
+- A prévia funciona sem chamar o agente nem alterar o checklist. O usuário inicia a execução por uma ação própria na tela.
+- Um teste cobre uma dependência que muda a ordem do arquivo e outro confirma que alterar o tamanho do lote atualiza a seleção exibida.
+
+## MEL-09 · Guiar a implementação por critério no Spec Kit isolado
+
+Com TDD e sem um aceite explícito da tarefa, o EvoHarness percorre os critérios na ordem do checklist. Para tarefas agrupadas, transforma os itens pendentes em critérios quando o arquivo ainda não os declara. O agente cria o teste, corrige erros reportados na execução e implementa o critério depois de o EvoHarness confirmar a falha funcional. A aprovação da tarefa depende da verificação final de todos os critérios.
+
+**Evidência de validação.** Um teste de regressão exercita dois critérios com um agente simulado. O primeiro teste quebra com erro de sintaxe ou de execução. A chamada seguinte recebe o diagnóstico, corrige o teste preservado e a implementação do primeiro critério passa antes de começar o segundo. O checklist é atualizado após a validação conjunta. [Teste de execução isolada](../tests/test_isolated.py)
+
+## MEL-10 · Verificar segurança durante implementação e aceite
+
+**Objetivo.** Incorporar requisitos e verificações de segurança no próprio ciclo de implementação, teste e aprovação da tarefa.
+
+- Antes de implementar, identificar quais superfícies a alteração toca, como permissões, entradas externas, arquivos, dados sensíveis, dependências ou comunicação de rede. Registrar apenas os requisitos de segurança aplicáveis ao comportamento alterado.
+- Incluir o requisito pertinente no prompt da etapa e validá-lo com um teste independente. Por exemplo, uma mudança de permissões deve comprovar que uma operação permitida funciona e que uma operação sem autorização é recusada.
+- Reusar os testes e verificadores nativos que o projeto configurar. Registrar a origem, o comando, o resultado e a evidência por critério. Se uma verificação obrigatória falhar ou ficar inconclusiva, impedir a aprovação e levar a causa à próxima tentativa.
+
+**Critérios de conclusão**
+
+- Uma tarefa com requisito de segurança recebe instruções específicas na implementação e uma verificação própria antes da publicação.
+- Um teste de regressão comprova que a falha de um critério obrigatório bloqueia a aprovação mesmo quando a suíte funcional geral passa.
+- Uma tarefa sem requisito de segurança aplicável segue o ciclo normal, sem exigir ferramentas adicionais.

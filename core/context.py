@@ -8,10 +8,12 @@ e o feedback de erro da tentativa anterior dentro do orçamento de caracteres.
 """
 
 import os
+import re
 from pathlib import Path
 from adapters.task_acceptance import test_authoring_instructions
 from core.internal_tasks import PREFIX, STATUS
 from core.models import RunConfig, Task
+from core.redaction import redact
 
 
 class ContextBudgetExceeded(ValueError):
@@ -102,10 +104,31 @@ class ContextBuilder:
 
         return "\n\n".join(sections)
 
+    def _criterion_spec_excerpt(self, task: Task) -> str:
+        references = re.findall(r"\b(?:[A-Z]{2,4}-\d{2,}|Regra \d+)\b", task.objective)
+        if not references or task.origin is None:
+            return ""
+        origin = self.repo_path / (task.protected_files[0] if task.protected_files else task.origin.path)
+        spec = origin.with_name("spec.md").resolve()
+        if not spec.is_relative_to(self.repo_path.resolve()):
+            return ""
+        content = self._read_repo_file(str(spec))
+        if not content:
+            return ""
+        lines = content.splitlines()
+        excerpts = []
+        for index, line in enumerate(lines):
+            if any(re.search(rf"^(?:#+ |[-*] (?:\*\*)?){re.escape(ref)}\b", line) for ref in references):
+                excerpt = line
+                if line.startswith("#") and index + 1 < len(lines) and lines[index + 1].startswith("- "):
+                    excerpt += "\n" + lines[index + 1]
+                excerpts.append(f"Linha {index + 1}: {excerpt}")
+        return redact("\n".join(excerpts))[:1200]
+
     def build(
         self, task: Task, config: RunConfig, previous_error: str = "", *,
         test_first: bool = False, learned_rules: dict[str, str] | None = None,
-        diagnostic: bool = False, can_restart: bool = False, internal_tasks_left: int = 0,
+        diagnostic: bool = False, can_restart: bool = False, internal_tasks_left: int = 0, guided_step: bool = False,
     ) -> str:
         """
         <summary>
@@ -163,6 +186,8 @@ class ContextBuilder:
                 "Etapa de teste primeiro. Edite apenas o teste de aceite e suas fixtures em tests/. "
                 "Reproduza o requisito ou defeito por uma interface normal do projeto. "
                 "O requisito do produto abaixo descreve o que o teste deve verificar. "
+                "Se houver um erro da tentativa anterior, corrija primeiro o problema do teste apontado abaixo. "
+                "O teste precisa executar e chegar à asserção do comportamento esperado. "
                 "Deixe a implementação como está. O EvoHarness executará o teste antes de pedir o reparo. "
                 + test_authoring_instructions(self.repo_path, task.id)
             )
@@ -206,7 +231,10 @@ class ContextBuilder:
         # Reserva orçamento fixo para instruções, regras e erro; destina o restante aos arquivos
         overhead = len(template) + len(rules_text) + len(task.objective) + len(constraints_text) + len(error_text)
         files_budget = max(1000, config.max_context_chars - overhead)
-        context_text = self._collect_context_files(task.context_files, files_budget)
+        spec_excerpt = self._criterion_spec_excerpt(task) if guided_step else ""
+        context_text = self._collect_context_files(task.context_files, max(0, files_budget - len(spec_excerpt)))
+        if spec_excerpt:
+            context_text = f"### Referências do critério em spec.md\n\n```\n{spec_excerpt}\n```\n\n{context_text}"
 
         rendered = (
             template.replace("{rules}", rules_text)

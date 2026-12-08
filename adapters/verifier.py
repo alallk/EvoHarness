@@ -18,6 +18,7 @@ from tempfile import TemporaryDirectory
 from adapters.process import run_shell
 from adapters.protected_paths import PROTECTED_DIRECTORIES, WRITABLE_PATHSPEC, ProtectedPathError, preserve_specifications
 from adapters.sandbox import sandbox_command
+from adapters.task_acceptance import node_test_target_is_missing, python_test_execution_failed
 from core.redaction import redact
 
 
@@ -40,6 +41,12 @@ class CheckResult:
     exit_code: int
     output: str
     duration_sec: float
+    missing_test_target: bool = False
+    test_execution_error: bool = False
+
+    @property
+    def functional_failure(self) -> bool:
+        return self.exit_code == 1 and not self.missing_test_target
 
 
 class Verifier:
@@ -122,6 +129,8 @@ class Verifier:
                 exit_code=exit_code,
                 output=self.sanitize_output(proc.stdout),
                 duration_sec=elapsed,
+                missing_test_target=exit_code == 1 and node_test_target_is_missing(cmd, proc.stdout),
+                test_execution_error=exit_code == 1 and python_test_execution_failed(cmd, proc.stdout),
             )
         except ProtectedPathError as exc:
             return CheckResult(False, 2, str(exc), round(time.perf_counter() - start, 3))

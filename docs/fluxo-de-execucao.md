@@ -10,34 +10,56 @@ Com `--speckit`, o Evo assume a implementação e a validação. O agente padrã
 
 ## Consulta de capacidades da CLI
 
-`evoharness capabilities --json` usa a versão do checkout ou do pacote instalado.
+As consultas `evoharness --version` e `evoharness capabilities --json` usam a versão do checkout ou do pacote instalado.
 O contrato 1 identifica o produto `evoharness` e anuncia `init-repo:1`.
 A consulta pode ser feita em qualquer diretório e não altera o projeto.
 
 ```mermaid
 flowchart LR
     A["capabilities --json"] --> B["Ler a versão do checkout ou pacote instalado"]
-    B --> C["Emitir identidade e capacidades em JSON"]
+    B -->|"Consulta de capacidades"| C["Emitir identidade e capacidades em JSON"]
+    D["--version"] --> B
+    B -->|"Consulta de versão"| E["Emitir nome e versão em texto"]
 ```
 
 ## Fluxo implementado na CLI
 
+Antes de criar a worktree isolada, a CLI verifica se a árvore de trabalho do Git está limpa. Se houver alterações locais, a saída de bloqueio identifica a branch e o repositório, lista até 20 registros do Git e orienta o usuário a revisar o status e guardar as mudanças.
+
 ```mermaid
 flowchart TD
-    A["Selecionar tarefa e localizar o aceite"] --> B{"Há aceite obrigatório configurado?"}
+    A["Selecionar tarefa"] -->|"Execução isolada"| Q{"Árvore de trabalho do Git limpa?"}
+    Q -->|"Sim"| MODE{"TDD por critério no Spec Kit?"}
+    Q -->|"Não"| Z["Bloquear e listar as alterações locais"]
+    MODE -->|"Não"| B{"Há aceite obrigatório configurado?"}
+    A -->|"Execução não isolada"| B
+    MODE -->|"Sim"| GA["Selecionar o próximo critério"]
+    GA --> GB["Criar ou corrigir o teste do critério"]
+    GB -->|"Erro na execução e diff dentro do escopo"| GB
+    GB -->|"Falha funcional confirmada"| GC["Implementar e validar o critério"]
+    GC -->|"Há outro critério pendente"| GA
+    GC -->|"Último critério aprovado"| L
+    GC -->|"Implementação bloqueada"| J
+    GB -->|"Tentativas esgotadas"| J
+    A -. "Nova rodada isolada compatível" .-> X["Carregar a última falha registrada por etapa para o primeiro prompt"]
     B -->|"Sim"| C["Executar validação inicial"]
     B -->|"Não, descoberta automática habilitada"| D["Pedir ao agente apenas o teste"]
     B -->|"Não, sem teste a gerar"| J["Registrar bloqueio"]
     D --> E{"Teste confirma falha funcional?"}
     D -->|"Erro apenas no formato do envelope e diff válido"| V["Preservar teste e pedir correção do envelope"]
+    D -->|"Timeout do agente sem asserção reconhecida"| Y["Registrar timeout e informar a causa à próxima tentativa"]
+    Y -->|"Há tentativa disponível"| D
+    Y -->|"Limite esgotado ou falha repetida"| J
     V -->|"Há tentativa disponível"| D
     V -->|"Limite esgotado"| W["Registrar execução parcial com a worktree preservada"]
     D -->|"Agente pede reinício disponível"| A
     E -->|"Sim"| G["Executar implementação com o agente"]
+    E -->|"Erro de teste e diff dentro do escopo, com tentativas disponíveis"| D
     E -->|"Evidência obrigatória ausente"| J
     E -->|"Tentativas de criação esgotadas"| M
-    C -->|"Passou"| K["Registrar aprovação"]
+    C -->|"Passou"| K["Aceites e verificações aprovados"]
     C -->|"Falha funcional ou outra checagem reprovada"| G
+    C -->|"Node informa que o arquivo de teste não existe"| J
     C -->|"Aceite obrigatório inconclusivo"| F{"Os aceites inconclusivos têm comando autorizado?"}
     F -->|"Não"| J
     F -->|"Sim"| H["Chamar o agente uma vez para diagnóstico"]
@@ -64,12 +86,18 @@ flowchart TD
     L -->|"Passou"| K
     L -->|"Falha com tentativas disponíveis"| G
     L -->|"Aceite obrigatório inconclusivo"| J
-    L -->|"Timeout da validação de candidata isolada"| V["Preservar checkpoint e registrar tarefa parcial"]
-    V -->|"Retomada com checkpoint íntegro"| L
+    L -->|"Timeout com validação pendente registrada"| CP["Preservar checkpoint e registrar tarefa parcial"]
+    CP -->|"Retomada com checkpoint íntegro"| RV["Revalidar checkpoint sem chamar o agente"]
+    RV -->|"Aceites aprovados"| PUB
+    RV -->|"Timeout ou falha"| RP["Manter a execução parcial"]
     L -->|"Falha com tentativas esgotadas"| M["Registrar reprovação"]
-    K --> N["Atualizar checklist aprovado no Spec Kit"]
+    K -->|"Execução isolada"| PUB["Revalidar a candidata, coletar revisão humana quando exigida e integrar"]
+    PUB -->|"Integração concluída"| N["Atualizar checklist aprovado no Spec Kit"]
+    PUB -->|"Timeout ao revalidar"| CP
+    PUB -->|"Publicação bloqueada"| J
+    K -->|"Spec Kit em execução direta"| N
     O["Ctrl+C durante agente ou teste"] --> P["Encerrar a árvore de processos e parar o lote"]
-    P --> Q["Registrar INTERRUPTED e sair com código 130"]
+    P --> INT["Registrar INTERRUPTED e sair com código 130"]
 ```
 
 O diagrama resume o fluxo por tarefa. No modo isolado, a publicação também depende da verificação da árvore candidata e de eventual revisão humana.
@@ -101,7 +129,9 @@ O agente usa a soma de `timeout_sec` e `extend_timeout_sec`. Por padrão, cada c
 
 Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata pelos aceites conhecidos após conferir o escopo aplicável. Se a verificação da candidata isolada expirar, `run --resume ID` repete a validação sobre o checkpoint registrado. `--validation-timeout` também pode ser informado na retomada. Em execução não isolada, o rollback restaura o índice e os arquivos graváveis ao estado do início da tarefa.
 
-Com `agent_restart: true`, o agente pode pedir reinícios em qualquer etapa que o chame, até o limite de `max_agent_restarts` por tarefa. O padrão do limite é `1`. O EvoHarness registra cada decisão aceita como `agent_restart`, volta ao início da tarefa e revalida o estado atual dos arquivos. A próxima chamada recebe um prompt novo, com o resultado dessa validação.
+**Implementado.** Numa nova rodada isolada, o EvoHarness consulta os registros em `.harness/state/` e exige correspondência do contrato, da fonte, da branch e do commit base. A primeira chamada de cada etapa recebe o diagnóstico da última tentativa registrada naquela etapa se ela falhou. O prompt indica a origem do diagnóstico e que a nova worktree parte do commit base. A aprovação continua sujeita aos aceites da rodada atual.
+
+Com `agent_restart: true`, o agente pode pedir reinícios nas etapas que oferecem essa opção, até o limite de `max_agent_restarts` por tarefa. O padrão do limite é `1`. O EvoHarness registra cada decisão aceita como `agent_restart`, volta ao início da tarefa e revalida o estado atual dos arquivos. As chamadas focadas em um critério do fluxo guiado seguem o ciclo daquele critério até a aprovação ou o bloqueio.
 
 ### Atividades internas
 
@@ -110,6 +140,14 @@ A proposta interna identifica o critério obrigatório que ela destrava, o objet
 Quando o filho passa no aceite, o EvoHarness recomeça a atividade pai pela validação inicial no estado atual dos arquivos. Caso precise chamar o agente, usa um novo prompt com a evidência obtida. Se uma dependência falhar ou a cota impedir sua criação, a atividade original fica pendente. O log mantém os vínculos entre pais e filhos e as respectivas evidências. A aprovação e a publicação pertencem à tarefa original.
 
 ### Diagnóstico do aceite
+
+No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste. Se apenas o envelope falhar, o EvoHarness conserva o diff dentro do escopo e informa o campo que excedeu o limite de 500 caracteres, quando aplicável.
+
+Quando o agente atinge o timeout na criação do aceite sem deixar uma asserção reconhecida, a tentativa registra `agent_timeout`. Se esse for o motivo do bloqueio final, a tarefa registra `TIMEOUT_EXCEEDED`.
+
+No fluxo guiado do Spec Kit isolado com TDD e sem `--verify`, os itens pendentes de uma tarefa agrupada viram critérios quando o arquivo não declara aceites próprios. O agente cria ou corrige o teste, recebe a falha funcional confirmada e implementa o critério antes de avançar. O prompt inclui o objetivo, os trechos referenciados da especificação e o erro observado. Os testes dos critérios concluídos são protegidos e todos os aceites são reexecutados antes da publicação.
+
+Se `node --test` informar que o arquivo indicado não existe, o EvoHarness registra o critério como inconclusivo e bloqueia a tarefa com `ACCEPTANCE_TEST_NOT_FOUND`. A saída preserva o caminho reportado e orienta a corrigir o comando ou incluir o teste no commit base. A CLI encerra essa execução antes de chamar o agente.
 
 Quando um aceite inicial obrigatório e autorizado retorna erro de execução, o EvoHarness chama o agente uma vez com um prompt de diagnóstico. A etapa pode corrigir a preparação do ambiente, as dependências ou as fixtures e deve preservar os comandos e as asserções do teste. Em seguida, o EvoHarness repete o aceite e decide com base no resultado observado.
 
@@ -143,8 +181,6 @@ A proposta abaixo descreve como o EvoHarness pode organizar a investigação, o 
 | 8. Registrar a conclusão | Resultado da tarefa e estado atualizado da fonte de tarefas, quando aplicável. | A aprovação exige evidência de cada obrigação. Em Spec Kit, apenas o Evo marca a tarefa aprovada no checklist. |
 
 Quando a implementação existente já passa na verificação, o Evo registra a evidência e avança. Quando falta cobertura e um teste é viável, uma sessão escreve apenas o teste. O Evo confirma a falha funcional antes de iniciar a correção. Uma suíte genérica de regressão complementa os aceites específicos de cada obrigação.
-
-No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste. Em caso de rejeição apenas pelo formato do envelope, a etapa conserva o diff validado quanto ao escopo e informa o campo excedido quando o motivo for o limite de 500 caracteres.
 
 ### Memória estruturada da tarefa
 

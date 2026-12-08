@@ -46,11 +46,13 @@ batch_size: null
 plan_only: false
 # Valor nulo ativa descoberta e criação de aceite apenas no Spec Kit.
 # No Spec Kit isolado, use --verify para vincular um aceite existente à tarefa.
+# No Spec Kit isolado sem --verify, tarefas agrupadas com vários itens seguem um critério por vez.
 tdd: null
 # Contexto padrão para tarefas avulsas.
 context_files: []
 
 # Execução em branch e worktree Git por tarefa, com integração em fast-forward.
+# Se a árvore Git estiver suja, a CLI lista os caminhos que bloqueiam a execução isolada.
 isolated: true
 non_interactive: false
 max_changed_files: 20
@@ -64,6 +66,7 @@ execution_profile: host
 # Tentativas por rodada (1 tentativa inicial + retentativas com log de erro).
 max_retries: 9
 # Recomeços adicionais por tarefa, com rollback antes de cada recomeço.
+# Uma nova rodada isolada usa o diagnóstico anterior quando tarefa, fonte, branch e base coincidem.
 max_restarts: 3
 # Permite que o agente peça uma nova execução a partir da validação inicial.
 agent_restart: false
@@ -80,9 +83,10 @@ max_context_chars: 14000
 # Limite máximo de linhas preservadas ao sanitizar logs de falha (cabeçalho + cauda).
 max_log_lines: 120
 
-# Tempo limite máximo (em segundos) por chamada individual de agente ou teste.
-# O diagnóstico de um erro no aceite inicial usa o mesmo limite.
+# Tempo limite base por chamada do agente. O agente de diagnóstico também usa esse limite.
+# As verificações herdam o limite efetivo, salvo quando validation_timeout_sec estiver definido.
 # Ctrl+C encerra o comando ativo e registra a interrupção do lote.
+# Na criação do aceite isolado, atingir este limite sem uma asserção reconhecida registra agent_timeout.
 timeout_sec: 180
 # Segundos adicionais por comando. --extend-timeout substitui este valor na rodada.
 extend_timeout_sec: 0
@@ -92,8 +96,8 @@ extend_timeout_sec: 0
 # Cria commit Git local automaticamente a cada tarefa aprovada.
 auto_commit: true
 
-# Reverte alterações não commitadas (git reset --hard HEAD && git clean -fd)
-# caso a tarefa esgote todas as tentativas sem passar na verificação.
+# Na execução não isolada, restaura os arquivos graváveis e o índice ao estado registrado
+# no início da tarefa se as tentativas forem esgotadas.
 rollback_on_fail: true
 
 # Arquivos de regras arquiteturais injetados automaticamente em todas as tarefas.

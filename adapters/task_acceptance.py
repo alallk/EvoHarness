@@ -8,6 +8,28 @@ from pathlib import Path
 from core.validation_defaults import _quote
 
 
+def node_test_target_is_missing(command: str, output: str) -> bool:
+    """Recognize Node's missing test target diagnostic before any tests run."""
+    return bool(
+        re.search(r"\bnode(?:\.exe)?\b", command, re.IGNORECASE)
+        and re.search(r"(?:^|\s)--test(?:\s|$)", command)
+        and re.search(r"^Could not find ['\"][^\r\n]+['\"]\s*$", output, re.MULTILINE)
+    )
+
+
+def python_test_execution_failed(command: str, output: str) -> bool:
+    if re.search(r"\bpytest(?:\.exe)?(?=[\"'\s]|$)", command, re.IGNORECASE):
+        return bool(re.search(r"^=*[ \t]*(?:.*?, )?\d+ errors? in \d", output, re.MULTILINE))
+    if not re.search(r"\bpython[\d.]*(?:\.exe)?(?=[\"'\s]|$)", command, re.IGNORECASE):
+        return False
+    lines = output.rstrip().splitlines()
+    if not lines:
+        return False
+    if lines[-1].startswith(("SyntaxError:", "IndentationError:", "TabError:")):
+        return True
+    return "Traceback (most recent call last):" in output and not re.match(r"^AssertionError(?:[:]|$)", lines[-1])
+
+
 def detect_task_acceptance(repo: Path, task_id: str, *, paths: set[str] | None = None) -> str:
     if not re.fullmatch(r"T-?\d+(?:-[A-Za-z0-9_-]+)?", task_id):
         return ""

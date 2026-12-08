@@ -217,6 +217,7 @@ def _read_dependencies(lines: list[str], entries: dict[str, _Entry]) -> dict[str
 
 def plan_speckit_batch(
     path: Path, size: int | None, verify_cmd: str = "", *, completed: set[str] | None = None, strict: bool = False,
+    infer_criteria: bool = False,
 ) -> list[Task]:
     """Seleciona até size tarefas, usando a ordem do documento para desempates."""
     if size is not None and size < 1:
@@ -248,6 +249,12 @@ def plan_speckit_batch(
         objective = entry.title
         if remaining != [entry.title]:
             objective += "\n" + "\n".join(f"- {description}" for description in remaining)
+        criteria = entry.criteria
+        if infer_criteria and not verify_cmd and not criteria and len(entry.checks) > 1:
+            criteria = [
+                (f"C{index:02d}", description, number)
+                for index, (done, description, number) in enumerate(entry.checks, 1) if not done
+            ]
         tasks.append(Task(
             id=task_id,
             title=entry.title[:60],
@@ -264,7 +271,7 @@ def plan_speckit_batch(
                 AcceptanceCriterion(
                     criterion_id, description, origin=SourceReference(str(path), task_id, number, lines[number - 1]),
                 )
-                for criterion_id, description, number in entry.criteria
+                for criterion_id, description, number in criteria
             ],
         ))
     return tasks

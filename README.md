@@ -26,7 +26,7 @@ Set-Location "C:\Speckit\bomber-remake"
 evoharness init --agent opencode
 ```
 
-Para verificar a CLI instalada, use `evoharness capabilities --json`. A saída contém `contract_version`, `product`, `version` e `capabilities`. A capacidade `init-repo:1` indica suporte a `init --repo <caminho>`.
+Para conferir a versão instalada, use `evoharness --version`. Para integrações, use `evoharness capabilities --json`. A saída contém `contract_version`, `product`, `version` e `capabilities`. A capacidade `init-repo:1` indica suporte a `init --repo <caminho>`.
 
 O `init` cria `.harness/config.yaml` e instala um guia para o agente. Se você omitir `--agent`, o EvoHarness tenta detectar qual agente está disponível. Para usar outro comando, ajuste `agent_cmd` no arquivo de configuração ou passe `--agent-cmd` ao rodar.
 
@@ -139,9 +139,13 @@ evoharness run --resume ID_DA_EXECUCAO
 
 `--non-interactive` também ativa a execução isolada e exige um caminho de validação executável, incluindo descoberta e criação de aceites com `--tdd` ou Spec Kit. Use `{prompt_file}` no comando do agente. O orçamento de contexto é medido em caracteres. Em caso de conflito, consulte o registro em `.harness/state/` e a worktree indicada no relatório. `--resume` recupera a publicação de um candidato já validado, incluindo o checklist e a limpeza da branch.
 
+Se a árvore de trabalho do Git estiver suja, a CLI bloqueia a execução isolada e mostra a branch, o caminho do repositório e os primeiros 20 registros no formato de `git status --short`. Revise os caminhos, faça commit ou stash das alterações e rode novamente.
+
 O perfil `host` é o padrão. No Linux com Bubblewrap, `--execution-profile sandbox` ativa a execução isolada e coloca agente e aceites em namespaces sem rede, com a worktree gravável e diretórios de runtime do sistema somente para leitura. O agente precisa funcionar offline com os recursos disponíveis na worktree e no runtime.
 
 Quando há uma intenção de rollback gravada, `--resume` restaura o checkpoint da tentativa interrompida. Uma execução parcial pode ser retomada com o mesmo ID se o contrato, o commit base, a fonte e a árvore preservada continuarem correspondendo ao registro.
+
+Ao iniciar uma nova rodada isolada da mesma tarefa, o EvoHarness busca na última execução compatível a falha registrada para a etapa atual. A recuperação exige a mesma branch, o mesmo commit base e o mesmo contrato e revisão da fonte. O primeiro prompt da etapa recebe um trecho do diagnóstico com o ID da execução anterior quando houver espaço no orçamento de contexto. A nova worktree começa no commit base e o diff antigo fica fora dela. Depois de um reinício em `running_agent`, execute novamente o comando original da tarefa para usar esse contexto.
 
 Se a validação de uma candidata isolada atingir o prazo, o EvoHarness preserva a árvore. Execute `evoharness run --resume ID --validation-timeout 600` para repetir o aceite sobre aquela árvore, sem outra chamada ao agente. Se o aceite reprovar, a falha fica registrada para orientar a próxima tentativa de implementação.
 
@@ -182,7 +186,13 @@ A descoberta automática reconhece cenários do Node.js com nomes como `T001-C01
 
 No Spec Kit isolado, informe `--verify` com um comando de aceite específico para reaproveitar um teste existente na validação inicial. Sem um aceite declarado, o EvoHarness abre a etapa de teste e procura evidência nos arquivos de teste alterados nessa etapa. Assim, um teste que só compartilha o ID da tarefa fica fora da validação inicial.
 
+Antes de passar `--verify "node --test caminho/do/teste.js"`, confirme que o teste existe no commit base e que o comando executa o cenário. Se o Node informar que o arquivo do teste não existe, o EvoHarness mostra o caminho e bloqueia antes de chamar o agente.
+
 Quando o teste passa nas checagens de escopo, mas o envelope JSON falha por formato, a próxima tentativa recebe o diagnóstico e mantém o diff para que o agente corrija o envelope. Se as tentativas se esgotarem, o diff fica na worktree indicada pela execução parcial.
+
+Se o agente atingir `--timeout` durante a criação do aceite isolado sem entregar um teste com asserção reconhecida, o EvoHarness registra o timeout e leva a causa à próxima tentativa. Uma candidata dentro do escopo que já contém uma asserção continua sujeita à confirmação independente da falha funcional.
+
+No Spec Kit isolado com TDD e sem `--verify`, o EvoHarness conduz tarefas agrupadas um critério por vez. O prompt inclui trechos da especificação quando o critério cita uma referência como `FR-006` ou `Regra 2`. O agente cria o teste e recebe a etapa de implementação depois de o EvoHarness confirmar a falha funcional. Se o teste quebrar durante a execução, a próxima chamada recebe o erro e corrige o teste preservado quando o diff passou nas verificações de escopo. Ao final, o EvoHarness roda todos os aceites e as verificações globais antes de marcar a tarefa como concluída.
 
 Para o aceite, o código de saída `0` indica sucesso, `1` indica uma expectativa que falhou e os demais códigos deixam o resultado inconclusivo. Um teste que não conseguiu rodar, por exemplo por falta de uma dependência, precisa ser corrigido antes de servir de prova.
 
@@ -194,7 +204,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 
 | Opção | O que controla |
 |---|---|
-| `timeout_sec` | Segundos por chamada ao agente ou por comando de validação. |
+| `timeout_sec` | Limite base por chamada ao agente. Validações herdam o limite efetivo do agente quando não há limite independente. |
 | `extend_timeout_sec` | Segundos adicionais por comando, com padrão `0`. `--extend-timeout` substitui esse valor na rodada. |
 | `validation_timeout_sec` | Limite opcional e independente por comando de validação. `--validation-timeout` tem precedência. |
 | `max_retries` | Tentativas por rodada, contando a primeira. |
@@ -207,7 +217,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `fast_check` | Uma checagem rápida, como compilação ou lint. |
 | `verify_suite` | A suíte geral de testes do projeto. |
 | `auto_commit` | Se o EvoHarness cria um commit ao aprovar uma tarefa. |
-| `rollback_on_fail` | Se restaura os arquivos graváveis ao esgotar as tentativas. |
+| `rollback_on_fail` | Na execução não isolada, controla a restauração dos arquivos graváveis e do índice ao esgotar as tentativas. |
 | `keep_runs` | Quantas rodadas antigas guarda. O padrão é 20. |
 | `isolated` | Ativa branches e worktrees dedicadas por tarefa. `init` grava `true`; configurações antigas que omitem a chave mantêm o fluxo anterior. |
 | `max_changed_files` | Limite de arquivos por tentativa isolada. Padrão 20. |
@@ -219,12 +229,12 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `context_files` | Lista de arquivos de contexto para tarefas avulsas. `--context` aceita uma lista separada por vírgulas. |
 | `tdd` | Habilita descoberta e criação de aceite. `null` ativa esse comportamento automaticamente no Spec Kit. |
 | `batch_size`, `plan_only` | Seleção do lote e prévia do Spec Kit. Com `batch_size: null`, seleciona todas as pendentes. |
-| `batch_policy` | Política do lote. `null` usa o comportamento padrão da fonte de tarefas. |
+| `batch_policy` | Com `null`, o Spec Kit e a execução isolada param na primeira tarefa sem aprovação. No modo direto, o lote para se encontrar uma tarefa bloqueada. Use `skip-dependents` para seguir com as tarefas independentes. |
 | `non_interactive` | Ativa a execução isolada sem diálogo. |
 
 Com `timeout_sec: 180` e `extend_timeout_sec: 60`, cada comando tem 240 segundos. `evoharness run --speckit --batch-size 1 --extend-timeout 120` usa 300 segundos por comando. Passe `--extend-timeout 0` para usar só o limite base. Use `--no-plan-only` para executar um lote quando o YAML estiver configurado para prévia.
 
-Com `agent_restart: true`, o prompt oferece ao agente a opção de pedir um reinício enquanto houver saldo em `max_agent_restarts`. Um pedido aceito leva a tarefa de volta à validação inicial, preserva o trabalho já escrito e fica registrado como `agent_restart` no log. O limite é por tarefa e independe de `max_restarts`. Use `max_agent_restarts: 0` para aceitar zero pedidos.
+Com `agent_restart: true`, o prompt oferece ao agente a opção de pedir um reinício nas etapas que permitem essa ação, enquanto houver saldo em `max_agent_restarts`. Um pedido aceito leva a tarefa de volta à validação inicial, preserva o trabalho já escrito e fica registrado como `agent_restart` no log. O limite é por tarefa e independe de `max_restarts`. Use `max_agent_restarts: 0` para aceitar zero pedidos.
 
 Quando encontra um pré-requisito indispensável, o agente pode encerrar a chamada e propor uma atividade interna ligada a um critério obrigatório, com comando próprio de aceite. No modo isolado, o comando precisa estar autorizado. O EvoHarness executa a atividade interna e só volta à validação inicial da atividade pai quando esse aceite passa. Uma falha ou uma proposta acima de `max_internal_tasks` impede o prosseguimento da tarefa original. O log da tarefa guarda as propostas e as evidências dos aceites internos. A tarefa original continua sendo a unidade de aprovação.
 
@@ -337,6 +347,7 @@ Rode os comandos na pasta do projeto onde quer trabalhar. `init`, `run`, `audit`
 | Comando | O que ele faz |
 |---|---|
 | `python -m pip install --upgrade "C:\estudo\ia\EvoHarness"` | Instala ou atualiza o EvoHarness a partir da pasta indicada. |
+| `evoharness --version` | Mostra a versão instalada. |
 | `evoharness capabilities --json` | Mostra a versão e as capacidades declaradas pela CLI instalada. |
 | `evoharness init` | Cria a configuração se faltar e instala o guia do agente detectado. |
 | `evoharness init --agent codex --verify-suite "python -m pytest -q"` | Instala o guia do Codex e define a suíte ao gerar o YAML. Também aceita `opencode`, `claude` e `all`. |

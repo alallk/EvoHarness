@@ -27,7 +27,7 @@ from core.benchmark import evaluate_benchmark
 from core.config_schema import CONFIG_SCHEMA_VERSION, SCHEMA_KEY, validate_config_schema
 from core.harness_files import cleanup_candidates, project_run_lock
 from core.installer import HARNESS_DIR, init_repository, sync_project_version
-from core.isolated import IsolatedLoop, original_state, resume_execution
+from core.isolated import DirtyWorktreeError, IsolatedLoop, original_state, resume_execution
 from core.learning import RULES, ProjectLearning, compare_runs
 from core.loop import OrchestratorLoop
 from core.models import RunConfig
@@ -345,6 +345,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
         tasks = plan_speckit_batch(
             speckit_path, args.batch_size, args.verify or "",
             completed=set() if isolated else progress.completed, strict=args.non_interactive,
+            infer_criteria=isolated and use_tdd,
         )
         label = "selecionada(s)" if args.batch_size is not None else "pendente(s)"
         print(f"[EvoHarness] Spec Kit: {speckit_path} | {len(tasks)} tarefa(s) {label}.", flush=True)
@@ -500,9 +501,15 @@ def build_parser() -> argparse.ArgumentParser:
     </summary>
     <returns>Instância configurada de ArgumentParser.</returns>
     """
+    from core.release import package_version
+
     parser = argparse.ArgumentParser(
         prog="evoharness",
         description="EvoHarness — Orquestrador agnóstico e auto-evolutivo para engenharia de software local.",
+    )
+    parser.add_argument(
+        "--version", action="version", version=f"%(prog)s {package_version()}",
+        help="Mostra a versão do EvoHarness e encerra.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
@@ -673,6 +680,21 @@ def main(argv: list[str] | None = None) -> int:
     except KeyboardInterrupt:
         print("\n[EvoHarness] Execução interrompida pelo usuário.", file=sys.stderr)
         return 130
+    except DirtyWorktreeError as exc:
+        limit = 20
+        entries = "\n".join(f"  {line}" for line in exc.changes[:limit])
+        if len(exc.changes) > limit:
+            entries += f"\n  ... e mais {len(exc.changes) - limit} caminho(s)."
+        print(
+            redact(
+                f"Estado: Bloqueada\nCausa / Resumo: {exc}\n"
+                f"Branch / Arquivos: {exc.branch}; {args.repo.resolve()}\n"
+                f"Evidências / Pendências (git status --short):\n{entries}\n"
+                "Próxima ação: Revise git status --short, faça commit ou stash das alterações e execute novamente."
+            ),
+            file=sys.stderr,
+        )
+        return 1
     except Exception as exc:
         if args.command == "run" and (
             args.isolated or args.non_interactive or args.resume or args.execution_profile == "sandbox"

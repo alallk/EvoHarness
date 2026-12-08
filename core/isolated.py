@@ -29,6 +29,13 @@ def git(repo: Path, *args: str) -> str:
     return result.stdout
 
 
+class DirtyWorktreeError(ValueError):
+    def __init__(self, branch: str, changes: list[str]):
+        super().__init__("A árvore de trabalho do Git está suja (há alterações locais).")
+        self.branch = branch
+        self.changes = changes
+
+
 def original_state(repo: Path, *, source: str = "") -> tuple[str, str]:
     root = Path(git(repo, "rev-parse", "--show-toplevel").strip()).resolve()
     if root != repo.resolve():
@@ -38,9 +45,64 @@ def original_state(repo: Path, *, source: str = "") -> tuple[str, str]:
     exclusions = [":(exclude,top).harness"]
     if source:
         exclusions.append(f":(exclude,top,literal){source}")
-    if git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", *exclusions):
-        raise ValueError("A árvore de trabalho tem alterações locais. Commit ou guarde as alterações antes de executar.")
+    changes = git(
+        repo, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all", "--", ".", *exclusions,
+    ).splitlines()
+    if changes:
+        raise DirtyWorktreeError(branch, changes)
     return branch, head
+
+
+def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, str], str]:
+    candidates = sorted(
+        (path for path in journal.parent.glob("*.json") if path != journal and not path.is_symlink()),
+        key=lambda path: (path.stat().st_mtime_ns, path.name), reverse=True,
+    )
+    identity = ("task_sha256", "original_branch", "base", "source_sha256", "input_publication")
+    for path in candidates:
+        try:
+            previous = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        if not isinstance(previous, dict) or previous.get("schema_version") != 1:
+            continue
+        if any(previous.get(key) != current[key] for key in identity):
+            continue
+        if previous.get("transition") == "completed":
+            return {}
+        feedback = {}
+        seen = set()
+        attempts = previous.get("attempts", [])
+        if not isinstance(attempts, list):
+            continue
+        for attempt in reversed(attempts):
+            if not isinstance(attempt, dict):
+                continue
+            key = (attempt.get("task_id"), attempt.get("phase"))
+            if not isinstance(key[0], str) or key[1] not in ("test_first", "diagnostic", "implementation"):
+                continue
+            if key in seen:
+                continue
+            seen.add(key)
+            error = attempt.get("error_output")
+            if not attempt.get("passed") and attempt.get("stage_failed") and isinstance(error, str) and error.strip():
+                if (
+                    key[1] == "test_first" and attempt.get("agent_exit_code") == 124
+                    and error.strip() == "O novo teste está inconclusivo. Nenhuma asserção reconhecida no diff."
+                ):
+                    error = (
+                        "A criação do aceite anterior atingiu o timeout do agente sem deixar uma asserção reconhecida. "
+                        "Priorize um cenário mínimo que execute e falhe numa asserção do requisito."
+                    )
+                feedback[key] = (
+                    f"Evidência da rodada isolada anterior ({path.stem}). "
+                    "A nova worktree começa no commit base. O diff anterior não foi reaplicado. "
+                    "Use o diagnóstico para corrigir a causa antes de repetir a tentativa.\n"
+                    f"{redact(error).strip()[:1600]}"
+                )
+        if seen:
+            return feedback
+    return {}
 
 
 class IsolatedLoop(OrchestratorLoop):
@@ -83,6 +145,7 @@ class IsolatedLoop(OrchestratorLoop):
         if not self.recovered:
             state["config_sha256"] = sha256(json.dumps(state["config"], sort_keys=True).encode()).hexdigest()
             state["task_sha256"] = sha256(json.dumps(state["task"], sort_keys=True).encode()).hexdigest()
+        previous_feedback = {} if self.recovered else _previous_attempt_feedback(journal, state)
 
         def record(transition: str, **fields) -> None:
             attempt = fields.pop("attempt", None)
@@ -134,7 +197,7 @@ class IsolatedLoop(OrchestratorLoop):
         )
         worker = OrchestratorLoop(
             worktree, worker_config, progress=self.progress, on_state=record,
-            used_internal_tasks=used_internal_tasks,
+            used_internal_tasks=used_internal_tasks, previous_feedback=previous_feedback,
         )
         worker.learning = self.learning
         tracked = git(worktree, "ls-files", "-z").split("\0")[:-1]

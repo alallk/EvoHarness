@@ -39,7 +39,7 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
     last_fail = failed_attempts[-1]
     err = last_fail.error_output.lower()
 
-    if "timeout:" in err:
+    if last_fail.stage_failed == "agent_timeout" or "timeout:" in err:
         return "TIMEOUT_EXCEEDED"
 
     if last_fail.stage_failed == "agent":
@@ -64,7 +64,8 @@ def _completion_mode(result: TaskResult) -> str | None:
         return "preflight" if result.preflight_durations_sec else None
     if result.attempts[-1].agent_exit_code == 124:
         return "after_timeout"
-    return "after_retry" if sum(attempt.phase == "implementation" for attempt in result.attempts) > 1 else "agent"
+    implementation_steps = [attempt.task_id for attempt in result.attempts if attempt.phase == "implementation"]
+    return "after_retry" if len(implementation_steps) > len(set(implementation_steps)) else "agent"
 
 
 class TelemetryStore:

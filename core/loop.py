@@ -85,6 +85,7 @@ class _Validation:
     durations: dict[str, float] = field(default_factory=dict)
     criteria: list[CriterionEvidence] = field(default_factory=list)
     missing_required_evidence: bool = False
+    missing_test_target: bool = False
     timed_out: bool = False
 
     @property
@@ -123,6 +124,7 @@ class OrchestratorLoop:
         on_task_passed: Callable[[Task], None] | None = None,
         on_state: Callable[..., None] | None = None,
         used_internal_tasks: int = 0,
+        previous_feedback: dict[tuple[str, str], str] | None = None,
     ):
         self.repo_path = Path(repo_path)
         self.config = config
@@ -148,6 +150,7 @@ class OrchestratorLoop:
         self.on_task_passed = on_task_passed
         self.on_state = on_state
         self.used_internal_tasks = used_internal_tasks
+        self.previous_feedback = previous_feedback or {}
         self.learning = ProjectLearning(self.repo_path.resolve())
 
     def _report(self, message: str) -> None:
@@ -214,7 +217,7 @@ class OrchestratorLoop:
                 continue
             stage = f"acceptance:{criterion.id}" if task.criteria else "acceptance"
             check = check_command(stage, command)
-            status = "PASSED" if check.passed else "FAILED" if check.exit_code == 1 else "INCONCLUSIVE"
+            status = "PASSED" if check.passed else "FAILED" if check.functional_failure else "INCONCLUSIVE"
             evidence.append(CriterionEvidence(criterion.id, status, command, check.exit_code, check.output, check.duration_sec))
         validation.criteria = evidence
         required = self._required_automated_criteria(task)
@@ -223,6 +226,9 @@ class OrchestratorLoop:
             validation.failed_stage = "acceptance"
             validation.error = "\n".join(f"[{item.criterion_id}] {item.output or item.status}" for item in unresolved)
             validation.missing_required_evidence = any(item.status == "INCONCLUSIVE" for item in unresolved)
+            validation.missing_test_target = any(
+                item.command and checks[item.command].missing_test_target for item in unresolved
+            )
             validation.timed_out = any(item.exit_code == 124 for item in unresolved)
             return validation
 
@@ -237,6 +243,8 @@ class OrchestratorLoop:
                 if not check.passed:
                     validation.failed_stage, validation.error = stage, check.output
                     validation.timed_out = check.exit_code == 124
+                    if stage == "acceptance" and check.missing_test_target:
+                        validation.missing_required_evidence = validation.missing_test_target = True
                     break
         if preflight and self.config.isolated and validation.passed and any(
             criterion.human_review and criterion.required for criterion in task.criteria
@@ -323,6 +331,7 @@ class OrchestratorLoop:
         preflight_passed = False
         initial_error = ""
         require_bound_acceptance = self.config.isolated and task.source_format == "speckit" and task.auto_acceptance
+        guided_steps = require_bound_acceptance and not task.acceptance_cmd and bool(task.criteria)
         if task.criteria:
             task.criteria = [
                 replace(
@@ -336,18 +345,46 @@ class OrchestratorLoop:
             ]
             if self.config.isolated and task.auto_acceptance:
                 criteria = []
+                approved_test_paths: set[str] = set()
                 for criterion in task.criteria:
                     if criterion.required and not criterion.human_review and not criterion.acceptance_cmd:
                         authoring_task = replace(
                             task, id=f"{task.id}-{criterion.id}", objective=criterion.description,
-                            criteria=[], acceptance_cmd="",
+                            criteria=[], acceptance_cmd="", origin=criterion.origin,
                         )
-                        if not self._attempt_round(authoring_task, attempts, 0, "", test_first=True):
+                        if guided_steps:
+                            self._report(f"[{task.id}] Criando o aceite para [{criterion.id}] {criterion.description}")
+                            authoring_task.context_files = [
+                                name for name in task.context_files
+                                if Path(name).name not in {"spec.md", "plan.md"}
+                            ]
+                        before_test = self.verifier.snapshot_tree() if guided_steps else ""
+                        if not self._attempt_round(
+                            authoring_task, attempts, 0, "", test_first=True, protected_tests=approved_test_paths,
+                            guided_step=guided_steps,
+                        ):
                             return TaskResult(
-                                task.id, task.title, "BLOCKED", attempts, "INCONCLUSIVE_ACCEPTANCE",
+                                task.id, task.title, "BLOCKED", attempts,
+                                "TIMEOUT_EXCEEDED" if attempts[-1].stage_failed == "agent_timeout" else "INCONCLUSIVE_ACCEPTANCE",
                                 contract=task, criteria_results=self._unevaluated(task),
                             )
                         criterion = replace(criterion, acceptance_cmd=authoring_task.acceptance_cmd)
+                        if guided_steps:
+                            approved_test_paths.update(self.verifier.changed_paths(
+                                before_test, self.verifier.snapshot_tree(),
+                            ))
+                            step = replace(
+                                authoring_task, auto_acceptance=False, criteria=[criterion],
+                                acceptance_cmd=criterion.acceptance_cmd,
+                            )
+                            self._report(f"[{task.id}] Implementando o critério [{criterion.id}].")
+                            if not self._attempt_round(
+                                step, attempts, 0, attempts[-1].error_output, depth=1, guided_step=True,
+                            ):
+                                return TaskResult(
+                                    task.id, task.title, "BLOCKED", attempts, classify_failure(attempts),
+                                    contract=task, criteria_results=attempts[-1].criteria_results,
+                                )
                     criteria.append(criterion)
                 task.criteria = criteria
         elif task.auto_acceptance and not task.acceptance_cmd.strip():
@@ -373,7 +410,9 @@ class OrchestratorLoop:
                 ]
                 recovered = False
                 detail = preflight.error
-                if all(item.command and self.verifier.permits_command(item.command) for item in unresolved):
+                if unresolved and not preflight.missing_test_target and all(
+                    item.command and self.verifier.permits_command(item.command) for item in unresolved
+                ):
                     self._report("Aceite inicial inconclusivo. Acionando o agente para diagnosticar a execução.")
                     recovered = self._attempt_round(
                         task, attempts, 0, self.verifier.sanitize_output(preflight.error), diagnostic=True, internal=internal,
@@ -384,9 +423,16 @@ class OrchestratorLoop:
                     if diagnosis.validation_durations_sec:
                         acceptance_evidence = diagnosis.criteria_results
                 if not recovered:
+                    if preflight.missing_test_target:
+                        detail = (
+                            "O arquivo de teste informado no aceite não existe na árvore da execução. "
+                            "Corrija o caminho ou inclua o teste no commit base antes de rodar novamente.\n"
+                            + detail
+                        )
                     self._report(f"Tarefa bloqueada por aceite inconclusivo:\n{detail}")
                     return TaskResult(
-                        task.id, task.title, "BLOCKED", attempts=attempts, diagnosis="INCONCLUSIVE_ACCEPTANCE",
+                        task.id, task.title, "BLOCKED", attempts=attempts,
+                        diagnosis="ACCEPTANCE_TEST_NOT_FOUND" if preflight.missing_test_target else "INCONCLUSIVE_ACCEPTANCE",
                         acceptance_cmd=task.acceptance_cmd, contract=task,
                         preflight_durations_sec=preflight.durations,
                         preflight_criteria_results=preflight.criteria, criteria_results=acceptance_evidence,
@@ -397,7 +443,10 @@ class OrchestratorLoop:
                 else:
                     initial_error = f"Validação após diagnóstico ({diagnosis.stage_failed}):\n{diagnosis.error_output}"
             elif preflight_passed:
-                self._report("O código existente passou na validação. Agente dispensado.")
+                if attempts:
+                    self._report("Os critérios e as verificações finais passaram.")
+                else:
+                    self._report("O código existente passou na validação. Agente dispensado.")
             else:
                 initial_error = f"Validação inicial ({preflight.failed_stage}):\n{preflight.error}"
         rollback = self.config.rollback_on_fail and not self.config.isolated and not internal
@@ -488,9 +537,12 @@ class OrchestratorLoop:
         self, task: Task, attempts: list[AttemptRecord], restart: int, previous_error: str,
         *, test_first: bool = False, depth: int = 0, diagnostic: bool = False, internal: bool = False,
         prior_criteria: list[CriterionEvidence] | None = None,
+        protected_tests: set[str] | None = None,
+        guided_step: bool = False,
     ) -> bool:
         max_attempts = 1 if diagnostic else max(1, self.config.max_retries)
         phase = "diagnostic" if diagnostic else "test_first" if test_first else "implementation"
+        recovered = self.previous_feedback.pop((task.id, phase), "")
         stage_label = {"diagnostic": "Diagnosticando aceite", "test_first": "Criando aceite",
                        "implementation": "Implementando"}[phase]
         baseline = self.verifier.implementation_snapshot() if test_first else {}
@@ -498,7 +550,7 @@ class OrchestratorLoop:
         prior_failure = None
         format_failures = 0
         test_checkpoint = ""
-        can_restart = self.config.agent_restart and sum(
+        can_restart = not guided_step and self.config.agent_restart and sum(
             attempt.stage_failed == "agent_restart" for attempt in attempts
         ) < self.config.max_agent_restarts
         for attempt_num in range(1, max_attempts + 1):
@@ -507,7 +559,7 @@ class OrchestratorLoop:
             used_internal_tasks = self.used_internal_tasks + sum(
                 attempt.stage_failed == "internal_task_requested" for attempt in attempts
             )
-            internal_tasks_left = max(0, self.config.max_internal_tasks - used_internal_tasks)
+            internal_tasks_left = 0 if guided_step else max(0, self.config.max_internal_tasks - used_internal_tasks)
             completed = [
                 f"Atividade interna {item.task_id} aprovada para [{item.internal_task['criterion_id']}]: "
                 f"{item.internal_task['title']}. Aceite executado: {item.internal_task['acceptance_cmd']}."
@@ -515,11 +567,25 @@ class OrchestratorLoop:
                 and item.internal_task and item.internal_task["parent_id"] == task.id
             ]
             feedback = self.verifier.sanitize_output("\n".join([previous_error, *completed]))
+            prompt_options = dict(
+                test_first=test_first, learned_rules=learned_rules, diagnostic=diagnostic,
+                can_restart=can_restart, internal_tasks_left=internal_tasks_left, guided_step=guided_step,
+            )
             try:
-                prompt = self.context_builder.build(
-                    task, self.config, previous_error=feedback, test_first=test_first, learned_rules=learned_rules,
-                    diagnostic=diagnostic, can_restart=can_restart, internal_tasks_left=internal_tasks_left,
-                )
+                prompt = None
+                if recovered:
+                    historical_feedback = self.verifier.sanitize_output("\n".join((feedback, recovered)))
+                    try:
+                        prompt = self.context_builder.build(
+                            task, self.config, previous_error=historical_feedback, **prompt_options,
+                        )
+                    except ContextBudgetExceeded:
+                        self._report("O diagnóstico da rodada anterior excede o orçamento de contexto.")
+                    else:
+                        self._report("Diagnóstico da rodada anterior incluído no contexto.")
+                    recovered = ""
+                if prompt is None:
+                    prompt = self.context_builder.build(task, self.config, previous_error=feedback, **prompt_options)
             except ContextBudgetExceeded as error:
                 if diagnostic:
                     attempts.append(AttemptRecord(
@@ -554,6 +620,7 @@ class OrchestratorLoop:
             agent_stage = agent_error = ""
             candidate = ""
             candidate_paths = None
+            has_test_assertion = True
             diff_limit = False
             diagnosis_conclusive = False
             proposal = None
@@ -564,10 +631,15 @@ class OrchestratorLoop:
                     proposal = parse_proposal(agent_res.output, isolated=bool(tree))
                 except ValueError as error:
                     agent_stage, agent_error = "agent_format", str(error)
+                if guided_step and proposal is not None:
+                    proposal = None
+                    agent_stage, agent_error = "agent_format", "Conclua o critério atual antes de propor outra atividade."
             if tree:
                 candidate = self.verifier.snapshot_tree()
                 changed = self.verifier.changed_paths(tree, candidate)
                 candidate_paths = changed
+                if protected_tests and changed & protected_tests:
+                    scope_errors.append("Preserve os arquivos de aceite dos critérios anteriores.")
                 if proposal is None and not agent_stage and not timed_out:
                     agent_stage, agent_error = _agent_envelope(
                         agent_res.output, changed, can_restart=can_restart and agent_res.success,
@@ -602,7 +674,16 @@ class OrchestratorLoop:
                         scope_errors.append("A implementação alterou testes de regressão existentes.")
                 if (test_first and proposal is None and agent_stage != "agent_restart"
                         and not new_test_has_assertion(self.repo_path, changed)):
-                    scope_errors.append("O novo teste está inconclusivo. Nenhuma asserção reconhecida no diff.")
+                    has_test_assertion = False
+                    if timed_out:
+                        agent_stage = "agent_timeout"
+                        agent_error = (
+                            f"O agente atingiu o timeout de {self.config.timeout_sec}s na criação do aceite "
+                            "sem entregar um teste com asserção reconhecida. "
+                            "Priorize um cenário mínimo que execute e falhe numa asserção do requisito."
+                        )
+                    elif not changed:
+                        scope_errors.append("O novo teste está inconclusivo. Nenhuma asserção reconhecida no diff.")
             elif (
                 can_restart and agent_res.success
                 and agent_res.output.strip().split("\n")[-1].strip() == "EVOHARNESS_RESTART_TASK"
@@ -634,10 +715,12 @@ class OrchestratorLoop:
                     passed, failed_stage, error_out, durations = False, "internal_task_requested", proposal.reason, {}
             elif agent_stage:
                 passed, failed_stage, error_out, durations = False, agent_stage, agent_error, {}
+                if agent_stage == "agent_timeout":
+                    self._report(f"Tentativa {attempt_num}/{max_attempts}: {agent_error}")
             elif test_first and (agent_res.success or timed_out):
                 paths = candidate_paths if task.source_format == "speckit" else None
                 task.acceptance_cmd = self._discover_acceptance(task.id, paths=paths)
-                passed, error_out, durations = self._confirm_red(task)
+                passed, error_out, durations = self._confirm_red(task, has_test_assertion=has_test_assertion)
                 failed_stage = "" if passed else "acceptance"
                 if not passed:
                     task.acceptance_cmd = ""
@@ -675,7 +758,7 @@ class OrchestratorLoop:
                 if validation.timed_out and (not tree or candidate != tree):
                     failed_stage = "validation_timeout"
 
-            should_check_tree = passed or (diagnostic and durations) or failed_stage == "validation_timeout"
+            should_check_tree = passed or ((diagnostic or test_first) and durations) or failed_stage == "validation_timeout"
             if tree and should_check_tree and self.verifier.snapshot_tree() != candidate:
                 passed, failed_stage, error_out = False, "agent_scope", "A verificação alterou a árvore candidata."
                 diagnosis_conclusive = False
@@ -731,6 +814,17 @@ class OrchestratorLoop:
                     "Declare todos os arquivos do diff existente."
                 )
                 continue
+            if tree and test_first and failed_stage == "acceptance" and candidate != tree:
+                test_checkpoint = tree
+                self._report(f"Tentativa {attempt_num}/{max_attempts}: aceite inconclusivo. Teste preservado para correção.")
+                if prior_failure == (error_out, candidate):
+                    return False
+                prior_failure = (error_out, candidate)
+                previous_error = (
+                    "Corrija o erro abaixo no teste preservado e execute-o novamente. Preserve o requisito e "
+                    "mantenha a implementação intacta. Declare todos os arquivos do diff existente.\n" + error_out
+                )
+                continue
             test_checkpoint = ""
             if tree:
                 if self.on_state:
@@ -746,7 +840,7 @@ class OrchestratorLoop:
                 format_failures += failed_stage == "agent_format"
                 if (repeated and failed_stage != "agent_format") or format_failures > 2 or failed_stage == "agent_blocked":
                     return False
-            if failed_stage != "agent":
+            if failed_stage not in {"agent", "agent_timeout"}:
                 self._report(f"Tentativa {attempt_num}/{max_attempts} falhou na validação ({failed_stage}).")
             if not test_first and failed_stage == "acceptance" and self._missing_evidence(task, criteria_results):
                 return False
@@ -838,13 +932,15 @@ class OrchestratorLoop:
         ))
         return validation.passed
 
-    def _confirm_red(self, task: Task) -> tuple[bool, str, dict[str, float]]:
+    def _confirm_red(self, task: Task, *, has_test_assertion: bool = True) -> tuple[bool, str, dict[str, float]]:
         if not task.acceptance_cmd:
             return False, f"Nenhum teste de aceite encontrado para {task.id}.", {}
         with self._report_stage("Confirmando a falha do teste antes da implementação"):
             check = self.verifier.run_command(task.acceptance_cmd)
         durations = {"red_check": check.duration_sec}
-        if check.exit_code == 1:
+        if check.functional_failure and not check.test_execution_error:
+            if not has_test_assertion:
+                return False, f"Nenhuma asserção funcional reconhecida no teste.\n{check.output}", durations
             self._report("Teste reproduziu uma falha funcional. Iniciando a implementação.")
             return True, check.output, durations
         if check.passed:

@@ -21,6 +21,8 @@ EvoHarness is independent of agent CLI, task source, and implementation technolo
 
 ## Prerequisites & Repository Setup
 
+Use `evoharness --version` to check the installed CLI version.
+
 Before running `evoharness` inside a target repository, ensure:
 
 1. The repository has Git initialized with at least one commit.
@@ -70,9 +72,9 @@ Set `max_context_chars` to `12000`-`16000` when running local models on 8 GB VRA
 
 ### 2. Verify Atomic Guarantees
 
-Use `evoharness run --isolated` for a dedicated Git branch and worktree per task. Start from a clean Git tree. Configure the agent to end with the requested JSON envelope as its final message. Check the execution record under `.harness/state/` when integration is interrupted. Use `evoharness run --resume ID` to finish publishing a previously validated candidate.
+Use `evoharness run --isolated` for a dedicated Git branch and worktree per task. Start from a clean Git tree. If the CLI blocks the run, use the reported Git status entries to identify which changes need a commit or stash. Configure the agent to end with the requested JSON envelope as its final message. Check the execution record under `.harness/state/` when integration is interrupted. Use `evoharness run --resume ID` to finish publishing a previously validated candidate.
 
-In isolated Spec Kit runs, bind an existing task-specific acceptance command with `--verify`. When the task has no declared acceptance, the harness discovers tests from changes made during test authoring. If only the response envelope is invalid, fix the JSON while keeping the existing test diff.
+In isolated Spec Kit runs, bind an existing task-specific acceptance command with `--verify`. If Node reports a missing test file, correct the path or include the test in the base commit before rerunning. When the task has no declared acceptance, the harness discovers tests from changes made during test authoring. With automatic acceptance for a grouped task, finish test authoring and implementation for the current criterion before advancing. If the test cannot run, correct the reported problem in the existing candidate test while preserving the product requirement. If only the response envelope is invalid, fix the JSON while keeping the existing test diff. A new isolated run loads the last recorded failure into the first prompt for the matching phase when task contract, source revision, branch, and base commit match. The new worktree starts from the base commit. When the isolated acceptance authoring step times out without a recognized assertion, use the timeout evidence to focus the next attempt on a minimal runnable assertion.
 
 Use `--batch-policy skip-dependents` to keep processing independent tasks after a failure. Backlog YAML can declare prerequisites in `dependencies`, allowed diff paths in `allowed_paths`, and optional criteria with `required: false`.
 Mark subjective criteria with `human_review: true` for an interactive isolated run. Use `audit --history` to inspect recurring failures across archived runs.
@@ -88,8 +90,8 @@ During `evoharness run`, enforce the following lifecycle for every task:
 - **Deterministic Validation:** Run `fast_check`, task-specific `acceptance_cmd` / `--verify`, and global `verify_suite`.
 - **Run configuration:** Explicit CLI options override their YAML defaults for the current run. Preserve the project YAML when running tasks. The agent limit is `timeout_sec + extend_timeout_sec`. Validation inherits it unless `validation_timeout_sec` or `--validation-timeout` sets an independent limit. Use `--timeout` to override the base and `--extend-timeout` to override the extra seconds.
 - **Configuration migration:** The CLI reports an outdated config schema when loading run options. Use `evoharness init --migrate-config` to add the schema version and missing defaults to a legacy YAML file while preserving local settings and comments. The configuration schema version is independent of the package version and Git commit recorded in `.harness/version.json`.
-- **Acceptance execution errors:** When a required, authorized test cannot execute during initial validation, give the configured agent one diagnostic attempt. Preserve existing assertions and rerun the same acceptance checks. Continue to implementation on a functional failure and block if required evidence remains inconclusive.
-- **Agent-requested restart:** When `agent_restart` is enabled, use `max_agent_restarts` as the per-task limit. Start again at initial validation with the current files and record each accepted request in the run log.
+- **Acceptance execution errors:** If Node reports a missing test file during initial validation, block the task and report the path. For other execution errors in a required, authorized acceptance test, give the configured agent one diagnostic attempt. Preserve existing assertions and rerun the same acceptance checks. Continue to implementation on a functional failure and block if required evidence remains inconclusive.
+- **Agent-requested restart:** When `agent_restart` is enabled, use `max_agent_restarts` as the per-task limit in stages that offer a restart. Start again at initial validation with the current files and record each accepted request in the run log.
 - **Internal prerequisites:** Propose an internal task when a separate acceptance can establish a prerequisite for a required criterion. End the parent call before the internal task runs. Use the same `max_internal_tasks` budget for the full chain, and restart the parent at initial validation after the prerequisite passes.
 - **CLI interruption:** Ctrl+C stops the active command tree and the batch, preserves unfinished work for inspection, and records an interrupted task in the run log. Treat exit code 130 as user cancellation.
 - **Timeout recovery:** When a known acceptance applies, verify the candidate after an agent timeout. If validation of a changed isolated candidate times out, use `evoharness run --resume ID --validation-timeout SECONDS` to repeat validation on the preserved tree.

@@ -1,4 +1,5 @@
 import json
+import shutil
 import signal
 import subprocess
 import sys
@@ -199,7 +200,7 @@ def test_speckit_isolated_update_preserves_edits_to_other_tasks(tmp_path):
     assert path.read_text(encoding="utf-8") == "- [x] T01 Primeira\n- [ ] T02 Editada\n"
 
 
-def test_isolated_rejects_dirty_repository_before_creating_branch(tmp_path):
+def test_isolated_rejects_dirty_repository_before_creating_branch(tmp_path, capsys):
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "Evo Test")
@@ -207,8 +208,124 @@ def test_isolated_rejects_dirty_repository_before_creating_branch(tmp_path):
     (tmp_path / "local.txt").write_text("trabalho local", encoding="utf-8")
     with pytest.raises(ValueError, match="alterações locais"):
         original_state(tmp_path)
+    assert main([
+        "run", "--repo", str(tmp_path), "--isolated", "--non-interactive", "--task", "Atualizar resultado",
+        "--verify", "git status", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ]) == 1
+    error = capsys.readouterr().err
+    assert "A árvore de trabalho do Git está suja" in error
+    assert "?? local.txt" in error
+    assert "Próxima ação: Revise git status --short" in error
     assert _git(tmp_path, "branch", "--list", "evoharness/*") == ""
     assert (tmp_path / "local.txt").read_text(encoding="utf-8") == "trabalho local"
+
+
+@pytest.mark.parametrize("error_type", ["SyntaxError", "RuntimeError"])
+def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path, error_type):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    (tmp_path / ".gitignore").write_text(".harness/\n", encoding="utf-8")
+    (tmp_path / "tasks.md").write_text(
+        "#### T01: Atualizar resultados\n- [ ] Atualizar primeiro resultado (FR-001)\n- [ ] Atualizar segundo resultado (FR-002)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "spec.md").write_text(
+        "CONTEXTO INTEGRAL DA ESPECIFICAÇÃO\n- **FR-001**: marcador alfa\n- **FR-002**: marcador beta\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "agent.py").write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "first = 'T01-C01' in prompt\n"
+        "assert 'CONTEXTO INTEGRAL' not in prompt\n"
+        "assert ('marcador alfa' in prompt) is first\n"
+        "assert ('marcador beta' in prompt) is not first\n"
+        "assert ('Atualizar segundo resultado' not in prompt) if first else Path('a.txt').exists()\n"
+        "result = Path('a.txt' if first else 'b.txt')\n"
+        "if 'Etapa de teste primeiro' in prompt:\n"
+        "    test = Path('tests/acceptance') / ('T01-C01.py' if first else 'T01-C02.py')\n"
+        "    test.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    if first and not test.exists():\n"
+        f"        test.write_text({('assert (\n' if error_type == 'SyntaxError' else 'from pathlib import Path\nassert Path.cwd()\nraise RuntimeError("runner indisponivel")\n')!r})\n"
+        "    else:\n"
+        "        if first:\n"
+        f"            assert {error_type!r} in prompt and 'Corrija o erro abaixo no teste preservado' in prompt\n"
+        "        test.write_text('import sys\\nfrom pathlib import Path\\n'"
+        " + f'p = Path({result.name!r})\\ntry:\\n    assert p.exists()\\n'"
+        " + 'except AssertionError:\\n    print(\"resultado ausente\")\\n    sys.exit(1)\\n')\n"
+        "    changed = test.as_posix()\n"
+        "else:\n"
+        "    assert 'resultado ausente' in prompt\n"
+        "    result.write_text('ok')\n"
+        "    changed = result.as_posix()\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=[changed], "
+        "resumo_alteracao='Atualizado', hipotese_ou_duvida=None)))\n",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "base")
+    assert main([
+        "run", "--repo", str(tmp_path), "--isolated", "--speckit", "tasks.md", "--max-retries", "2",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ]) == 0
+    journal, = (tmp_path / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    assert [(a["task_id"], a["phase"], a["passed"]) for a in state["attempts"]] == [
+        ("T01-C01", "test_first", False), ("T01-C01", "test_first", True),
+        ("T01-C01", "implementation", True),
+        ("T01-C02", "test_first", True), ("T01-C02", "implementation", True),
+    ]
+    assert (tmp_path / "tasks.md").read_text(encoding="utf-8").count("[x]") == 2
+
+
+@pytest.mark.skipif(shutil.which("node") is None, reason="Node.js indisponível")
+@pytest.mark.parametrize("missing", [True, False])
+def test_explicit_node_acceptance_blocks_missing_file_but_implements_on_assertion(tmp_path, capsys, missing):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    (tmp_path / ".gitignore").write_text(".harness/\n", encoding="utf-8")
+    (tmp_path / "value.txt").write_text("antes", encoding="utf-8")
+    (tmp_path / "agent.py").write_text(
+        "from pathlib import Path\n"
+        "import json\n"
+        "Path('value.txt').write_text('ok')\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=['value.txt'], "
+        "resumo_alteracao='Atualizado', hipotese_ou_duvida=None)))\n",
+        encoding="utf-8",
+    )
+    if not missing:
+        (tmp_path / "target.test.cjs").write_text(
+            "const { test } = require('node:test');\n"
+            "const assert = require('node:assert/strict');\n"
+            "const fs = require('node:fs');\n"
+            "test('resultado', () => assert.equal(fs.readFileSync('value.txt', 'utf8'), 'ok'));\n",
+            encoding="utf-8",
+        )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-m", "base")
+    code = main([
+        "run", "--repo", str(tmp_path), "--isolated", "--non-interactive", "--task", "Atualizar resultado",
+        "--verify", "node --test target.test.cjs", "--max-retries", "1",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ])
+    journal, = (tmp_path / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    evidence, = state["result"]["preflight_criteria_results"]
+    if missing:
+        assert code == 1
+        assert evidence["status"] == "INCONCLUSIVE"
+        assert evidence["exit_code"] == 1
+        assert state["reason"] == "ACCEPTANCE_TEST_NOT_FOUND"
+        assert not state.get("attempts")
+        assert "target.test.cjs" in capsys.readouterr().out
+    else:
+        assert code == 0
+        assert evidence["status"] == "FAILED"
+        assert [item["phase"] for item in state["attempts"]] == ["implementation"]
+        assert (tmp_path / "value.txt").read_text() == "ok"
 
 
 def test_sandbox_passes_command_as_data_to_an_offline_namespace(tmp_path):
@@ -277,6 +394,81 @@ def test_malformed_json():
         "resumo_alteracao": "Pronto", "hipotese_ou_duvida": None,
     }), {"result.txt"})
     assert stage == "agent_scope"
+
+
+def test_test_authoring_timeout_reports_cause_to_next_attempt(tmp_path, capsys):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    (repo / ".gitignore").write_text(".harness/\n", encoding="utf-8")
+    (repo / "tasks.md").write_text("- [ ] T01 Atualizar resultado\n", encoding="utf-8")
+    (repo / "agent.py").write_text(
+        "import sys, time\n"
+        "from pathlib import Path\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        f"marker = Path({str(tmp_path / 'feedback')!r})\n"
+        "if marker.exists():\n"
+        "    marker.write_text(prompt, encoding='utf-8')\n"
+        "else:\n"
+        "    marker.touch()\n"
+        "time.sleep(10)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base")
+    assert main([
+        "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md", "--max-retries", "2",
+        "--timeout", "2", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ]) == 1
+    assert "atingiu o timeout de 2s na criação do aceite" in (tmp_path / "feedback").read_text(encoding="utf-8")
+    assert "TIMEOUT_EXCEEDED" in capsys.readouterr().out
+    state_file, = (repo / ".harness/state").glob("*.json")
+    state = json.loads(state_file.read_text(encoding="utf-8"))
+    assert [item["stage_failed"] for item in state["attempts"]] == ["agent_timeout", "agent_timeout"]
+    assert [item["agent_exit_code"] for item in state["attempts"]] == [124, 124]
+
+
+@pytest.mark.parametrize("change_base", [False, True])
+def test_new_isolated_round_recovers_feedback_only_for_matching_base(tmp_path, change_base):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    (repo / ".gitignore").write_text(".harness/\n", encoding="utf-8")
+    (repo / "tasks.md").write_text("- [ ] T01 Atualizar resultado\n", encoding="utf-8")
+    (repo / "agent.py").write_text(
+        "import json, sys\n"
+        "from pathlib import Path\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "test = Path('tests/acceptance/T01.py')\n"
+        "assert not test.exists()\n"
+        f"marker = Path({str(tmp_path / 'started')!r})\n"
+        "if marker.exists():\n"
+        "    expected = 'Evidência da rodada isolada anterior' in prompt\n"
+        f"    Path({str(tmp_path / 'feedback')!r}).write_text(str(expected and 'ERR_MODULE_NOT_FOUND' in prompt))\n"
+        "else:\n"
+        "    marker.touch()\n"
+        "test.parent.mkdir(parents=True, exist_ok=True)\n"
+        "test.write_text(\"from pathlib import Path\\nassert Path.cwd()\\nprint('ERR_MODULE_NOT_FOUND')\\nraise SystemExit(2)\\n\")\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=[test.as_posix()], "
+        "resumo_alteracao='Teste', hipotese_ou_duvida=None)))\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base")
+    args = [
+        "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md", "--max-retries", "1",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ]
+    assert main(args) == 1
+    if change_base:
+        _git(repo, "commit", "--allow-empty", "-m", "nova base")
+    assert main(args) == 1
+    assert (tmp_path / "feedback").read_text() == str(not change_base)
+    assert _git(repo, "status", "--porcelain") == ""
 
 
 @pytest.mark.parametrize("retries", [1, 2])
