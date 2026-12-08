@@ -80,10 +80,11 @@ flowchart TD
     C -->|"Node informa que o arquivo de teste não existe"| J
     C -->|"Aceite obrigatório inconclusivo"| F{"Os aceites inconclusivos têm comando autorizado?"}
     F -->|"Não"| J
-    F -->|"Sim"| H["Chamar o agente uma vez para diagnóstico"]
+    F -->|"Sim"| H["Diagnosticar e conferir o escopo do diff"]
     H -->|"Diagnóstico executado"| I["Repetir a validação inicial"]
     H -->|"Agente pede reinício disponível"| A
     H -->|"Impedimento na etapa"| J
+    H -->|"Erro corrigível e tentativas disponíveis no isolado"| H
     I -->|"Passou"| K
     I -->|"Falha funcional ou outra checagem reprovada"| G
     I -->|"Continua inconclusiva"| J
@@ -158,6 +159,14 @@ O registro `.harness/version.json` guarda a versão do pacote e o commit de orig
 O agente usa a soma de `timeout_sec` e `extend_timeout_sec`. Por padrão, cada comando de validação herda essa soma. Configure `validation_timeout_sec` ou passe `--validation-timeout` para usar um limite independente por comando de validação. `--timeout` substitui o limite base e `--extend-timeout` substitui os segundos adicionais.
 
 Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata pelos aceites conhecidos após conferir o escopo aplicável. Se a verificação da candidata isolada expirar, `run --resume ID` repete a validação sobre o checkpoint registrado. `--validation-timeout` também pode ser informado na retomada. Em execução não isolada, o rollback restaura o índice e os arquivos graváveis ao estado do início da tarefa.
+
+### Criação e diagnóstico do aceite
+
+Na criação do aceite, o EvoHarness indica o arquivo esperado e fornece um exemplo de asserção do runner. A próxima chamada recebe o erro da tentativa e trabalha sobre o teste preservado quando o diff respeita o escopo. No fluxo por critério, um diff que tenta criar ou alterar arquivos convencionais de aceite de outro critério é rejeitado. Para um script Python independente gerado em execução isolada, o EvoHarness observa se a execução chegou a uma asserção do arquivo ligado à tarefa. Um código 1 sozinho deixa o aceite inconclusivo. O Node usa a evidência TAP do caso com o identificador da tarefa. Comandos de aceite fornecidos pelo projeto continuam usando seu runner.
+
+No pré-voo isolado, um erro reconhecido de execução em teste Python, como importação ausente, deixa o aceite inconclusivo. O diagnóstico isolado permite alterações em `tests/` e pode tentar novamente até `max_retries` quando o erro for corrigível. O Evo verifica o diff antes de rodar o teste. Se houver mudanças de produto, restaura a candidata e envia o erro de escopo na próxima chamada, junto com o erro original. Depois de um diagnóstico válido, um aceite ainda reprovado por falha funcional libera a implementação, enquanto um aceite aprovado segue para as verificações finais.
+
+Essas verificações demonstram qual teste rodou e como falhou. A correção semântica da expectativa depende dos exemplos do requisito ou de um aceite independente. Use `acceptance_cmd` por critério em `--tasks-file` ou `--verify` quando executar um único requisito. A implementação preserva os aceites aprovados na fase de criação.
 
 ### Cancelamento do agente
 

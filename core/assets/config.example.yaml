@@ -95,6 +95,7 @@ max_log_lines: 120
 # As verificações herdam o limite efetivo, salvo quando validation_timeout_sec estiver definido.
 # Ctrl+C encerra o comando ativo e registra a interrupção do lote.
 # Na criação do aceite isolado, atingir este limite sem uma asserção reconhecida registra agent_timeout.
+# O diagnóstico isolado usa o limite de tentativas e restringe mudanças a tests/.
 # No perfil host, opencode run --standalone tenta cancelar a sessão privada pela API v2 antes de encerrar os processos.
 timeout_sec: 180
 # Segundos adicionais por comando. --extend-timeout substitui este valor na rodada.

@@ -1,0 +1,13 @@
+{
+  "opencode_config": "opencode.json",
+  "models": {
+    "qwen3.5-dev": "ollama/qwen3.5-dev",
+    "qwen-27b": "waymodels/qwen3.8-27b"
+  },
+  "scenarios": ["acceptance-ready", "repair-import", "author-acceptance", "guided-criteria"],
+  "repeat": 1,
+  "timeout": 180,
+  "validation_timeout": 30,
+  "attempts": 3,
+  "results_dir": ".harness/benchmarks"
+}

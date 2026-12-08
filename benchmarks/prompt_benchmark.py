@@ -14,12 +14,19 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 
-SCENARIOS = ("acceptance-ready", "repair-import", "author-acceptance")
+SCENARIOS = ("acceptance-ready", "repair-import", "author-acceptance", "guided-criteria")
+BOUND_SCENARIOS = ("acceptance-ready", "repair-import")
 SOURCE = "def normalize_label(value):\n    return value\n"
 CASES = [("  Blue   SKY ", "blue sky"), ("\tA\n b ", "a b"), (" \t", ""), ("green", "green")]
 TASK = (
     "Implement normalize_label(value) in labels.py. For string input, trim surrounding whitespace, "
     "collapse each whitespace run to one space, and lowercase the result."
+)
+GUIDED_TASK = (
+    "#### T001: Normalize labels and count words\n"
+    f"- [ ] {TASK}\n"
+    "- [ ] Implement count_words(value) in labels.py. Return the number of whitespace-separated "
+    "words as an integer, with zero for blank input.\n"
 )
 TEST = (
     "from pathlib import Path\n"
@@ -28,14 +35,7 @@ TEST = (
     "assert normalize_label('  Blue   SKY ') == 'blue sky'\n"
 )
 TEST_PATH = "tests/acceptance/T001.py"
-BROKEN_IMPORT = (
-    "import traceback\n\n"
-    "try:\n"
-    "    import missing_benchmark_support\n"
-    "except ModuleNotFoundError:\n"
-    "    traceback.print_exc()\n"
-    "    raise SystemExit(2)\n\n"
-)
+BROKEN_IMPORT = "import missing_benchmark_support\n\n"
 
 
 def git(repo, *args):
@@ -48,7 +48,10 @@ def build_fixture(repo, scenario):
         "labels.py": SOURCE,
         "tasks.md": f"- [ ] T001 {TASK}\n",
     }
-    if scenario != "author-acceptance":
+    if scenario == "guided-criteria":
+        files["tasks.md"] = GUIDED_TASK
+        files["labels.py"] += "\n\ndef count_words(value):\n    return -1\n"
+    if scenario in BOUND_SCENARIOS:
         files[TEST_PATH] = (BROKEN_IMPORT if scenario == "repair-import" else "") + TEST
     for relative, content in files.items():
         path = repo / relative
@@ -84,14 +87,20 @@ def edited(repo, initial):
     return False
 
 
-def independent_check(repo):
+def independent_check(repo, scenario):
     # Keep the oracle outside the repository presented to the agent.
     script = (
         "import json, runpy, sys\n"
-        "normalize = runpy.run_path('labels.py')['normalize_label']\n"
+        "labels = runpy.run_path('labels.py')\n"
+        "normalize = labels['normalize_label']\n"
         "for value, expected in json.loads(sys.argv[1]):\n"
         "    assert normalize(value) == expected, (value, expected)\n"
     )
+    if scenario == "guided-criteria":
+        script += (
+            "    count = labels['count_words'](value)\n"
+            "    assert type(count) is int and count == len(expected.split()), (value, count)\n"
+        )
     try:
         result = subprocess.run(
             [sys.executable, "-I", "-c", script, json.dumps(CASES)],
@@ -113,7 +122,7 @@ def trial(repo, scenario, variant, model, args):
         "--max-retries", str(args.attempts), "--max-restarts", "0",
     ]
     # Use an explicit command for the ready and broken acceptance cases.
-    if scenario != "author-acceptance":
+    if scenario in BOUND_SCENARIOS:
         command += ["--verify", f'"{sys.executable}" {TEST_PATH}']
     start = monotonic()
     first_edit = None
@@ -134,7 +143,7 @@ def trial(repo, scenario, variant, model, args):
     telemetry = repo / ".harness/run_log.json"
     report = json.loads(telemetry.read_text(encoding="utf-8")) if telemetry.is_file() else {}
     attempts = [attempt for task in report.get("results", []) for attempt in task["attempts"]]
-    oracle_passed = independent_check(repo)
+    oracle_passed = independent_check(repo, scenario)
     harness_passed = exit_code == 0 and report.get("summary", {}).get("passed_tasks") == 1
     if args.artifacts and (not harness_passed or not oracle_passed):
         print(f"See {repo.with_suffix('.log')}", file=sys.stderr)
@@ -148,6 +157,10 @@ def trial(repo, scenario, variant, model, args):
         "agent_sec": round(sum(a.get("agent_duration_sec", 0) for a in attempts), 3),
         "failures": dict(Counter(a["stage_failed"] for a in attempts if a["stage_failed"])),
         "attempts_by_phase": dict(Counter(a["phase"] for a in attempts)),
+        "steps": [
+            {"id": a["task_id"], "phase": a["phase"], "passed": a["passed"], "failure": a["stage_failed"]}
+            for a in attempts
+        ],
         "agent_deadlines": sum(a.get("agent_exit_code") == 124 for a in attempts),
         "tokens": None,
     }

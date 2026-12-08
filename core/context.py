@@ -174,22 +174,25 @@ class ContextBuilder:
                 f"- {criterion.acceptance_cmd}" for criterion in task.acceptance_criteria()
                 if criterion.acceptance_cmd.strip()
             ))
+            scope = (
+                "Edit only the acceptance test and its fixtures in tests/." if config.isolated else
+                "Fix only the environment setup, dependencies, or fixtures needed to run the existing test."
+            )
             instructions = (
-                "Diagnose why the acceptance test could not run. Fix only the environment setup, "
-                "dependencies, or fixtures needed to run the existing test. "
+                f"Diagnose why the acceptance test could not run. {scope} "
                 "Make the acceptance command self-contained, including cleanup of "
-                "temporary resources. Preserve the assertions, commands, and product requirements. "
+                "temporary resources. Preserve the assertions, commands, product requirements, and implementation. "
                 "Report the cause of any external blocker. EvoHarness will rerun the acceptance test.\n"
                 f"Acceptance commands:\n{commands}"
             )
         elif test_first:
             instructions = (
                 "Test-first phase. Edit only the acceptance test and its fixtures in tests/. "
-                "Reproduce the requirement or defect through a normal project interface. "
-                "The product requirement below defines what the test must verify. "
-                "If the previous attempt reported an error, fix that problem in the test first. "
-                "The test must run and reach an assertion about the expected behavior. "
-                "Leave the implementation intact. EvoHarness will run the test before requesting a fix. "
+                "Fix the reported error in the existing test first. Otherwise write one minimal scenario "
+                "for the current requirement through the real project interface. Exclude other criteria. "
+                "Use expected values supported by the requirement or its examples. If a product decision "
+                "is indispensable, report the missing information. Do not edit implementation or task files. "
+                "EvoHarness will run the test before requesting a fix. "
                 + test_authoring_instructions(self.repo_path, task.id)
             )
         else:

@@ -9,12 +9,27 @@ Cada rodada cria um repositório Git descartável para a tarefa de normalizar r�
 | Cenário | Estado inicial | Caminho esperado |
 | --- | --- | --- |
 | `acceptance-ready` | O teste pronto executa e falha na asserção. | Implementar e passar no teste. |
-| `repair-import` | O teste pronto encontra uma importação ausente e sinaliza erro de execução com código 2. | Corrigir o teste na fase de diagnóstico, observar a falha funcional e implementar. |
+| `repair-import` | O teste pronto para com `ModuleNotFoundError` antes da asserção. | Corrigir o teste na fase de diagnóstico, observar a falha funcional e implementar. |
 | `author-acceptance` | A tarefa descreve o comportamento e indica o arquivo de produção. | Criar um aceite funcional, observar a falha e implementar. |
+| `guided-criteria` | Uma tarefa Spec Kit tem dois critérios pendentes e nenhum aceite. | Criar e implementar o aceite de cada critério em sequência, preservar o primeiro teste e validar ambos antes da integração. |
 
 O teste de regressão da CLI também cobre uma importação ausente **em um aceite recém-criado**. Ele verifica se a rodada seguinte recebe o erro e preserva o teste enquanto corrige o import. A suíte existente exercita ainda a recuperação de uma resposta JSON inválida após edição. [Regressões de execução isolada](../tests/test_isolated.py)
 
+O benchmark automatizado simula uma edição de produção durante o diagnóstico de `repair-import`. O Evo rejeita o diff, devolve o erro de escopo com a falha original e só chega à implementação após corrigir o teste. Outra regressão prova que um script com código 1 e uma asserção nunca executada fica inconclusivo. [Regressão do benchmark](../tests/test_prompt_benchmark.py)
+
 ## Executar
+
+Para comparar os dois Qwen usando a instalação atual, edite os IDs e os limites em [scripts/benchmark_qwen.json](../scripts/benchmark_qwen.json) e execute na raiz:
+
+```powershell
+python scripts/benchmark_qwen.py
+```
+
+O script usa o `opencode.json` da raiz e roda os quatro cenários para cada modelo por padrão. Cada execução grava um JSONL com data e hora em `.harness/benchmarks/` e imprime a comparação ao final. A lista `scenarios` permite repetir só um cenário. Use `--dry-run` para conferir os comandos ou `--config caminho.json` para carregar outra configuração. Os caminhos da configuração são relativos à raiz do EvoHarness. Para usar o modelo local, deixe o Ollama iniciado.
+
+Comece a análise por `acceptance-ready` para medir a implementação com o aceite pronto. Se esse caso passar e `author-acceptance` falhar, abra o log da criação do teste. Compare também `repair-import` para verificar o diagnóstico de testes quebrados. Em `guided-criteria`, o campo `steps` do JSONL mostra a última etapa alcançada em cada critério, inclusive quando o resultado da tarefa inteira fica bloqueado. Para comparar tempos entre revisões, rode ambas com a mesma versão deste benchmark.
+
+### Comparar revisões do EvoHarness
 
 Instale cada revisão do EvoHarness em um ambiente Python próprio e use identificadores que incluam a revisão exata. Prepare previamente o provedor e mantenha iguais o modelo, as permissões, as ferramentas e as opções de inferência para cada par. Execute sem outras cargas concorrentes no provedor quando possível. O exemplo usa o template de comando do OpenCode usado na configuração do EvoHarness. Substitua os nomes dos modelos pelos identificadores aceitos no seu ambiente.
 

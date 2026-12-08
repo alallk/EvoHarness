@@ -301,7 +301,9 @@ def test_isolated_blocks_edits_to_original_checkout(tmp_path, capsys, writer):
         assert attempt["agent_exit_code"] == (124 if writer == "agent-timeout" else 0)
 
 
-@pytest.mark.parametrize("error_type", ["SyntaxError", "RuntimeError", "ModuleNotFoundError"])
+@pytest.mark.parametrize("error_type", [
+    "SyntaxError", "RuntimeError", "ModuleNotFoundError", "exit_without_assertion", "sibling_criterion",
+])
 def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path, error_type):
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
@@ -319,7 +321,13 @@ def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path
         "SyntaxError": "assert (\n",
         "RuntimeError": 'from pathlib import Path\nassert Path.cwd()\nraise RuntimeError("runner indisponivel")\n',
         "ModuleNotFoundError": "import missing_acceptance_support\nassert missing_acceptance_support.ready\n",
+        "exit_without_assertion": "raise SystemExit(1)\n\ndef uncalled():\n    assert Path('result').exists()\n",
+        "sibling_criterion": "",
     }[error_type]
+    error_marker = {
+        "exit_without_assertion": "No failing assertion ran",
+        "sibling_criterion": "Arquivos de outros critérios",
+    }.get(error_type, error_type)
     (tmp_path / "agent.py").write_text(
         "import json, sys\n"
         "from pathlib import Path\n"
@@ -333,12 +341,20 @@ def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path
         "if 'Test-first phase' in prompt:\n"
         "    test = Path('tests/acceptance') / ('T01-C01.py' if first else 'T01-C02.py')\n"
         "    test.parent.mkdir(parents=True, exist_ok=True)\n"
-        "    if first and not test.exists():\n"
+        f"    if first and {error_type!r} == 'sibling_criterion' and {error_marker!r} not in prompt:\n"
+        "        with test.with_name('T01-C02.py').open('w') as sibling:\n"
+        "            sibling.write('assert 1 == 2\\n')\n"
+        "        print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=['tests/acceptance/T01-C02.py'], hipotese_ou_duvida=None)))\n"
+        "        raise SystemExit(0)\n"
+        f"    if first and not test.exists() and {error_type!r} != 'sibling_criterion':\n"
         f"        test.write_text({broken_test!r})\n"
         "    else:\n"
         "        if first:\n"
-        f"            assert {error_type!r} in prompt and 'Fix the error below in the preserved test' in prompt\n"
-        "            assert 'T01-C01.py' in prompt\n"
+        f"            assert {error_marker!r} in prompt\n"
+        f"            if {error_type!r} != 'sibling_criterion':\n"
+        "                assert 'Fix the error below in the preserved test' in prompt and 'T01-C01.py' in prompt\n"
+        "            else:\n"
+        "                assert not test.with_name('T01-C02.py').exists()\n"
         "        test.write_text('import sys\\nfrom pathlib import Path\\n'"
         " + f'p = Path({result.name!r})\\ntry:\\n    assert p.exists()\\n'"
         " + 'except AssertionError:\\n    print(\"resultado ausente\")\\n    sys.exit(1)\\n')\n"

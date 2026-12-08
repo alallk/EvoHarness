@@ -324,6 +324,10 @@ Para medir a cobertura de linhas, decisões e fluxos da CLI Python, siga o [guia
 
 Para comparar mudanças de prompt com os mesmos cenários, aceites e modelos, consulte o [benchmark de prompts](docs/benchmark-de-prompts.md).
 
+Para comparar os dois Qwen na instalação atual, execute `python scripts/benchmark_qwen.py`. A matriz cobre aceite pronto, reparo de teste, criação de aceite e avanço entre critérios. Edite os modelos, cenários e limites em [scripts/benchmark_qwen.json](scripts/benchmark_qwen.json).
+
+Na execução isolada, o EvoHarness confere se o diagnóstico ficou em `tests/` e executa o teste antes de decidir se a implementação pode começar. Um aceite Python independente gerado pelo agente precisa chegar a uma asserção nativa do teste descoberto. Para expectativas que exigem evidência independente, forneça o comando de aceite do critério. [Fluxo de execução](docs/fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
+
 ## Gerar o EvoHarness Desktop no Windows
 
 Instale o Microsoft C++ Build Tools com a carga de trabalho **Desenvolvimento para desktop com C++**, o Microsoft Edge WebView2 Runtime e o Rust via rustup com destino MSVC. O arquivo `apps/desktop/rust-toolchain.toml` fixa a versão do Rust. Use as versões de Node.js e npm indicadas em `apps/desktop/package.json`. [Pré-requisitos do Tauri no Windows](https://v2.tauri.app/start/prerequisites/#windows).

@@ -18,11 +18,12 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-06 | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | Falha reproduzida | Leitor atual do Spec Kit |
 | MEL-07 | Encaminhar dúvidas bloqueantes por hook e responder no Desktop | Proposta | MEL-03.4 e MEL-03.6 para acompanhamento e notificação. MEL-04 para reaproveitar o contexto. |
 | MEL-08 | Mostrar o plano de tarefas ao montar o comando de execução | Proposta | MEL-03.3 para a prévia no Desktop e `run --speckit --plan-only` para a seleção. |
-| MEL-09 | Guiar a implementação por critério no Spec Kit isolado | Implementada | Usa os aceites e o fluxo de publicação existentes. |
+| MEL-09 | Guiar a implementação por critério no Spec Kit isolado | Implementada | Usa os aceites e o fluxo de publicação existentes. MEL-14 propõe contratos adicionais com exemplos independentes. |
 | MEL-10 | Verificar segurança durante implementação e aceite | Proposta | Usa os critérios independentes e as verificações de publicação existentes. Integração posterior com a orientação por critério da MEL-09. |
 | MEL-11 | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Proposta | Parte do fluxo por critério da MEL-09. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto. |
 | MEL-12 | Exibir as alterações feitas na migração da configuração | Proposta | Usa o migrador de YAML existente. Pode alimentar o diagnóstico de atualização da MEL-03.8. |
 | MEL-13 | Atingir 100% de cobertura de código e dos fluxos da CLI Python | Em andamento | Usa a suíte Python e as evidências de aceite da CLI. |
+| MEL-14 | Avaliar e adaptar mecanismos portáveis do ECC | Proposta | MEL-01, MEL-02, MEL-04, MEL-09, MEL-10 e MEL-11. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -411,6 +412,25 @@ Evitar abreviações complexas, símbolos arbitrários e Base64 como forma de co
 - Para cada defeito novo da CLI ou do núcleo Python observado numa execução, adicionar à suíte Python do EvoHarness pelo menos um novo caso de regressão com evidência antes e depois da correção, conforme o guia de cobertura.
 
 [Comandos e evidência por fluxo da CLI](cobertura-cli.md)
+
+## MEL-14 · Avaliar e adaptar mecanismos portáveis do ECC
+
+O EvoHarness mantém a decisão de aprovação no orquestrador e reutiliza os runners nativos dos projetos. A tabela indica o que aproveitar do ECC e o que precisa de validação no Evo. [Repositório ECC](https://github.com/affaan-m/ECC)
+
+| Mecanismo do ECC | Adaptação para o EvoHarness | Evidência esperada |
+| --- | --- | --- |
+| TDD e verificação por fases | Reaproveitar instruções curtas por etapa e gates com evidência. O Evo já executa o teste antes da implementação, limita o diagnóstico isolado a `tests/`, protege arquivos de aceite de outros critérios e verifica a asserção em scripts Python independentes gerados. Evoluir para contratos com exemplos de entrada e saída ligados ao critério. | Uma mudança de produção no diagnóstico é bloqueada. Um falso vermelho é rejeitado. Um exemplo independente detecta expectativa incorreta. |
+| Planos curtos e retomada de etapas | Ligar objetivo, escopo, critérios e evidências ao checkpoint e entregar só o recorte relevante ao agente. Usar MEL-04, MEL-09 e MEL-11. | Uma execução interrompida retoma o critério certo, sem repetir os já comprovados. |
+| Hooks e perfis de qualidade | Expor eventos normalizados para início, validação, bloqueio e encerramento, com extensões opcionais nos adaptadores. Integrar dúvidas e segurança com MEL-07 e MEL-10. | Hooks com erro ou timeout deixam evidência e não conseguem aprovar a própria alteração. |
+| Verificação externa, recibos e replay | Vincular contrato, revisão, árvore, comando e resultado ao diário. Reproduzir a decisão a partir do registro sem repetir ações com efeitos externos. Usar MEL-01 e MEL-02. | O replay rejeita evidência incompatível ou alterada e conserva a decisão em uma amostra válida. |
+| Memória de sessões e aprendizado | Registrar o diagnóstico por etapa, destacar padrões recorrentes e propor regras a partir de evidências. Reusar apenas orientações revisadas, com origem e recorte de aplicação. Ver MEL-02 e MEL-04. | Uma orientação ajuda em rodada compatível e não vaza para outro projeto ou critério. |
+| Controle de contexto e custo | Medir tokens quando disponíveis, preservar restrições durante recortes e comparar formatos ou modelos em cenários idênticos. O benchmark já mede tempo e chamadas. Ver MEL-01, MEL-04.1 e MEL-11. | A comparação mostra custo por tarefa aprovada, incluindo as falhas, com as mesmas entradas e aceites. |
+| Seleção de modelo | Comparar modelos por etapa e testar escalonamento após bloqueio recorrente, mantendo o contrato e o aceite. | O escalonamento melhora aprovações ou custo no mesmo conjunto de cenários, com registro do modelo efetivo. |
+| Adaptadores e diagnóstico da instalação | Reutilizar contratos comuns e testar capacidades dos adaptadores para CLI, configuração, cancelamento, escopo e telemetria. | Uma verificação local identifica o que o adaptador suporta e qual comportamento alternativo será usado. |
+| Operação autônoma e qualidade por etapas | Reaproveitar a ideia de supervisão por estado, com limite de tentativas, parada, continuidade e gatilho de revisão. Introduzir execução concorrente apenas quando dependências e isolamento forem verificáveis. | Casos de interrupção, falha repetida, reinício e dependências produzem estados e ações reproduzíveis. |
+| Segurança e proteção do ambiente | Usar evidência de escopo, filtragem de segredos e testes do executor para sustentar MEL-10. | O verificador distingue erro de ambiente, violação de escopo e reprovação funcional e preserva evidências redigidas. |
+
+[TDD](https://github.com/affaan-m/ECC/blob/main/skills/tdd-workflow/SKILL.md) · [Verificação](https://github.com/affaan-m/ECC/blob/main/skills/verification-loop/SKILL.md) · [Contratos de avaliação](https://github.com/affaan-m/ECC/blob/main/docs/architecture/eval-harness-frameworks.md) · [Adaptadores](https://github.com/affaan-m/ECC/blob/main/docs/architecture/cross-harness.md) · [Operação, hooks e seleção de modelo](https://github.com/affaan-m/ECC/blob/main/CHANGELOG.md)
 
 **Critérios de conclusão**
 
