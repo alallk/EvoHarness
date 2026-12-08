@@ -36,11 +36,12 @@ def _terminate_tree(process: subprocess.Popen) -> None:
 
 def run_shell(
     command: str | list[str], cwd: Path, timeout: float, on_line: Callable[[str], None] | None = None,
+    *, env: dict[str, str] | None = None, before_cancel: Callable[[], None] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Lê a saída em memória e mantém o timeout independente de pipes herdados."""
     process = subprocess.Popen(
         command, cwd=cwd, shell=isinstance(command, str), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
+        stderr=subprocess.STDOUT, start_new_session=os.name != "nt", env=env,
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
     )
     output = SimpleQueue()
@@ -84,10 +85,14 @@ def run_shell(
                 collect()
                 time.sleep(min(0.05, remaining))
         except BaseException as error:
-            if terminate and terminate():
-                process.wait(timeout=5)
-            else:
-                _terminate_tree(process)
+            try:
+                if before_cancel and isinstance(error, (KeyboardInterrupt, subprocess.TimeoutExpired)):
+                    before_cancel()
+            finally:
+                if terminate and terminate():
+                    process.wait(timeout=5)
+                else:
+                    _terminate_tree(process)
             if not isinstance(error, subprocess.TimeoutExpired):
                 raise
             expired = error

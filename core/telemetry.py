@@ -39,6 +39,8 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
     last_fail = failed_attempts[-1]
     err = last_fail.error_output.lower()
 
+    if last_fail.stage_failed == "agent_format":
+        return "AGENT_FORMAT_ERROR"
     if last_fail.stage_failed == "agent_timeout" or "timeout:" in err:
         return "TIMEOUT_EXCEEDED"
 

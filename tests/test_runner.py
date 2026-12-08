@@ -25,7 +25,7 @@ def test_runner_captures_model_from_opencode_banner(tmp_path, monkeypatch, timed
         return subprocess.CompletedProcess(command, 0, stdout=banner)
 
     monkeypatch.setattr("adapters.runner.run_shell", run_shell)
-    runner = AgentRunner(tmp_path, 'opencode run --standalone < "{prompt_file}"')
+    runner = AgentRunner(tmp_path, 'opencode run < "{prompt_file}"')
 
     result = runner.run("Teste")
 

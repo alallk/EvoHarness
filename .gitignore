@@ -20,6 +20,7 @@ target/
 # Pytest / Coverage
 .pytest_cache/
 .coverage
+.coverage.*
 htmlcov/
 
 # EvoHarness runtime telemetry & local config

@@ -21,6 +21,8 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-09 | Guiar a implementação por critério no Spec Kit isolado | Implementada | Usa os aceites e o fluxo de publicação existentes. |
 | MEL-10 | Verificar segurança durante implementação e aceite | Proposta | Usa os critérios independentes e as verificações de publicação existentes. Integração posterior com a orientação por critério da MEL-09. |
 | MEL-11 | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Proposta | Parte do fluxo por critério da MEL-09. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto. |
+| MEL-12 | Exibir as alterações feitas na migração da configuração | Proposta | Usa o migrador de YAML existente. Pode alimentar o diagnóstico de atualização da MEL-03.8. |
+| MEL-13 | Atingir 100% de cobertura de código e dos fluxos da CLI Python | Em andamento | Usa a suíte Python e as evidências de aceite da CLI. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -109,6 +111,8 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 A MEL-07 usa o acompanhamento de MEL-03.4 e o canal de decisão necessária de MEL-03.6 para abrir a dúvida da tarefa e receber uma orientação diretamente no Desktop.
 
 A MEL-08 amplia a prévia de MEL-03.3 com a lista ordenada de tarefas que o EvoHarness seleciona para o lote Spec Kit.
+
+A MEL-12 fornece ao diagnóstico de atualização da MEL-03.8 um resumo das mudanças efetivamente aplicadas ao YAML.
 
 Na MEL-03.3, a tela do projeto em modo CLI já oferece a seleção da fonte das tarefas, o
 resumo com origem e encaminhamento e a prévia mascarada. A confirmação usa o identificador
@@ -371,6 +375,45 @@ Evitar abreviações complexas, símbolos arbitrários e Base64 como forma de co
 
 - Demonstrar a decomposição de uma tarefa com vários critérios, com verificação por etapa e validação final da tarefa inteira.
 - Comparar o fluxo atual com pelo menos uma representação candidata, usando os mesmos requisitos, commit base, testes, modelo e ambiente. Registrar tokens por tarefa aprovada, taxa de aprovação, chamadas, tempo e falhas de interpretação do formato.
+- Já implementado como apoio à comparação: [benchmark reproduzível de prompts](benchmark-de-prompts.md), com aceites independentes e histórico JSONL. A coleta de tokens e a comparação de representações seguem pendentes.
 - Demonstrar que os campos necessários aos aceites permanecem disponíveis em cada formato candidato. Usar os resultados para decidir quais formatos oferecer por modelo.
 
 [Diagrama do fluxo proposto](fluxo-de-execucao.md#proposta-de-decomposição-e-protocolo-compacto)
+
+## MEL-12 · Exibir as alterações feitas na migração da configuração
+
+**Objetivo.** Ao migrar o YAML de um projeto após atualizar a CLI, mostrar ao usuário exatamente o que mudou na configuração.
+
+- Em `evoharness init --migrate-config`, comparar as configurações anterior e efetivamente gravada. Exibir o caminho do YAML e listar as chaves adicionadas, alteradas e removidas. Quando for seguro mostrar os valores, apresentar o valor adicionado ou o par anterior e atual.
+- A migração atual acrescenta chaves ausentes e preserva configurações existentes. Nesse caso, informar as chaves adicionadas e deixar explícito que nenhuma foi alterada ou removida. Se nada mudar, informar que a configuração já está atualizada.
+- Preservar valores personalizados e comentários conforme o contrato da migração. Omitir valores sensíveis do resumo.
+
+**Critérios de conclusão**
+
+- Uma migração que acrescente `locale` e `max_envelope_text_chars` mostra as duas chaves e os padrões aplicados. O resumo confirma a ausência de alterações e remoções.
+- Rodar novamente sobre o mesmo YAML informa que não houve mudanças. Se a gravação falhar, a saída relata a falha, sem apresentar mudanças como concluídas.
+- Um teste compara o resumo com o YAML salvo e confirma que valores sensíveis ficam ocultos.
+
+## MEL-13 · Atingir 100% de cobertura de código e dos fluxos da CLI Python
+
+**Objetivo.** Atingir 100% de cobertura de linhas, decisões e casos especificados para a CLI Python, incluindo `harness.py`, `core/` e `adapters/`.
+
+**Medição inicial no Windows em 8 de dezembro de 2026**
+
+| Componente | Linhas | Decisões | Suíte medida |
+| --- | ---: | ---: | --- |
+| CLI e núcleo Python | 87,20% (2.978/3.415) | 75,32% (1.062/1.410) | 168 testes pytest, sem os wrappers de aceite Desktop nem instrumentação dos subprocessos. |
+| CLI e núcleo Python, com subprocessos | 88,23% (3.013/3.415) | 76,24% (1.075/1.410) | 177 testes aprovados em duas coletas combinadas. |
+
+- Medir o código de produção Python, incluindo subprocessos Python iniciados durante os testes, e registrar resultados por plataforma. O alvo considera os caminhos alcançáveis nas plataformas aplicáveis.
+- Mapear requisitos e comportamentos documentados a testes com asserções observáveis. Incluir casos simples, entradas inválidas, falhas do ambiente, retentativas, rollback, interrupção, recuperação e publicação, quando aplicáveis.
+- Conferir que cada teste valida o comportamento que justifica sua inclusão. Registrar lacunas de código e de casos para orientar a próxima etapa.
+- Para cada defeito novo da CLI ou do núcleo Python observado numa execução, adicionar à suíte Python do EvoHarness pelo menos um novo caso de regressão com evidência antes e depois da correção, conforme o guia de cobertura.
+
+[Comandos e evidência por fluxo da CLI](cobertura-cli.md)
+
+**Critérios de conclusão**
+
+- A medição reproduzível comprova 100% de cobertura de código de produção no escopo documentado, com os resultados de linhas e decisões identificados separadamente.
+- Cada caso especificado tem pelo menos um teste rastreável e uma evidência de execução no ambiente aplicável.
+- Os relatórios de código e de casos permitem identificar qual evidência falta quando algum dos critérios deixa de ser atendido.

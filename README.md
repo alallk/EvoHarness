@@ -141,6 +141,8 @@ evoharness run --resume ID_DA_EXECUCAO
 
 Se a árvore de trabalho do Git estiver suja, a CLI bloqueia a execução isolada e mostra a branch, o caminho do repositório e os primeiros 20 registros no formato de `git status --short`. Revise os caminhos, faça commit ou stash das alterações e rode novamente.
 
+Durante a execução isolada, o EvoHarness confere o checkout principal antes e depois dos comandos do agente e dos testes, inclusive quando um comando expira. Se detectar uma alteração, interrompe o lote com `ORIGINAL_CHECKOUT_CHANGED`, lista os caminhos e preserva as duas árvores para revisão. [Proteção do checkout principal](docs/fluxo-de-execucao.md#proteção-do-checkout-principal)
+
 O perfil `host` é o padrão. No Linux com Bubblewrap, `--execution-profile sandbox` ativa a execução isolada e coloca agente e aceites em namespaces sem rede, com a worktree gravável e diretórios de runtime do sistema somente para leitura. O agente precisa funcionar offline com os recursos disponíveis na worktree e no runtime.
 
 Quando há uma intenção de rollback gravada, `--resume` restaura o checkpoint da tentativa interrompida. Uma execução parcial pode ser retomada com o mesmo ID se o contrato, o commit base, a fonte e a árvore preservada continuarem correspondendo ao registro.
@@ -188,7 +190,7 @@ No Spec Kit isolado, informe `--verify` com um comando de aceite específico par
 
 Antes de passar `--verify "node --test caminho/do/teste.js"`, confirme que o teste existe no commit base e que o comando executa o cenário. Se o Node informar que o arquivo do teste não existe, o EvoHarness mostra o caminho e bloqueia antes de chamar o agente.
 
-Quando o teste passa nas checagens de escopo, mas o envelope JSON falha por formato, a próxima tentativa recebe o diagnóstico e mantém o diff para que o agente corrija o envelope. Se as tentativas se esgotarem, o diff fica na worktree indicada pela execução parcial.
+O resumo do envelope JSON é opcional. Um texto acima do limite de exibição é abreviado e a validação segue normalmente. Se faltar um campo obrigatório ou o envelope tiver um erro de formato, o EvoHarness preserva o diff dentro do escopo durante a criação do aceite ou a implementação e pede apenas a correção do envelope. Se as tentativas se esgotarem, a saída identifica `AGENT_FORMAT_ERROR` e informa a worktree preservada quando houver alterações.
 
 Se o agente atingir `--timeout` durante a criação do aceite isolado sem entregar um teste com asserção reconhecida, o EvoHarness registra o timeout e leva a causa à próxima tentativa. Uma candidata dentro do escopo que já contém uma asserção continua sujeita à confirmação independente da falha funcional.
 
@@ -213,7 +215,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `max_agent_restarts` | Limite de pedidos de reinício aceitos por tarefa. O padrão é `1`. |
 | `max_internal_tasks` | Total de atividades internas por tarefa original, incluindo as encadeadas. O padrão é `3`. Use `0` para desativar. |
 | `max_context_chars` | Tamanho do contexto que vai para o agente. |
-| `max_envelope_text_chars` | Limite por campo de texto livre no envelope da execução isolada. Padrão `500`; aceita inteiro positivo no YAML. |
+| `max_envelope_text_chars` | Limite de exibição por campo de texto livre no envelope da execução isolada. Padrão `500`; aceita inteiro positivo no YAML. |
 | `locale` | Idioma das mensagens do EvoHarness e das explicações solicitadas ao agente para o usuário. Aceita `pt-BR` (padrão) ou `en`. |
 | `max_log_lines` | Quantas linhas da saída de cada erro são mantidas. |
 | `fast_check` | Uma checagem rápida, como compilação ou lint. |
@@ -237,6 +239,8 @@ O EvoHarness escreve em inglês as instruções internas dos prompts de implemen
 | `non_interactive` | Ativa a execução isolada sem diálogo. |
 
 Com `timeout_sec: 180` e `extend_timeout_sec: 60`, cada comando tem 240 segundos. `evoharness run --speckit --batch-size 1 --extend-timeout 120` usa 300 segundos por comando. Passe `--extend-timeout 0` para usar só o limite base. Use `--no-plan-only` para executar um lote quando o YAML estiver configurado para prévia.
+
+No perfil host, comandos iniciados por `opencode run --standalone` usam uma sessão privada do OpenCode v2 quando a API está disponível. Em timeout ou `Ctrl+C`, o EvoHarness pede a interrupção, confere se a sessão ficou inativa e encerra os processos locais. A CLI informa o resultado e registra o estado no diário da execução isolada. [Cancelamento do agente](docs/fluxo-de-execucao.md#cancelamento-do-agente)
 
 Com `agent_restart: true`, o prompt oferece ao agente a opção de pedir um reinício nas etapas que permitem essa ação, enquanto houver saldo em `max_agent_restarts`. Um pedido aceito leva a tarefa de volta à validação inicial, preserva o trabalho já escrito e fica registrado como `agent_restart` no log. O limite é por tarefa e independe de `max_restarts`. Use `max_agent_restarts: 0` para aceitar zero pedidos.
 
@@ -315,6 +319,10 @@ Para rodar os testes do EvoHarness, entre na pasta dele:
 python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
+
+Para medir a cobertura de linhas, decisões e fluxos da CLI Python, siga o [guia de cobertura](docs/cobertura-cli.md).
+
+Para comparar mudanças de prompt com os mesmos cenários, aceites e modelos, consulte o [benchmark de prompts](docs/benchmark-de-prompts.md).
 
 ## Gerar o EvoHarness Desktop no Windows
 

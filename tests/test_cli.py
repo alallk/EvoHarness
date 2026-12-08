@@ -347,6 +347,15 @@ def test_envelope_limit_rejects_values_that_are_not_positive_integers(tmp_path, 
         _build_run_config(args, tmp_path, {"agent_cmd": "agent", "max_envelope_text_chars": limit})
 
 
+def test_run_rejects_an_unsupported_locale_before_creating_execution(tmp_path, capsys):
+    config = tmp_path / "evo.yaml"
+    config.write_text("locale: fr\n", encoding="utf-8")
+
+    assert main(["run", "--repo", str(tmp_path), "--config", str(config), "--task", "Exemplo"]) == 1
+    assert "locale must be pt-BR or en" in capsys.readouterr().err
+    assert not (tmp_path / ".harness").exists()
+
+
 def test_run_uses_yaml_defaults_and_cli_overrides_without_rewriting_yaml(tmp_path, capsys):
     tasks = tmp_path / "tasks.md"
     tasks.write_text("- [ ] T001 Primeira\n- [ ] T002 Segunda\n", encoding="utf-8")

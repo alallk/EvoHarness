@@ -1,0 +1,148 @@
+import json
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
+
+from adapters.runner import AgentRunner
+from harness import main
+
+
+FAKE_OPENCODE = r"""
+import base64
+import json
+import os
+import sys
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from threading import Thread
+from time import sleep
+
+session_id = "session-test"
+active = Path("active")
+interrupted = Path("interrupted")
+password = os.environ.get("OPENCODE_PASSWORD")
+
+class Handler(BaseHTTPRequestHandler):
+    def reply(self, status, data):
+        self.send_response(status)
+        self.end_headers()
+        self.wfile.write(json.dumps(data).encode())
+
+    def authenticated(self):
+        expected = "Basic " + base64.b64encode(f"opencode:{password}".encode()).decode()
+        if self.headers.get("Authorization") == expected:
+            return True
+        self.reply(401, {})
+        return False
+
+    def do_POST(self):
+        if not self.authenticated():
+            return
+        if self.path == "/api/session":
+            request = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+            assert Path(request["directory"]) == Path.cwd()
+            self.reply(200, {"data": {"id": session_id}})
+        elif self.path == f"/api/session/{session_id}/interrupt":
+            assert active.exists()
+            interrupted.touch()
+            if os.environ.get("EVO_TEST_INTERRUPT_ERROR"):
+                self.reply(500, {})
+                return
+            active.unlink()
+            self.reply(200, {"interrupted": True})
+        else:
+            self.reply(404, {})
+
+    def do_GET(self):
+        if self.authenticated():
+            assert self.path == "/api/session/active"
+            self.reply(200, {"data": {session_id: {}} if active.exists() else {}})
+
+if sys.argv[1] == "serve":
+    assert password
+    assert "--stdio" in sys.argv
+    with ThreadingHTTPServer(("127.0.0.1", 0), Handler) as server:
+        Thread(target=server.serve_forever, daemon=True).start()
+        print(json.dumps({"url": f"http://127.0.0.1:{server.server_port}"}), flush=True)
+        sys.stdin.read()
+        Path("server-stopped").touch()
+else:
+    assert sys.argv[1] == "run"
+    assert "--standalone" not in sys.argv
+    assert sys.argv[sys.argv.index("--session") + 1] == session_id
+    assert sys.argv[sys.argv.index("--model") + 1] == "provider/model"
+    assert sys.stdin.read()
+    active.touch()
+    print("agent active", flush=True)
+    sleep(30)
+"""
+
+
+@pytest.fixture
+def fake_opencode(tmp_path):
+    bin_dir = tmp_path / "bin"
+    bin_dir.mkdir()
+    fake = bin_dir / "fake.py"
+    fake.write_text(FAKE_OPENCODE, encoding="utf-8")
+    if os.name == "nt":
+        executable = bin_dir / "opencode.cmd"
+        executable.write_text(f'@"{sys.executable}" "{fake}" %*\n', encoding="utf-8")
+    else:
+        executable = bin_dir / "opencode"
+        executable.write_text(f'#!/bin/sh\nexec "{sys.executable}" "{fake}" "$@"\n', encoding="utf-8")
+        executable.chmod(0o700)
+    return f'"{executable}" run --standalone --model provider/model < "{{prompt_file}}"'
+
+
+@pytest.mark.parametrize("stop", ["timeout", "ctrl-c", "api-error"])
+def test_managed_opencode_cancels_before_local_shutdown(tmp_path, monkeypatch, fake_opencode, stop):
+    if stop == "api-error":
+        monkeypatch.setenv("EVO_TEST_INTERRUPT_ERROR", "1")
+    statuses = []
+
+    def output(line):
+        if stop == "ctrl-c" and line == "agent active":
+            raise KeyboardInterrupt
+
+    runner = AgentRunner(
+        tmp_path, fake_opencode,
+        timeout_sec=2, on_output=output, on_cancellation=statuses.append,
+    )
+    if stop == "ctrl-c":
+        with pytest.raises(KeyboardInterrupt):
+            runner.run("prompt")
+    else:
+        result = runner.run("prompt")
+        assert result.exit_code == 124
+        assert "agent active" in result.output
+    assert (tmp_path / "interrupted").exists()
+    assert (tmp_path / "server-stopped").exists()
+    assert statuses == ["unconfirmed" if stop == "api-error" else "confirmed"]
+
+
+def test_isolated_cli_records_session_cancellation(tmp_path, fake_opencode, capsys):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    for args in (
+        ["init", "--quiet"], ["config", "user.name", "Evo Test"],
+        ["config", "user.email", "test@example.invalid"],
+        ["-c", "commit.gpgsign=false", "commit", "--allow-empty", "-qm", "base"],
+    ):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    exit_code = main([
+        "run", "--repo", str(repo), "--task", "Produce a result", "--isolated", "--non-interactive",
+        "--verify", f'"{sys.executable}" -c "raise SystemExit(1)"', "--max-retries", "1",
+        "--timeout", "2", "--agent-cmd", fake_opencode,
+    ])
+    journal, = (repo / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    cancellation, = state["agent_cancellations"]
+    assert cancellation["attempt"] == 1
+    assert cancellation["phase"] == "implementation"
+    assert cancellation["status"] == "confirmed"
+    assert state["attempts"][0]["agent_exit_code"] == 124
+    assert "OpenCode confirmou a sessão inativa." in capsys.readouterr().out
+    assert exit_code == 1

@@ -14,6 +14,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from adapters.opencode import managed_opencode, manages_session
 from adapters.process import run_shell
 from adapters.protected_paths import ProtectedPathError, preserve_specifications
 from adapters.sandbox import sandbox_command
@@ -56,12 +57,14 @@ class AgentRunner:
     def __init__(
         self, repo_path: Path, command_template: str, timeout_sec: int = 180,
         *, on_output: Callable[[str], None] | None = None,
+        on_cancellation: Callable[[str], None] | None = None,
         sandbox: str = "",
     ):
         self.repo_path = Path(repo_path)
         self.command_template = command_template
         self.timeout_sec = timeout_sec
         self.on_output = on_output
+        self.on_cancellation = on_cancellation
         self.sandbox = sandbox
 
     def _build_command(self, prompt: str, prompt_file_path: Path) -> str:
@@ -122,7 +125,22 @@ class AgentRunner:
             cmd = self._build_command(prompt, tmp_path)
             with preserve_specifications(self.repo_path):
                 invocation = sandbox_command(self.sandbox, self.repo_path, cmd, tmp_path) if self.sandbox else cmd
-                proc = run_shell(invocation, self.repo_path, self.timeout_sec, handle_output)
+                if not self.sandbox and manages_session(self.command_template):
+                    with managed_opencode(
+                        self.command_template, invocation, self.repo_path, min(5, self.timeout_sec),
+                    ) as (invocation, env, session):
+                        def cancel() -> None:
+                            status = session.cancel() if session else "unavailable"
+                            if self.on_cancellation:
+                                self.on_cancellation(status)
+
+                        remaining = max(0.01, self.timeout_sec - (time.perf_counter() - start_time))
+                        proc = run_shell(
+                            invocation, self.repo_path, remaining, handle_output,
+                            env=env, before_cancel=cancel,
+                        )
+                else:
+                    proc = run_shell(invocation, self.repo_path, self.timeout_sec, handle_output)
             elapsed = round(time.perf_counter() - start_time, 3)
             return AgentResult(
                 success=(proc.returncode == 0),

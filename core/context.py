@@ -254,9 +254,9 @@ class ContextBuilder:
         envelope = (
             '\nReturn the JSON envelope as your final message, with the fields status_proposto '
             f'(alteracao_aplicada, bloqueio_encontrado, informacao_insuficiente{restart_status}{internal_status}), '
-            'arquivos_alterados (array of relative paths), resumo_alteracao '
-            f'(text up to {config.max_envelope_text_chars} characters) and hipotese_ou_duvida '
-            f'(text up to {config.max_envelope_text_chars} characters or null).\n'
+            'arquivos_alterados (array of relative paths), and hipotese_ou_duvida (string or null). '
+            'Optionally include resumo_alteracao (a short string). '
+            f'Text fields are abbreviated to {config.max_envelope_text_chars} characters for display.\n'
         )
         if len(rendered) + len(envelope) > config.max_context_chars:
             rendered = rendered.replace(context_text, "Inspect relevant files in the workspace.", 1)

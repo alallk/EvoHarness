@@ -26,6 +26,23 @@ flowchart LR
 
 Antes de criar a worktree isolada, a CLI verifica se a árvore de trabalho do Git está limpa. Se houver alterações locais, a saída de bloqueio identifica a branch e o repositório, lista até 20 registros do Git e orienta o usuário a revisar o status e guardar as mudanças.
 
+### Proteção do checkout principal
+
+Antes e depois de cada comando do agente ou de validação, o EvoHarness confere a branch, o commit e as alterações que o Git reporta no checkout principal. Durante uma tarefa Spec Kit, também confere o conteúdo do checklist original, inclusive quando uma tarefa anterior do mesmo lote já marcou um item. Há uma nova conferência antes da integração.
+
+```mermaid
+flowchart TD
+    A["Conferir o checkout principal"] --> B{"Checkout esperado?"}
+    B -->|"Sim"| C["Executar agente ou validação na worktree"]
+    C -->|"Saída normal, erro, timeout ou interrupção"| D{"Checkout principal continua como esperado?"}
+    D -->|"Sim"| E["Processar o resultado do comando"]
+    D -->|"Não"| F["Bloquear o lote e preservar as duas árvores"]
+    B -->|"Não"| F
+    F --> G["Registrar ORIGINAL_CHECKOUT_CHANGED e os caminhos no diário"]
+```
+
+O diário registra os caminhos em `original_checkout_changes`. Quando o agente encerra com código conhecido, a tentativa também conserva esse código, inclusive `124` em timeout. A checagem detecta divergências nas fronteiras dos comandos. Para impedir escritas fora dos diretórios permitidos desde o início, use um ambiente com isolamento de permissões.
+
 ```mermaid
 flowchart TD
     A["Selecionar tarefa"] -->|"Execução isolada"| Q{"Árvore de trabalho do Git limpa?"}
@@ -46,12 +63,13 @@ flowchart TD
     B -->|"Não, descoberta automática habilitada"| D["Pedir ao agente apenas o teste"]
     B -->|"Não, sem teste a gerar"| J["Registrar bloqueio"]
     D --> E{"Teste confirma falha funcional?"}
-    D -->|"Erro no envelope, incluindo limite de texto, e diff válido"| V["Preservar teste e pedir correção do envelope"]
+    D -->|"Erro de formato e diff dentro do escopo"| V["Preservar diff e pedir correção do envelope"]
     D -->|"Timeout do agente sem asserção reconhecida"| Y["Registrar timeout e informar a causa à próxima tentativa"]
     Y -->|"Há tentativa disponível"| D
     Y -->|"Limite esgotado ou falha repetida"| J
-    V -->|"Há tentativa disponível"| D
-    V -->|"Limite esgotado"| W["Registrar execução parcial com a worktree preservada"]
+    V -->|"Há tentativa na criação do aceite"| D
+    V -->|"Há tentativa na implementação"| G
+    V -->|"Limite esgotado"| W["Registrar AGENT_FORMAT_ERROR e preservar a worktree"]
     D -->|"Agente pede reinício disponível"| A
     E -->|"Sim"| G["Executar implementação com o agente"]
     E -->|"Erro de teste e diff dentro do escopo, com tentativas disponíveis"| D
@@ -70,6 +88,7 @@ flowchart TD
     I -->|"Falha funcional ou outra checagem reprovada"| G
     I -->|"Continua inconclusiva"| J
     G --> L["Validar aceites e demais verificações"]
+    G -->|"Erro de formato e diff dentro do escopo"| V
     G -->|"Timeout com aceite conhecido"| U["Verificar escopo da candidata"]
     U -->|"Escopo válido"| L
     U -->|"Escopo inválido"| G
@@ -140,6 +159,28 @@ O agente usa a soma de `timeout_sec` e `extend_timeout_sec`. Por padrão, cada c
 
 Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata pelos aceites conhecidos após conferir o escopo aplicável. Se a verificação da candidata isolada expirar, `run --resume ID` repete a validação sobre o checkpoint registrado. `--validation-timeout` também pode ser informado na retomada. Em execução não isolada, o rollback restaura o índice e os arquivos graváveis ao estado do início da tarefa.
 
+### Cancelamento do agente
+
+No perfil host, o adaptador usa a API do OpenCode v2 para comandos iniciados por `opencode run --standalone` que deixam o servidor e a sessão a cargo do EvoHarness. Cada chamada ganha um servidor privado autenticado em loopback e uma sessão nova no diretório da tarefa. A preparação usa até cinco segundos do orçamento do agente. Em timeout ou `Ctrl+C`, o adaptador solicita a interrupção daquela sessão e verifica se ela saiu da lista de sessões ativas. A confirmação tem orçamento próprio de até três segundos. [API do OpenCode](https://opencode.ai/docs/build/api)
+
+```mermaid
+flowchart TD
+    A["Timeout do agente ou Ctrl+C"] --> B{"Sessão privada do OpenCode v2 disponível?"}
+    B -->|"Sim"| C["Solicitar interrupção da sessão e consultar sessões ativas"]
+    C -->|"Sessão inativa"| D["Registrar confirmed"]
+    C -->|"Erro ou prazo esgotado"| E["Registrar unconfirmed"]
+    B -->|"API indisponível em comando compatível"| F["Registrar unavailable"]
+    B -->|"Outro comando ou perfil sandbox"| G["Encerrar processos locais"]
+    D --> G
+    E --> G
+    F --> G
+    G --> H{"Motivo da parada"}
+    H -->|"Timeout"| I["Registrar 124 e avaliar o trabalho produzido"]
+    H -->|"Ctrl+C"| J["Interromper rodada e preservar a worktree isolada"]
+```
+
+O diário isolado armazena etapa, número da tentativa e resultado em `agent_cancellations`. Se a preparação da API falhar, o adaptador usa o comando original e mantém o encerramento local. O cancelamento confirmado descreve a sessão no OpenCode. A liberação da vaga no provedor depende do serviço que recebeu a requisição.
+
 **Implementado.** Numa nova rodada isolada, o EvoHarness consulta os registros em `.harness/state/` e exige correspondência do contrato, da fonte, da branch e do commit base. A primeira chamada de cada etapa recebe o diagnóstico da última tentativa registrada naquela etapa se ela falhou. O prompt indica a origem do diagnóstico e que a nova worktree parte do commit base. A aprovação continua sujeita aos aceites da rodada atual.
 
 Com `agent_restart: true`, o agente pode pedir reinícios nas etapas que oferecem essa opção, até o limite de `max_agent_restarts` por tarefa. O padrão do limite é `1`. O EvoHarness registra cada decisão aceita como `agent_restart`, volta ao início da tarefa e revalida o estado atual dos arquivos. As chamadas focadas em um critério do fluxo guiado seguem o ciclo daquele critério até a aprovação ou o bloqueio.
@@ -152,7 +193,9 @@ Quando o filho passa no aceite, o EvoHarness recomeça a atividade pai pela vali
 
 ### Diagnóstico do aceite
 
-No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste. Se apenas o envelope falhar, o EvoHarness conserva o diff dentro do escopo e informa o campo que excedeu o limite, quando aplicável. O YAML define o limite por campo textual com `max_envelope_text_chars`. O padrão é 500 caracteres e o prompt informa o valor efetivo.
+No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste.
+
+Na execução isolada, `resumo_alteracao` é opcional. O YAML define o limite de exibição por campo textual com `max_envelope_text_chars`, cujo padrão é 500 caracteres. O tamanho do texto não impede a validação dos aceites. Se o envelope estiver malformado, o diagnóstico identifica os campos ausentes, inesperados ou inválidos quando possível. O EvoHarness conserva o diff dentro do escopo na criação do teste e na implementação para corrigir o envelope na próxima tentativa. Se o erro persistir, a tarefa termina com `AGENT_FORMAT_ERROR`.
 
 Quando o agente atinge o timeout na criação do aceite sem deixar uma asserção reconhecida, a tentativa registra `agent_timeout`. Se esse for o motivo do bloqueio final, a tarefa registra `TIMEOUT_EXCEEDED`.
 

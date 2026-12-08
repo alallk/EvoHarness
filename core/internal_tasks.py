@@ -70,7 +70,8 @@ def parse_proposal(output: str, *, isolated: bool) -> InternalTaskProposal | Non
         envelope = extract_envelope(output)
         if envelope is None or envelope.get("status_proposto") != STATUS:
             return None
-        if set(envelope) != ENVELOPE_FIELDS | {STATUS} or envelope["arquivos_alterados"] != []:
+        required = (ENVELOPE_FIELDS - {"resumo_alteracao"}) | {STATUS}
+        if not required <= envelope.keys() <= ENVELOPE_FIELDS | {STATUS} or envelope["arquivos_alterados"] != []:
             raise ValueError("A proposta deve usar o envelope JSON e declarar zero arquivos alterados.")
         payload = envelope[STATUS]
     else:

@@ -24,7 +24,8 @@ def _git(repo, *args):
 
 
 @pytest.mark.parametrize("failure", [
-    "none", "publication", "merge_conflict", "rollback", "interrupt", "agent_restart", "internal_task",
+    "none", "publication", "merge_conflict", "rollback", "interrupt", "agent_restart", "internal_task", "format",
+    "format_exhausted",
 ])
 def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, monkeypatch, failure):
     repo = tmp_path / "project"
@@ -86,19 +87,26 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
             + agent.read_text(encoding="utf-8"),
             encoding="utf-8",
         )
-    if failure == "rollback":
+    if failure in {"rollback", "format", "format_exhausted"}:
         agent = repo / "agent.py"
+        expected = "old" if failure == "rollback" else "new"
+        first_response = (
+            json.dumps(dict(status_proposto="alteracao_aplicada", arquivos_alterados=[], hipotese_ou_duvida=None))
+            if failure == "rollback" else "resposta sem envelope"
+        )
         agent.write_text(
             "import json\nfrom pathlib import Path\n"
             f"marker = Path({str(tmp_path / 'agent-ran')!r})\n"
-            "Path('result.txt').write_text('new')\n"
             "if marker.exists():\n"
+            f"    assert Path('result.txt').read_text() == {expected!r}\n"
+            "    Path('result.txt').write_text('new')\n"
             "    print(json.dumps(dict(status_proposto='alteracao_aplicada', "
-            "arquivos_alterados=['result.txt'], resumo_alteracao='Atualizado', "
+            "arquivos_alterados=['result.txt'], "
             "hipotese_ou_duvida=None)))\n"
             "else:\n"
             "    marker.touch()\n"
-            "    print('resposta sem envelope')\n",
+            "    Path('result.txt').write_text('new')\n"
+            f"    print({first_response!r})\n",
             encoding="utf-8",
         )
     _git(repo, "add", ".")
@@ -110,6 +118,15 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
         "--verify", f'"{sys.executable}" verify.py',
     ]
+    if failure == "format_exhausted":
+        assert main([*args, "--max-retries", "1"]) == 1
+        journal, = (repo / ".harness/state").glob("*.json")
+        state = json.loads(journal.read_text(encoding="utf-8"))
+        assert (state["transition"], state["reason"]) == ("partial", "AGENT_FORMAT_ERROR")
+        assert (Path(state["worktree"]) / "result.txt").read_text() == "new"
+        assert (repo / "result.txt").read_text() == "old"
+        assert _git(repo, "rev-parse", "HEAD") == base
+        return
     if failure == "interrupt":
         def interrupt_on_agent_output(self, line):
             signal.raise_signal(signal.SIGINT)
@@ -182,6 +199,8 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
     state_path, = (repo / ".harness/state").glob("*.json")
     state = json.loads(state_path.read_text(encoding="utf-8"))
     assert state["transition"] == "completed"
+    if failure == "format":
+        assert [attempt["stage_failed"] for attempt in state["attempts"]] == ["agent_format", ""]
     if failure == "agent_restart":
         assert [attempt["stage_failed"] for attempt in state["attempts"]] == ["agent_restart", "agent_restart", ""]
     if failure == "internal_task":
@@ -220,7 +239,69 @@ def test_isolated_rejects_dirty_repository_before_creating_branch(tmp_path, caps
     assert (tmp_path / "local.txt").read_text(encoding="utf-8") == "trabalho local"
 
 
-@pytest.mark.parametrize("error_type", ["SyntaxError", "RuntimeError"])
+@pytest.mark.parametrize("writer", ["agent-timeout", "validation", "checklist"])
+def test_isolated_blocks_edits_to_original_checkout(tmp_path, capsys, writer):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    checklist = "- [ ] T01 Atualizar resultado\n- [ ] T02 Outra tarefa\n"
+    (repo / "tasks.md").write_text(checklist, encoding="utf-8")
+    (repo / "value.txt").write_text("original", encoding="utf-8")
+    command = repo / "command.py"
+    # Embed the original path to reproduce writes that ignore the agent's cwd.
+    command.write_text(
+        "from pathlib import Path\nfrom time import sleep\n"
+        f"original = Path({str(repo)!r})\n"
+        "Path('worktree-evidence').write_text('candidate')\n"
+        + (
+            "(original / 'tasks.md').write_text('- [x] T01 Alterada\\n- [ ] T02 Outra tarefa\\n', encoding='utf-8')\n"
+            if writer == "checklist" else
+            "(original / 'value.txt').write_text('external edit')\n"
+            "(original / 'external-test.txt').write_text('preserved')\n"
+        )
+        + ("sleep(30)\n" if writer == "agent-timeout" else ""),
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base")
+    base = _git(repo, "rev-parse", "HEAD")
+    args = [
+        "run", "--repo", str(repo), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "--batch-policy", "skip-dependents", "--timeout", "2", "--max-retries", "3",
+        "--agent-cmd", f'"{sys.executable}" command.py "{{prompt_file}}"',
+    ]
+    if writer == "validation":
+        args += ["--verify", f'"{sys.executable}" command.py']
+    assert main(args) == 1
+    journal, = (repo / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    assert state["transition"] == "blocked"
+    assert state["result"]["diagnosis"] == "ORIGINAL_CHECKOUT_CHANGED"
+    assert _git(repo, "rev-parse", "HEAD") == base
+    assert (Path(state["worktree"]) / "worktree-evidence").read_text() == "candidate"
+    output = capsys.readouterr().out
+    assert "O checkout principal foi alterado" in output
+    assert "Tarefa 2/2" not in output
+    if writer == "checklist":
+        assert state["original_checkout_changes"] == [" M tasks.md"]
+        assert "[x] T01 Alterada" in (repo / "tasks.md").read_text(encoding="utf-8")
+    else:
+        assert set(state["original_checkout_changes"]) == {" M value.txt", "?? external-test.txt"}
+        assert (repo / "value.txt").read_text() == "external edit"
+        assert (repo / "external-test.txt").read_text() == "preserved"
+        assert (repo / "tasks.md").read_text(encoding="utf-8") == checklist
+    if writer == "validation":
+        assert "Executando agente" not in output
+    else:
+        assert state["attempt_number"] == 1
+        attempt, = state["attempts"]
+        assert attempt["stage_failed"] == "ORIGINAL_CHECKOUT_CHANGED"
+        assert attempt["agent_exit_code"] == (124 if writer == "agent-timeout" else 0)
+
+
+@pytest.mark.parametrize("error_type", ["SyntaxError", "RuntimeError", "ModuleNotFoundError"])
 def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path, error_type):
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
@@ -234,6 +315,11 @@ def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path
         "CONTEXTO INTEGRAL DA ESPECIFICAÇÃO\n- **FR-001**: marcador alfa\n- **FR-002**: marcador beta\n",
         encoding="utf-8",
     )
+    broken_test = {
+        "SyntaxError": "assert (\n",
+        "RuntimeError": 'from pathlib import Path\nassert Path.cwd()\nraise RuntimeError("runner indisponivel")\n',
+        "ModuleNotFoundError": "import missing_acceptance_support\nassert missing_acceptance_support.ready\n",
+    }[error_type]
     (tmp_path / "agent.py").write_text(
         "import json, sys\n"
         "from pathlib import Path\n"
@@ -248,10 +334,11 @@ def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path
         "    test = Path('tests/acceptance') / ('T01-C01.py' if first else 'T01-C02.py')\n"
         "    test.parent.mkdir(parents=True, exist_ok=True)\n"
         "    if first and not test.exists():\n"
-        f"        test.write_text({('assert (\n' if error_type == 'SyntaxError' else 'from pathlib import Path\nassert Path.cwd()\nraise RuntimeError("runner indisponivel")\n')!r})\n"
+        f"        test.write_text({broken_test!r})\n"
         "    else:\n"
         "        if first:\n"
         f"            assert {error_type!r} in prompt and 'Fix the error below in the preserved test' in prompt\n"
+        "            assert 'T01-C01.py' in prompt\n"
         "        test.write_text('import sys\\nfrom pathlib import Path\\n'"
         " + f'p = Path({result.name!r})\\ntry:\\n    assert p.exists()\\n'"
         " + 'except AssertionError:\\n    print(\"resultado ausente\")\\n    sys.exit(1)\\n')\n"
@@ -287,14 +374,14 @@ def test_explicit_node_acceptance_blocks_missing_file_but_implements_on_assertio
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "Evo Test")
     (tmp_path / ".gitignore").write_text(".harness/\n", encoding="utf-8")
-    (tmp_path / "evo.yaml").write_text("locale: en\n", encoding="utf-8")
+    (tmp_path / "evo.yaml").write_text("locale: en\nmax_envelope_text_chars: 1000\n", encoding="utf-8")
     (tmp_path / "value.txt").write_text("antes", encoding="utf-8")
     (tmp_path / "agent.py").write_text(
         "from pathlib import Path\n"
         "import json\n"
         "Path('value.txt').write_text('ok')\n"
         "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=['value.txt'], "
-        "resumo_alteracao='Atualizado', hipotese_ou_duvida=None)))\n",
+        "resumo_alteracao='x' * 1063, hipotese_ou_duvida=None)))\n",
         encoding="utf-8",
     )
     if not missing:
@@ -331,6 +418,8 @@ def test_explicit_node_acceptance_blocks_missing_file_but_implements_on_assertio
         assert code == 0
         assert evidence["status"] == "FAILED"
         assert "Status: Completed" in output
+        assert f"Agent summary: {'x' * 999}…" in output
+        assert "x" * 1001 not in output
         assert [item["phase"] for item in state["attempts"]] == ["implementation"]
         assert (tmp_path / "value.txt").read_text() == "ok"
 
@@ -498,24 +587,23 @@ def test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error(tm
         "import json, sys\n"
         "from pathlib import Path\n"
         "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
-        f"assert 'text up to {limit} characters' in prompt\n"
+        f"assert 'abbreviated to {limit} characters' in prompt\n"
         "test = Path('tests/acceptance/T01.py')\n"
         "regression = \"from pathlib import Path\\nassert Path('result.txt').read_text() == 'new'\\n\"\n"
-        "doubt = None\n"
         "if 'Test-first phase' in prompt:\n"
         "    files = [test.as_posix()]\n"
-        "    if 'The test diff was preserved' in prompt:\n"
+        "    if 'The diff was preserved' in prompt:\n"
         "        assert test.read_text() == regression\n"
-        f"        doubt = 'x' * {limit}\n"
         "    else:\n"
         "        test.write_text(regression)\n"
-        f"        doubt = 'x' * {limit + 1}\n"
+        "        print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=files)))\n"
+        "        raise SystemExit(0)\n"
         "else:\n"
         "    assert test.read_text() == regression\n"
         "    files = ['result.txt']\n"
         "    Path(files[0]).write_text('new')\n"
         "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=files,\n"
-        "                      resumo_alteracao='Atualizado', hipotese_ou_duvida=doubt)))\n",
+        "                      hipotese_ou_duvida=None)))\n",
         encoding="utf-8",
     )
     _git(repo, "add", ".")
@@ -526,9 +614,11 @@ def test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error(tm
         "--max-retries", str(retries),
         *([] if configured_limit is None else ["--config", str(repo / "evo.yaml")]),
     ])
-    assert f"O campo hipotese_ou_duvida tem {limit + 1} caracteres. Limite: {limit}." in capsys.readouterr().out
+    output = capsys.readouterr().out
+    assert "Campos obrigatórios ausentes no envelope: hipotese_ou_duvida." in output
     if retries == 1:
         assert result == 1
+        assert "AGENT_FORMAT_ERROR" in output
         worktree, = (repo / ".harness/worktrees").iterdir()
         assert "result.txt" in (worktree / acceptance.relative_to(repo)).read_text()
         assert (repo / "result.txt").read_text() == "old"

@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from fnmatch import fnmatchcase
@@ -15,7 +16,7 @@ from uuid import uuid4
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
 from core.harness_files import write_snapshot
-from core.loop import OrchestratorLoop
+from core.loop import ORIGINAL_CHECKOUT_CHANGED, OriginalCheckoutChanged, OrchestratorLoop
 from core.locale import execution_status, tr
 from core.models import AcceptanceCriterion, CriterionEvidence, RunConfig, SourceReference, Task, TaskResult
 from core.redaction import redact, redact_fields
@@ -137,6 +138,9 @@ class IsolatedLoop(OrchestratorLoop):
         worktree.parent.mkdir(parents=True, exist_ok=True)
         task_source = Path(task.origin.path) if task.origin and not self.prepare_source else None
         source_digest = sha256(task_source.read_bytes()).hexdigest() if task_source and task_source.is_file() else ""
+        checklist = Path(task.protected_files[0]) if self.prepare_source else None
+        checklist_path = checklist.relative_to(repo).as_posix() if checklist else ""
+        checklist_contents = checklist.read_bytes() if checklist else None
         state = self.recovered[1] if self.recovered else {
             "schema_version": 1, "policy_version": 1, "prompt_version": 1,
             "task": asdict(task), "original_branch": branch, "base": base,
@@ -153,6 +157,14 @@ class IsolatedLoop(OrchestratorLoop):
             attempt = fields.pop("attempt", None)
             if attempt is not None:
                 state.setdefault("attempts", []).append(asdict(attempt))
+            cancellation = fields.pop("agent_cancellation", None)
+            if cancellation is not None:
+                state.setdefault("agent_cancellations", []).append({
+                    "attempt": state.get("attempt_number"),
+                    "phase": state.get("phase"),
+                    "status": cancellation,
+                    "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                })
             state.update(fields, transition=transition)
             persisted = {**state, "task": redact_fields(state["task"]), "config": redact_fields(state["config"])}
             for key in ("result", "reason", "attempts", "decisions", "question"):
@@ -170,6 +182,39 @@ class IsolatedLoop(OrchestratorLoop):
             record(state["transition"], blocked=True, reason=reason, result=asdict(result))
             publish_status(tr("Bloqueada", "Blocked"), reason, tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree."), str(journal))
             return replace(result, status="BLOCKED", diagnosis=reason)
+
+        def check_checkout() -> None:
+            changes = []
+            try:
+                if original_state(repo, source=checklist_path) != (branch, base):
+                    changes.append(tr("A branch ou o commit mudou.", "The branch or commit changed."))
+            except DirtyWorktreeError as error:
+                changes.extend(error.changes)
+            except (OSError, RuntimeError, ValueError) as error:
+                changes.append(tr(f"Git não conseguiu verificar o checkout: {error}",
+                                  f"Git could not verify the checkout: {error}"))
+            if checklist and (not checklist.is_file() or checklist.read_bytes() != checklist_contents):
+                changes.append(f" M {checklist_path}")
+            if changes:
+                raise OriginalCheckoutChanged(changes)
+
+        @contextmanager
+        def guard_checkout():
+            check_checkout()
+            try:
+                yield
+            finally:
+                check_checkout()
+
+        def checkout_blocked(error: OriginalCheckoutChanged, result: TaskResult) -> TaskResult:
+            reason = redact(f"{error}\n" + "\n".join(error.changes))
+            result = replace(result, status="BLOCKED", diagnosis=ORIGINAL_CHECKOUT_CHANGED)
+            record("blocked", reason=reason, result=asdict(result),
+                   original_checkout_changes=redact_fields(error.changes), validation_pending=False)
+            publish_status(tr("Bloqueada", "Blocked"), reason,
+                           tr("Revise as alterações no checkout principal antes de executar novamente.",
+                              "Review the original checkout changes before running again."), str(journal))
+            return result
 
         if not self.recovered:
             record("creating_worktree")
@@ -198,6 +243,7 @@ class IsolatedLoop(OrchestratorLoop):
         )
         worker = OrchestratorLoop(
             worktree, worker_config, progress=self.progress, on_state=record,
+            command_guard=guard_checkout,
             used_internal_tasks=used_internal_tasks, previous_feedback=previous_feedback,
         )
         worker.learning = self.learning
@@ -252,8 +298,11 @@ class IsolatedLoop(OrchestratorLoop):
                 result = TaskResult(task.id, task.title, "PASSED", contract=isolated_task)
             else:
                 result = worker.execute_task(isolated_task)
+            check_checkout()
         except KeyboardInterrupt:
             result = self._interrupted_task(task)
+        except OriginalCheckoutChanged as error:
+            return checkout_blocked(error, TaskResult(task.id, task.title, "BLOCKED", error.attempts, contract=task))
         except (OSError, ValueError, RuntimeError) as error:
             return blocked(TaskResult(task.id, task.title, "BLOCKED", contract=task), str(error))
         if result.status == "INTERRUPTED":
@@ -349,12 +398,7 @@ class IsolatedLoop(OrchestratorLoop):
                 if git(worktree, "rev-parse", "HEAD^{tree}").strip() != expected_tree:
                     raise ValueError(tr("O commit divergiu da árvore verificada.", "The commit differs from the verified tree."))
             candidate = git(worktree, "rev-parse", "HEAD").strip()
-            source = Path(task.protected_files[0]).relative_to(repo).as_posix() if self.prepare_source else ""
-            actual_branch, original_head = original_state(repo, source=source)
-            if actual_branch != branch:
-                raise ValueError(tr("A branch original mudou durante a execução.", "The original branch changed during execution."))
-            if original_head != base:
-                raise ValueError(tr("O commit da branch original mudou durante a execução.", "The original branch commit changed during execution."))
+            check_checkout()
             publication = self.prepare_source(task) if self.prepare_source else None
             if source_digest and (
                 not task_source.is_file() or sha256(task_source.read_bytes()).hexdigest() != source_digest
@@ -387,6 +431,8 @@ class IsolatedLoop(OrchestratorLoop):
             )
             publish_status(tr("Interrompida", "Interrupted"), interrupted.diagnosis, action, str(journal))
             return interrupted
+        except OriginalCheckoutChanged as error:
+            return checkout_blocked(error, result)
         except (ValueError, RuntimeError) as error:
             return blocked(result, str(error))
 
