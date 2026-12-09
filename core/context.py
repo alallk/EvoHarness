@@ -198,6 +198,14 @@ class ContextBuilder:
                 "to EvoHarness for validation. "
                 + test_authoring_instructions(self.repo_path, task.id)
             )
+            if guided_step:
+                instructions += (
+                    "\nIdentify the project entry point and observable result for this criterion "
+                    "using the referenced specification and the closest existing project test or source. "
+                    "Keep the plan to one entry point, one scenario and one assertion through real code. "
+                    "When the repository or specification cannot resolve an essential product decision, "
+                    'return "informacao_insuficiente" and name that decision in hipotese_ou_duvida.'
+                )
             if scope_recovery:
                 instructions = (
                     "Scope recovery. EvoHarness restored the previous edits. Write only the requested "

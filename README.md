@@ -60,22 +60,7 @@ Para ver as próximas tarefas antes de executar:
 evoharness run --speckit --batch-size 3 --plan-only
 ```
 
-Para conferir o contrato de cada critério antes de chamar o agente, use:
-
-```powershell
-evoharness run --speckit --isolated --tdd --batch-size 1 --plan-only --require-readiness
-```
-
-No `tasks.md`, declare a interface real que o teste deve exercitar e o resultado observável esperado. Associe as linhas ao ID do critério, dentro da tarefa correspondente.
-
-```markdown
-- [ ] T001 Entregar resultados
-  - Aceite [C01]: Consultar o total
-  - Interface [C01]: consulta de resultados no serviço existente
-  - Observável [C01]: a consulta devolve o total de registros ativos
-```
-
-Adicione `--require-readiness` também na execução para bloquear o primeiro critério pendente com contrato incompleto antes de chamar o agente. Um comando de aceite específico já registrado no critério atende à etapa de prontidão. O runner do projeto continua responsável por validar o comportamento.
+Na execução isolada com TDD, o EvoHarness usa cada critério já escrito, recorta as referências da especificação e orienta o agente a localizar o ponto de entrada e o resultado observável no projeto. O Evo executa o teste no runner do projeto e só passa à implementação depois de confirmar uma falha funcional. Se faltar uma decisão de produto, o Evo mostra a dúvida junto ao critério. Comandos antigos com `--require-readiness` continuam aceitos e seguem o mesmo fluxo.
 
 Retire `--plan-only` para executar o lote. Sem `--batch-size`, ele seleciona todas as tarefas pendentes. Para escolher outra feature, passe o caminho, como `--speckit "specs/001-feature/tasks.md"`.
 

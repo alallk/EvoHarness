@@ -20,3 +20,12 @@
   - **PATCH:** ao corrigir um bug ou fazer um pequeno ajuste em uma funcionalidade existente, incremente `PATCH`. Exemplo `0.3.1` → `0.3.2`.
 - Crie tags de release e crie ou publique uma release somente mediante solicitação explícita do usuário. Alterar a versão em `pyproject.toml` ou criar um commit, por si só, não autoriza uma release.
 - Depois de validar mudanças no EvoHarness, atualize a instalação local a partir deste repositório e verifique que o comando `evoharness` instalado usa o código atualizado.
+
+## Escrita da documentação
+
+- Escreva em português do Brasil. Use o nome exato de comandos, opções, campos, caminhos e estados em código inline.
+- Comece cada seção pelo que o leitor consegue fazer ou pelo comportamento que ele precisa entender. Em um procedimento, indique onde executar o comando, quando usá-lo e qual resultado esperar.
+- Explique termos técnicos e identificadores na primeira ocorrência. Use o mesmo termo para o mesmo conceito. Escreva `validação inicial` para a checagem anterior à chamada do agente e `teste de aceite` para o teste que comprova um critério.
+- Diga quem executa cada ação. Use `EvoHarness` para o orquestrador, `agente` para quem escreve o teste ou a implementação e `Desktop` para o aplicativo. Prefira frases curtas em voz ativa.
+- Organize decisões na ordem em que acontecem. Para cada bloqueio, informe a causa, a evidência disponível e a ação possível. Use tabelas ou diagramas quando houver caminhos alternativos.
+- Identifique propostas como propostas. Confira exemplos, mensagens e diagramas com o código e mantenha a explicação principal em um lugar, com links nas demais páginas.

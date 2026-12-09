@@ -153,7 +153,6 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         raise ValueError(tr("execution_profile deve ser host ou sandbox.", "execution_profile must be host or sandbox."))
 
     return RunConfig(
-        require_readiness=args.require_readiness,
         agent_cmd=agent_cmd,
         fast_check=fast_check,
         verify_suite=verify_suite,
@@ -359,8 +358,6 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     use_speckit_plan = args.speckit is not None
     use_tdd = args.tdd if args.tdd is not None else use_speckit_plan
     isolated = _isolated_requested(args, file_cfg)
-    if args.require_readiness and not (use_speckit_plan and isolated and use_tdd):
-        raise ValueError("--require-readiness exige --speckit, execução isolada e TDD.")
     if args.task:
         context = args.context.split(",") if isinstance(args.context, str) else args.context
         if not isinstance(context, list) or not all(isinstance(path, str) for path in context):
@@ -394,15 +391,6 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
             if args.plan_only:
                 for criterion in task.criteria:
                     print(f"    [{criterion.id}] {criterion.description}", flush=True)
-                    if args.require_readiness and not task.acceptance_cmd:
-                        missing = criterion.missing_readiness()
-                        print(f"      Pendente: {', '.join(missing)}" if missing else "      Pronto para verificação.", flush=True)
-                        if criterion.interface:
-                            print(f"      Interface: {criterion.interface}", flush=True)
-                        if criterion.observable:
-                            print(f"      Observável: {criterion.observable}", flush=True)
-                if args.require_readiness and not task.criteria and not task.acceptance_cmd:
-                    print("    Pendente: declare um critério de aceite ou forneça --verify.", flush=True)
         if args.plan_only:
             return 0
         if progress.completed and not isolated:
@@ -617,7 +605,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     run_parser.add_argument("--batch-size", type=int, help="Seleciona até N tarefas do Spec Kit por dependência.")
     run_parser.add_argument("--plan-only", action=argparse.BooleanOptionalAction, help="Exibe a seleção do lote sem executar agentes.")
-    run_parser.add_argument("--require-readiness", action="store_true", help="Exige interface e resultado observável antes de gerar aceites no Spec Kit isolado.")
+    run_parser.add_argument("--require-readiness", action="store_true", help=argparse.SUPPRESS)
 
     run_parser.add_argument("--agent-cmd", type=str, default=None, help="Comando template do agente CLI.")
     run_parser.add_argument("--fast-check", type=str, default=None, help="Comando rápido de lint/compilação.")

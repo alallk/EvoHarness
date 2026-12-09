@@ -1,6 +1,6 @@
 # Fluxo de execução de tarefas com modelos pequenos
 
-Este documento descreve o fluxo implementado na CLI e, ao final, a proposta de sessões curtas para modelos pequenos.
+O EvoHarness divide o trabalho em etapas, chama o agente e verifica o resultado de cada etapa. Este guia descreve o que a CLI faz hoje e apresenta, ao final, as propostas para sessões curtas e decomposição de tarefas.
 
 ## Escopo
 
@@ -10,9 +10,11 @@ Com `--speckit`, o Evo assume a implementação e a validação. O agente padrã
 
 ## Consulta de capacidades da CLI
 
-As consultas `evoharness --version` e `evoharness capabilities --json` usam a versão do checkout ou do pacote instalado.
-O contrato 1 identifica o produto `evoharness` e anuncia `init-repo:1`.
-A consulta pode ser feita em qualquer diretório e não altera o projeto.
+Use `evoharness --version` para ver a versão da CLI que você está executando. O Desktop e outras integrações usam `evoharness capabilities --json` para saber quais operações essa CLI aceita.
+
+No JSON, `product` identifica o aplicativo e `contract_version` indica a versão do formato da resposta. A lista `capabilities` inclui `init-repo:1`. Esse identificador informa que a CLI aceita `evoharness init --repo <caminho>`, o comando que inicializa o EvoHarness no projeto indicado. O sufixo `:1` identifica a versão dessa capacidade.
+
+As duas consultas podem ser executadas em qualquer diretório. A inicialização do projeto acontece quando alguém executa `init`.
 
 ```mermaid
 flowchart LR
@@ -41,7 +43,7 @@ flowchart TD
     F --> G["Registrar ORIGINAL_CHECKOUT_CHANGED e os caminhos no diário"]
 ```
 
-Com `--require-readiness`, a prévia mostra o contrato declarado por critério. Na execução isolada com Spec Kit e TDD, o Evo exige `Interface [Cxx]` e `Observável [Cxx]` para cada critério automatizado que ainda precisa de teste. O bloqueio preserva a evidência dos critérios anteriores.
+No Spec Kit isolado com TDD, o Evo recorta as referências da especificação para o critério e orienta o agente a localizar o ponto de entrada e o resultado observável. O teste é executado pelo Evo com o runner nativo. Se o agente identificar uma decisão de produto ausente, a dúvida fica no resultado do critério.
 
 O diário registra os caminhos em `original_checkout_changes`. Quando o agente encerra com código conhecido, a tentativa também conserva esse código, inclusive `124` em timeout. A checagem detecta divergências nas fronteiras dos comandos. Para impedir escritas fora dos diretórios permitidos desde o início, use um ambiente com isolamento de permissões.
 
@@ -53,10 +55,9 @@ flowchart TD
     MODE -->|"Não"| B{"Há aceite obrigatório configurado?"}
     A -->|"Execução não isolada"| B
     MODE -->|"Sim"| GA["Selecionar o próximo critério"]
-    GA --> GR{"Prontidão exigida e contrato incompleto?"}
-    GR -->|"Sim"| GI["Registrar CRITERION_NOT_READY com os campos faltantes"]
+    GA --> GB["Usar o critério para orientar o teste no runner do projeto"]
+    GB -->|"Falta uma decisão de produto"| GI["Registrar a dúvida junto ao critério"]
     GI --> J
-    GR -->|"Não"| GB["Pedir ao modelo um teste no runner do projeto"]
     GB -->|"Erro na execução e diff dentro do escopo"| GB
     GB -->|"Primeira alteração fora de tests/"| GF["Restaurar candidata e refazer a chamada com foco no teste"]
     GF --> GB
@@ -150,7 +151,7 @@ flowchart TD
     E -->|"Não"| F
 ```
 
-Ao preparar a rodada, a CLI usa as opções explícitas, depois os valores de `.harness/config.yaml` e por fim os padrões internos. Os valores de linha de comando valem só para a rodada.
+A CLI usa o valor passado no comando quando ele está presente. Caso contrário, lê `.harness/config.yaml` e usa o valor padrão se a configuração não definir um. As opções da linha de comando valem apenas para a execução atual.
 
 **Idioma da execução.** Os prompts internos de implementação, teste e auditoria usam instruções em inglês. `locale` escolhe o idioma de apresentação ao usuário entre `pt-BR` (padrão) e `en`, inclusive o idioma solicitado para explicações do agente. O contexto do projeto e as saídas do runner entram como evidência no idioma de origem.
 
@@ -171,7 +172,9 @@ Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata 
 
 ### Criação e diagnóstico do aceite
 
-O prompt de criação apresenta o caminho, o comando do runner e, quando disponível, a referência de um teste Node do repositório. Em caso de falha, o Evo entrega o motivo e a ação da etapa seguinte. A implementação recebe o aceite da etapa e o comando que o Evo executará sobre a candidata. O verificador Python inclui a raiz do projeto no caminho de importação. Se o script capturar uma asserção reprovada e terminar com código de sucesso ou de ambiente, o verificador explica a inconsistência e registra o aceite como inconclusivo.
+Um **teste de aceite** verifica o comportamento pedido por um critério. O EvoHarness indica onde gravar o teste e como executá-lo com a ferramenta de testes do projeto. Para Node, também indica um teste existente como referência quando encontra um. O agente cria o teste e o EvoHarness roda o comando.
+
+Se a ferramenta de testes apresentar um erro, o EvoHarness informa a causa na próxima tentativa. Quando o teste consegue rodar e comprova que o comportamento ainda falha, o agente recebe essa evidência para implementar a correção. Depois, o EvoHarness repete o teste sobre os arquivos alterados.
 
 Durante a criação isolada, o Evo verifica por amostragem os arquivos fora de `tests/`. Se detectar uma alteração, interrompe o agente e registra `125`. Quando há uma sessão OpenCode v2 gerenciada, solicita sua interrupção antes do encerramento dos processos locais. A conferência ao final continua valendo para comandos que terminam entre duas amostras. Essa verificação detecta alterações observáveis e atua depois da escrita.
 
@@ -197,9 +200,9 @@ flowchart TD
     K -->|"Limite atingido"| J
 ```
 
-Na criação do aceite, o EvoHarness indica o arquivo esperado e o runner. Para Node, aponta um teste existente do projeto como referência de convenção, quando disponível. A próxima chamada recebe o erro da tentativa e trabalha sobre o teste preservado quando o diff respeita o escopo. No fluxo por critério, um diff que tenta criar ou alterar arquivos convencionais de aceite de outro critério é rejeitado. Para um script Python independente gerado em execução isolada, o EvoHarness observa se a execução chegou a uma asserção do arquivo ligado à tarefa. Um código 1 sozinho deixa o aceite inconclusivo. O Node usa a evidência TAP do caso com o identificador da tarefa. Comandos de aceite fornecidos pelo projeto continuam usando seu runner.
+Na criação do aceite, o EvoHarness indica o arquivo esperado e o runner. Para Node, aponta um teste existente do projeto como referência de convenção, quando disponível. A próxima chamada recebe o erro da tentativa e trabalha sobre o teste preservado quando o diff respeita o escopo. No fluxo por critério, um diff que tenta criar ou alterar arquivos convencionais de aceite de outro critério é rejeitado. Para um script Python independente gerado em execução isolada, o EvoHarness observa se a execução chegou a uma asserção do arquivo ligado à tarefa. Um código 1 sozinho deixa o aceite inconclusivo. Para Node, o EvoHarness procura o caso com o identificador da tarefa no relatório TAP gerado pelo runner. Para Python, o EvoHarness inclui a raiz do projeto no caminho de importação. Se o script capturar a falha de uma asserção e terminar com código de sucesso ou de erro de ambiente, o EvoHarness registra o resultado como inconclusivo. Comandos de aceite fornecidos pelo projeto continuam usando seu runner.
 
-No pré-voo isolado, um erro reconhecido de execução em teste Python, como importação ausente, deixa o aceite inconclusivo. O diagnóstico isolado permite alterações em `tests/` e pode tentar novamente até `max_retries` quando o erro for corrigível. O Evo verifica o diff antes de rodar o teste. Se houver mudanças de produto, restaura a candidata e envia o erro de escopo na próxima chamada, junto com o erro original. Depois de um diagnóstico válido, um aceite ainda reprovado por falha funcional libera a implementação, enquanto um aceite aprovado segue para as verificações finais.
+Na validação inicial de uma execução isolada, um erro ao rodar um teste Python, como uma importação ausente, deixa o resultado inconclusivo. Isso significa que o teste ainda não conseguiu verificar o comportamento esperado. O diagnóstico isolado permite alterações em `tests/` e pode tentar novamente até `max_retries` quando o erro for corrigível. O Evo verifica o diff antes de rodar o teste. Se houver mudanças de produto, restaura a candidata e envia o erro de escopo na próxima chamada, junto com o erro original. Depois de um diagnóstico válido, um aceite ainda reprovado por falha funcional libera a implementação, enquanto um aceite aprovado segue para as verificações finais.
 
 Essas verificações demonstram qual teste rodou e como falhou. A correção semântica da expectativa depende dos exemplos do requisito ou de um aceite independente. Use `acceptance_cmd` por critério em `--tasks-file` ou `--verify` quando executar um único requisito. A implementação preserva os aceites aprovados na fase de criação.
 

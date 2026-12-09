@@ -55,4 +55,4 @@ O avanço da T-032-C01 comprova que o fluxo chegou à implementação após corr
 
 ## Teste de aceite sem interface definida no Bomber
 
-Na execução `67cc7b5093504400869433b127eff250`, o primeiro critério de T-032 teve um erro de execução no teste, um falso positivo em simulação e um bloqueio após alteração no checkout original. O novo modo `--require-readiness` exige uma interface e um resultado observável explícitos antes de pedir um teste novo ao modelo. Os testes do Evo verificam que um critério incompleto bloqueia a chamada e que aprovações anteriores continuam registradas.
+Na execução `67cc7b5093504400869433b127eff250`, o primeiro critério de T-032 teve um erro de execução no teste, um falso positivo em simulação e um bloqueio após alteração no checkout original. Na execução seguinte (`87fe8c2417904ab3b676286ded47ddbf`), a versão 0.14.1 bloqueou C01 antes da primeira chamada por falta de metadados extras no checklist. A correção transferiu essa investigação para a etapa de criação do aceite. A regressão executa o ciclo de falha e aprovação usando o critério original e verifica que o Evo registra uma eventual dúvida de produto no critério correspondente.

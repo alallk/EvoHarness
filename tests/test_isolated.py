@@ -608,79 +608,66 @@ def test_node_authoring_uses_project_test_as_reference(tmp_path):
     assert 'node --test --test-reporter=tap --test-name-pattern "^T-032-C01:" tests/T-032-C01.test.js' in instructions
 
 
-def test_speckit_readiness_blocks_before_agent_and_previews_missing_contract(tmp_path, capsys):
+@pytest.mark.parametrize("missing_decision", [False, True])
+def test_speckit_derives_test_plan_from_unannotated_criterion(tmp_path, capsys, missing_decision):
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "Evo Test")
+    (tmp_path / ".gitignore").write_text(".harness/\n__pycache__/\n", encoding="utf-8")
     (tmp_path / "tasks.md").write_text(
-        "#### T01: Atualizar servidor\n- [ ] Entregar resultado\n"
-        "- Aceite [C01]: Receber comando e atualizar estado\n"
-        "- Interface [C01]: handleMessage recebe uma solicitação\n",
+        "#### T01: Entregar resultados\n- [ ] Entregar total correto\n"
+        "- Aceite [C01]: Total corresponde ao resultado do servidor\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "product.py").write_text("def total(): return 0\n", encoding="utf-8")
+    (tmp_path / "agent.py").write_text(
+        "import json, sys\nfrom pathlib import Path\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "if 'Test-first phase' in prompt:\n"
+        "    assert 'Identify the project entry point' in prompt\n"
+        "    assert 'observable result' in prompt\n"
+        f"    if {missing_decision!r}:\n"
+        "        print(json.dumps(dict(status_proposto='informacao_insuficiente', arquivos_alterados=[], "
+        "hipotese_ou_duvida='Qual total o servidor deve expor?')))\n"
+        "        raise SystemExit(0)\n"
+        "    path = Path('tests/acceptance/T01-C01.py')\n"
+        "    path.parent.mkdir(parents=True)\n"
+        "    path.write_text('from product import total\\nassert total() == 1\\n')\n"
+        "else:\n"
+        "    path = Path('product.py')\n"
+        "    path.write_text('def total(): return 1\\n')\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=[path.as_posix()], hipotese_ou_duvida=None)))\n",
         encoding="utf-8",
     )
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     args = [
         "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
-        "--require-readiness", "--batch-size", "1", "--agent-cmd", "agent-must-not-run {prompt_file}",
+        "--require-readiness", "--batch-size", "1", "--max-retries", "1",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]
     assert main([*args, "--plan-only"]) == 0
-    preview = capsys.readouterr().out
-    assert "[C01]" in preview and "Observável" in preview and "Pendente" in preview
+    assert "Total corresponde ao resultado do servidor" in capsys.readouterr().out
     assert not (tmp_path / ".harness/state").exists()
-    assert main(args) == 1
-    assert "Executando agente" not in capsys.readouterr().out
-    result = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))["results"][0]
-    assert result["diagnosis"] == "CRITERION_NOT_READY"
-    assert result["attempts"] == []
-    evidence, = result["criteria_results"]
-    assert evidence["criterion_id"] == "C01" and "Observável" in evidence["output"]
 
-
-def test_speckit_readiness_releases_ready_criterion_and_preserves_it(tmp_path, capsys):
-    _git(tmp_path, "init")
-    _git(tmp_path, "config", "user.email", "test@example.com")
-    _git(tmp_path, "config", "user.name", "Evo Test")
-    (tmp_path / "tasks.md").write_text(
-        "#### T01: Entregar resultados\n- [ ] Entregar resultado\n"
-        "- [ ] Contar resultados\n"
-        "- Interface [C01]: chamar obter_resultado no servidor\n"
-        "- Observável [C01]: resposta contém resultado completo\n",
-        encoding="utf-8",
+    assert main(args) == int(missing_decision)
+    output = capsys.readouterr().out
+    assert output.count("Executando agente") == (1 if missing_decision else 2)
+    report = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))
+    result, = report["results"]
+    if missing_decision:
+        assert result["status"] == "BLOCKED"
+        assert result["criteria_results"][0]["output"] == "Qual total o servidor deve expor?"
+        assert "[C01] Qual total o servidor deve expor?" in output
+    else:
+        assert result["status"] == "PASSED"
+        assert result["criteria_results"][0]["status"] == "PASSED"
+    assert (tmp_path / "tests/acceptance/T01-C01.py").is_file() is not missing_decision
+    checkbox = " " if missing_decision else "x"
+    assert (tmp_path / "tasks.md").read_text(encoding="utf-8") == (
+        f"#### T01: Entregar resultados\n- [{checkbox}] Entregar total correto\n"
+        "- Aceite [C01]: Total corresponde ao resultado do servidor\n"
     )
-    (tmp_path / "agent.py").write_text(
-        "import json, sys\nfrom pathlib import Path\n"
-        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
-        "assert 'obter_resultado' in prompt and 'resultado completo' in prompt\n"
-        "assert 'Contar resultados' not in prompt\n"
-        "if 'Test-first phase' in prompt:\n"
-        "    path = Path('tests/acceptance/T01-C01.py')\n"
-        "    path.parent.mkdir(parents=True)\n"
-        "    path.write_text('from pathlib import Path\\nassert Path(\"result.txt\").is_file()\\n')\n"
-        "else:\n"
-        "    path = Path('result.txt')\n"
-        "    path.write_text('ok')\n"
-        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=[path.as_posix()], hipotese_ou_duvida=None)))\n",
-        encoding="utf-8",
-    )
-    _git(tmp_path, "add", ".")
-    _git(tmp_path, "commit", "-qm", "base")
-    assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
-        "--require-readiness", "--max-retries", "1",
-        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
-    ]) == 1
-    assert capsys.readouterr().out.count("Executando agente") == 2
-    journal, = (tmp_path / ".harness/state").glob("*.json")
-    state = json.loads(journal.read_text(encoding="utf-8"))
-    assert state["transition"] == "partial"
-    assert (Path(state["worktree"]) / "result.txt").read_text() == "ok"
-    assert not (tmp_path / "result.txt").exists()
-    result = state["result"]
-    assert result["diagnosis"] == "CRITERION_NOT_READY"
-    assert [(item["criterion_id"], item["status"]) for item in result["criteria_results"]] == [
-        ("C01", "PASSED"), ("C02", "INCONCLUSIVE"),
-    ]
 
 
 @pytest.mark.parametrize("exit_style", ["uncaught", "setup-error", "swallowed", "exit-success"])

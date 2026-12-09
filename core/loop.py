@@ -412,10 +412,6 @@ class OrchestratorLoop:
         initial_error = ""
         require_bound_acceptance = self.config.isolated and task.source_format == "speckit" and task.auto_acceptance
         guided_steps = require_bound_acceptance and not task.acceptance_cmd and bool(task.criteria)
-        if self.config.require_readiness and require_bound_acceptance and not task.acceptance_cmd and not task.criteria:
-            evidence = CriterionEvidence("objetivo", "INCONCLUSIVE", output="Declare um critério de aceite ou forneça --verify.")
-            return TaskResult(task.id, task.title, "BLOCKED", attempts, "CRITERION_NOT_READY",
-                              contract=task, criteria_results=[evidence])
         if task.criteria:
             task.criteria = [
                 replace(
@@ -431,24 +427,6 @@ class OrchestratorLoop:
                 criteria = []
                 approved_test_paths: set[str] = set()
                 for criterion in task.criteria:
-                    if self.config.require_readiness and guided_steps and (missing := criterion.missing_readiness()):
-                        message = tr(
-                            f"[{criterion.id}] Pendente no checklist: {', '.join(missing)}.",
-                            f"[{criterion.id}] Missing checklist declarations: {', '.join(missing)}.",
-                        )
-                        self._report(message)
-                        approved = {
-                            item.criterion_id: item
-                            for attempt in attempts if attempt.passed and attempt.phase == "implementation"
-                            for item in attempt.criteria_results if item.status == "PASSED"
-                        }
-                        evidence = [
-                            replace(item, output=message) if item.criterion_id == criterion.id
-                            else approved.get(item.criterion_id, item)
-                            for item in self._unevaluated(task)
-                        ]
-                        return TaskResult(task.id, task.title, "BLOCKED", attempts, "CRITERION_NOT_READY",
-                                          contract=task, criteria_results=evidence)
                     if criterion.required and not criterion.human_review and not criterion.acceptance_cmd:
                         constraints = [
                             f"{label}: {value}" for label, value in (
@@ -471,13 +449,21 @@ class OrchestratorLoop:
                             authoring_task, attempts, 0, "", test_first=True, protected_tests=approved_test_paths,
                             guided_step=guided_steps,
                         ):
+                            last = attempts[-1]
+                            evidence = self._unevaluated(task)
+                            if last.stage_failed == "agent_blocked":
+                                self._report(f"[{criterion.id}] {last.error_output}")
+                                evidence = [
+                                    replace(item, output=last.error_output) if item.criterion_id == criterion.id else item
+                                    for item in evidence
+                                ]
                             return TaskResult(
                                 task.id, task.title, "BLOCKED", attempts,
-                                classify_failure(attempts) if attempts[-1].stage_failed in {
+                                classify_failure(attempts) if last.stage_failed in {
                                     "agent_timeout", "agent_format", "repeated_acceptance_scope",
-                                } or attempts[-1].agent_exit_code == 125
+                                } or last.agent_exit_code == 125
                                 else "INCONCLUSIVE_ACCEPTANCE",
-                                contract=task, criteria_results=self._unevaluated(task),
+                                contract=task, criteria_results=evidence,
                             )
                         criterion = replace(criterion, acceptance_cmd=authoring_task.acceptance_cmd)
                         if guided_steps:
@@ -845,7 +831,7 @@ class OrchestratorLoop:
                             "sem entregar um teste com asserção reconhecida. "
                             "Priorize um cenário mínimo que execute e falhe numa asserção do requisito."
                         )
-                    elif not changed:
+                    elif not changed and agent_stage != "agent_blocked":
                         scope_errors.append("O novo teste está inconclusivo. Nenhuma asserção reconhecida no diff.")
             elif (
                 can_restart and agent_res.success

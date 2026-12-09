@@ -48,7 +48,6 @@ batch_policy: null
 # Opções do lote do Spec Kit. Valor nulo seleciona todas as tarefas pendentes.
 batch_size: null
 plan_only: false
-# No Spec Kit isolado com TDD, acrescente --require-readiness na CLI para exigir interface e observável por critério.
 # Valor nulo ativa descoberta e criação de aceite apenas no Spec Kit.
 # No Spec Kit isolado, use --verify para vincular um aceite existente à tarefa.
 # No Spec Kit isolado sem --verify, tarefas agrupadas com vários itens seguem um critério por vez.
