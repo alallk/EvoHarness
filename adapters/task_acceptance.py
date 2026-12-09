@@ -68,20 +68,33 @@ def detect_task_acceptance(
 
 def test_authoring_instructions(repo: Path, task_id: str) -> str:
     if (repo / "package.json").is_file():
+        tests = repo / "tests"
+        parent = re.match(r"T-?\d+", task_id)
+        reference = tests / f"{parent[0]}.test.js" if parent else None
+        if reference is None or not reference.is_file():
+            reference = next(iter(sorted(tests.glob("*.test.js"))), None)
+        local_style = (
+            f" Read {reference.relative_to(repo).as_posix()} for runner conventions only."
+            if reference else ""
+        )
         return (
-            f"Use node:test in tests/{task_id}.test.js and start the test title with "
-            f'\"{task_id}: \". When testing a CLI, use process.execPath and paths '
-            "relative to the project root. Use a native assertion, for example "
-            "assert.equal(actual, expected), inside the named test."
+            f'Use node:test in tests/{task_id}.test.js and start the title with "{task_id}: ". '
+            f'EvoHarness will run node --test --test-reporter=tap --test-name-pattern "^{task_id}:" '
+            f"tests/{task_id}.test.js. "
+            "Use relative paths inside the project and a native assertion inside the named test."
+            + local_style
         )
     if any((repo / manifest).is_file() for manifest in ("pyproject.toml", "pytest.ini", "setup.cfg")):
         name = task_id.lower().replace("-", "_")
-        return f"Add a pytest scenario in tests/test_{name}.py. Use a native assertion: assert actual == expected."
+        return (
+            f"Write tests/test_{name}.py. EvoHarness will run python -m pytest -q tests/test_{name}.py. "
+            "Follow an existing pytest test and use a native assertion."
+        )
     return (
-        f"Create tests/acceptance/{task_id}.py as a thin adapter around the project's runner or "
-        "native interface. Calculate the actual result using project code, then write "
-        "`assert actual == expected`. Leave the assertion uncaught. Use exit code 2 "
-        "for a missing dependency or setup error."
+        f"Create tests/acceptance/{task_id}.py as a standalone Python script. EvoHarness runs it "
+        f"as python tests/acceptance/{task_id}.py with assertion tracing. Execute the assertion at module level. "
+        "Use the real project interface. "
+        "Leave the assertion uncaught. Use exit code 2 for a missing dependency or setup error."
     )
 
 

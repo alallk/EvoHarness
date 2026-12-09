@@ -41,6 +41,8 @@ flowchart TD
     F --> G["Registrar ORIGINAL_CHECKOUT_CHANGED e os caminhos no diário"]
 ```
 
+Com `--require-readiness`, a prévia mostra o contrato declarado por critério. Na execução isolada com Spec Kit e TDD, o Evo exige `Interface [Cxx]` e `Observável [Cxx]` para cada critério automatizado que ainda precisa de teste. O bloqueio preserva a evidência dos critérios anteriores.
+
 O diário registra os caminhos em `original_checkout_changes`. Quando o agente encerra com código conhecido, a tentativa também conserva esse código, inclusive `124` em timeout. A checagem detecta divergências nas fronteiras dos comandos. Para impedir escritas fora dos diretórios permitidos desde o início, use um ambiente com isolamento de permissões.
 
 ```mermaid
@@ -51,8 +53,15 @@ flowchart TD
     MODE -->|"Não"| B{"Há aceite obrigatório configurado?"}
     A -->|"Execução não isolada"| B
     MODE -->|"Sim"| GA["Selecionar o próximo critério"]
-    GA --> GB["Criar ou corrigir o teste do critério"]
+    GA --> GR{"Prontidão exigida e contrato incompleto?"}
+    GR -->|"Sim"| GI["Registrar CRITERION_NOT_READY com os campos faltantes"]
+    GI --> J
+    GR -->|"Não"| GB["Pedir ao modelo um teste no runner do projeto"]
     GB -->|"Erro na execução e diff dentro do escopo"| GB
+    GB -->|"Primeira alteração fora de tests/"| GF["Restaurar candidata e refazer a chamada com foco no teste"]
+    GF --> GB
+    GB -->|"Mesmos caminhos fora de tests/ na tentativa seguinte"| GS["Registrar REPEATED_ACCEPTANCE_SCOPE"]
+    GS --> J
     GB -->|"Falha funcional confirmada"| GC["Implementar e validar o critério"]
     GC -->|"Há outro critério pendente"| GA
     GC -->|"Último critério aprovado"| L
@@ -162,11 +171,39 @@ Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata 
 
 ### Criação e diagnóstico do aceite
 
-Na criação do aceite, o EvoHarness indica o arquivo esperado e fornece um exemplo de asserção do runner. A próxima chamada recebe o erro da tentativa e trabalha sobre o teste preservado quando o diff respeita o escopo. No fluxo por critério, um diff que tenta criar ou alterar arquivos convencionais de aceite de outro critério é rejeitado. Para um script Python independente gerado em execução isolada, o EvoHarness observa se a execução chegou a uma asserção do arquivo ligado à tarefa. Um código 1 sozinho deixa o aceite inconclusivo. O Node usa a evidência TAP do caso com o identificador da tarefa. Comandos de aceite fornecidos pelo projeto continuam usando seu runner.
+O prompt de criação apresenta o caminho, o comando do runner e, quando disponível, a referência de um teste Node do repositório. Em caso de falha, o Evo entrega o motivo e a ação da etapa seguinte. A implementação recebe o aceite da etapa e o comando que o Evo executará sobre a candidata. O verificador Python inclui a raiz do projeto no caminho de importação. Se o script capturar uma asserção reprovada e terminar com código de sucesso ou de ambiente, o verificador explica a inconsistência e registra o aceite como inconclusivo.
+
+Durante a criação isolada, o Evo verifica por amostragem os arquivos fora de `tests/`. Se detectar uma alteração, interrompe o agente e registra `125`. Quando há uma sessão OpenCode v2 gerenciada, solicita sua interrupção antes do encerramento dos processos locais. A conferência ao final continua valendo para comandos que terminam entre duas amostras. Essa verificação detecta alterações observáveis e atua depois da escrita.
+
+Se o agente sair com sucesso sem um envelope legível, o Evo pode executar o teste descoberto para o critério quando o diff respeita o escopo. Uma asserção funcional reprovada libera a implementação. O Evo continua tratando um bloqueio explícito, um envelope presente com campos inválidos, um teste inconclusivo e um diff fora de escopo conforme seus respectivos estados.
+
+```mermaid
+flowchart TD
+    A["Enviar caminho, referência e comando do runner"] --> B["Agente escreve o teste"]
+    B -->|"Alteração detectada fora de tests/"| C["Interromper sessão e processos; registrar 125"]
+    B -->|"Agente devolve controle"| D{"Diff dentro do escopo?"}
+    C --> E["Restaurar a candidata e registrar o erro"]
+    D -->|"Não"| E
+    E -->|"Primeira ocorrência e há tentativa"| R["Enviar recuperação focada no teste"]
+    R --> B
+    E -->|"Violação repetida ou limite atingido"| J["Encerrar etapa"]
+    D -->|"Sim"| F{"Resposta e teste permitem execução?"}
+    F -->|"Envelope válido ou ausente com teste descoberto e saída zero"| G["Executar aceite usando o runner do projeto"]
+    F -->|"Bloqueio explícito"| J
+    F -->|"Formato inválido ou teste ausente"| K["Registrar causa da tentativa"]
+    G -->|"Asserção funcional reprovada"| I["Liberar implementação"]
+    G -->|"Erro de execução, asserção ausente ou teste já verde"| K
+    K -->|"Há tentativa"| R
+    K -->|"Limite atingido"| J
+```
+
+Na criação do aceite, o EvoHarness indica o arquivo esperado e o runner. Para Node, aponta um teste existente do projeto como referência de convenção, quando disponível. A próxima chamada recebe o erro da tentativa e trabalha sobre o teste preservado quando o diff respeita o escopo. No fluxo por critério, um diff que tenta criar ou alterar arquivos convencionais de aceite de outro critério é rejeitado. Para um script Python independente gerado em execução isolada, o EvoHarness observa se a execução chegou a uma asserção do arquivo ligado à tarefa. Um código 1 sozinho deixa o aceite inconclusivo. O Node usa a evidência TAP do caso com o identificador da tarefa. Comandos de aceite fornecidos pelo projeto continuam usando seu runner.
 
 No pré-voo isolado, um erro reconhecido de execução em teste Python, como importação ausente, deixa o aceite inconclusivo. O diagnóstico isolado permite alterações em `tests/` e pode tentar novamente até `max_retries` quando o erro for corrigível. O Evo verifica o diff antes de rodar o teste. Se houver mudanças de produto, restaura a candidata e envia o erro de escopo na próxima chamada, junto com o erro original. Depois de um diagnóstico válido, um aceite ainda reprovado por falha funcional libera a implementação, enquanto um aceite aprovado segue para as verificações finais.
 
 Essas verificações demonstram qual teste rodou e como falhou. A correção semântica da expectativa depende dos exemplos do requisito ou de um aceite independente. Use `acceptance_cmd` por critério em `--tasks-file` ou `--verify` quando executar um único requisito. A implementação preserva os aceites aprovados na fase de criação.
+
+Durante a criação de aceite isolada, a primeira alteração fora de `tests/` restaura a candidata e aciona um prompt de recuperação focado no arquivo do teste. Se a violação dos mesmos caminhos reaparecer durante a recuperação, o Evo encerra a etapa com `REPEATED_ACCEPTANCE_SCOPE`, mesmo que o conteúdo escrito ou o código de saída do agente tenham mudado. No fluxo por critério, arquivos de contexto já declarados e citados no critério atual têm prioridade. O adaptador do Node informa a identificação esperada pelo runner TAP. Em Python independente, a asserção precisa executar quando o arquivo roda como script.
 
 ### Cancelamento do agente
 
@@ -174,7 +211,7 @@ No perfil host, o adaptador usa a API do OpenCode v2 para comandos iniciados por
 
 ```mermaid
 flowchart TD
-    A["Timeout do agente ou Ctrl+C"] --> B{"Sessão privada do OpenCode v2 disponível?"}
+    A["Timeout, Ctrl+C ou alteração de escopo detectada"] --> B{"Sessão privada do OpenCode v2 disponível?"}
     B -->|"Sim"| C["Solicitar interrupção da sessão e consultar sessões ativas"]
     C -->|"Sessão inativa"| D["Registrar confirmed"]
     C -->|"Erro ou prazo esgotado"| E["Registrar unconfirmed"]
@@ -186,6 +223,7 @@ flowchart TD
     G --> H{"Motivo da parada"}
     H -->|"Timeout"| I["Registrar 124 e avaliar o trabalho produzido"]
     H -->|"Ctrl+C"| J["Interromper rodada e preservar a worktree isolada"]
+    H -->|"Escopo"| K["Registrar 125 e aplicar recuperação de escopo"]
 ```
 
 O diário isolado armazena etapa, número da tentativa e resultado em `agent_cancellations`. Se a preparação da API falhar, o adaptador usa o comando original e mantém o encerramento local. O cancelamento confirmado descreve a sessão no OpenCode. A liberação da vaga no provedor depende do serviço que recebeu a requisição.

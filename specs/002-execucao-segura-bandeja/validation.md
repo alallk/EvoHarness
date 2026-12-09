@@ -2,10 +2,12 @@
 
 ## Ambiente e execução
 
+Na raiz do repositório, execute `python -m pytest -q` para validar a CLI. Depois execute `python -m pytest -q tests_desktop` para validar os aceites do Desktop. Para um cenário específico, passe o caminho do arquivo em `tests_desktop/`.
+
 - **Windows** WebView2 158 com WebdriverIO, Rust e Node.js.
 - **Linux** Debian 12 com WebKitGTK, Xvfb, Openbox e D-Bus.
 - **Contrato externo** T025 foi executada nas duas plataformas com a CLI 0.5.0 instalada a partir deste repositório. A jornada nativa usa fixtures de CLI 0.5.0 com as capacidades de calibração e pausa e de CLI 0.4.0 com a capacidade de inicialização.
-- **Runners** A jornada usa `npm run test:e2e -- --spec tests/e2e/execution.spec.ts` a partir de `apps/desktop`. Os envoltórios `tests/test_t025.py` e `tests/test_t026.py` chamam Cargo. O envoltório `tests/test_t027.py` registra uma propriedade JUnit por cenário e plataforma.
+- **Runners** A jornada usa `npm run test:e2e -- --spec tests/e2e/execution.spec.ts` a partir de `apps/desktop`. Os envoltórios `tests_desktop/test_t025.py` e `tests_desktop/test_t026.py` chamam Cargo. O envoltório `tests_desktop/test_t027.py` registra uma propriedade JUnit por cenário e plataforma.
 
 ## Evidências por cenário
 
@@ -76,4 +78,4 @@ os seguintes testes com Cargo e o lockfile do Desktop.
 
 O portão foi validado com 25 aprovações em Windows e 25 em Linux. Os relatórios JUnit locais em `.harness/t027-windows.xml` e `.harness/t027-linux-latest.log` registram uma propriedade por cenário.
 
-Para reproduzir essa evidência, execute a partir da raiz `python -m pytest -q --junitxml=<arquivo> tests/test_t027.py` em cada plataforma. Em Linux, use a sessão gráfica virtual descrita no guia de validação.
+Para reproduzir essa evidência, execute a partir da raiz `python -m pytest -q --junitxml=<arquivo> tests_desktop/test_t027.py` em cada plataforma. Em Linux, use a sessão gráfica virtual descrita no guia de validação.

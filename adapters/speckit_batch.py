@@ -19,6 +19,7 @@ _DEPENDENCY = re.compile(rf"^\s*({_ID}[^→\n]*?)\s*(?:→|->)\s*({_ID}[^\n]*)$"
 _REFERENCE = re.compile(rf"({_ID})(?:\s*(?:\.{{2,3}}|…)\s*({_ID}))?")
 _FILE = re.compile(r"`([^`]+\.[a-zA-Z0-9]+)`")
 _CRITERION = re.compile(r"^\s*-\s*Aceite\s+\[([A-Za-z0-9_-]+)\]\s*:\s*(\S.*)$", re.IGNORECASE)
+_READINESS = re.compile(r"^\s*-\s*(Interface|Observável)\s+\[([A-Za-z0-9_-]+)\]\s*:\s*(\S.*)$", re.IGNORECASE)
 
 
 @dataclass
@@ -27,6 +28,7 @@ class _Entry:
     line: int
     checks: list[tuple[bool, str, int]] = field(default_factory=list)
     criteria: list[tuple[str, str, int]] = field(default_factory=list)
+    readiness: dict[str, dict[str, tuple[str, int]]] = field(default_factory=dict)
 
 
 def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry]:
@@ -49,6 +51,16 @@ def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry
             if any(item[0].casefold() == criterion_id.casefold() for item in current.criteria):
                 raise ValueError(f"Linha {number}: critério de aceite duplicado: {criterion_id}.")
             current.criteria.append((criterion_id, description.strip(), number))
+            continue
+        if readiness := _READINESS.match(line):
+            if current is None:
+                raise ValueError(f"Linha {number}: prontidão sem tarefa associada.")
+            label, criterion_id, description = readiness.groups()
+            field_name = "interface" if label.casefold() == "interface" else "observable"
+            fields = current.readiness.setdefault(criterion_id.casefold(), {})
+            if field_name in fields:
+                raise ValueError(f"Linha {number}: prontidão duplicada para {label} [{criterion_id}].")
+            fields[field_name] = (description.strip(), number)
             continue
         checkbox = _CHECKBOX.match(line)
         if not checkbox:
@@ -114,6 +126,7 @@ class SpecKitProgress:
             task_id: (
                 lines[entry.line - 1],
                 tuple(lines[number - 1] for _, _, number in entry.checks + entry.criteria),
+                tuple(lines[number - 1] for fields in entry.readiness.values() for _, number in fields.values()),
                 tuple(sorted(dependencies[task_id])),
             )
             for task_id, entry in entries.items()
@@ -266,10 +279,12 @@ def plan_speckit_batch(
             source_format="speckit",
             original_text="\n".join(dict.fromkeys([
                 lines[entry.line - 1], *(lines[number - 1] for _, _, number in entry.checks + entry.criteria),
+                *(lines[number - 1] for fields in entry.readiness.values() for _, number in fields.values()),
             ])),
             criteria=[
                 AcceptanceCriterion(
                     criterion_id, description, origin=SourceReference(str(path), task_id, number, lines[number - 1]),
+                    **{name: value for name, (value, _) in entry.readiness.get(criterion_id.casefold(), {}).items()},
                 )
                 for criterion_id, description, number in criteria
             ],

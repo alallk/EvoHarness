@@ -41,6 +41,10 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
 
     if last_fail.stage_failed == "agent_format":
         return "AGENT_FORMAT_ERROR"
+    if last_fail.stage_failed == "repeated_acceptance_scope":
+        return "REPEATED_ACCEPTANCE_SCOPE"
+    if last_fail.stage_failed == "agent_scope" and last_fail.agent_exit_code == 125:
+        return "ACCEPTANCE_SCOPE_CHANGED"
     if last_fail.stage_failed == "agent_timeout" or "timeout:" in err:
         return "TIMEOUT_EXCEEDED"
 

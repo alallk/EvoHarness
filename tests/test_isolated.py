@@ -9,7 +9,7 @@ import pytest
 
 from adapters.speckit_batch import SpecKitProgress
 from adapters.sandbox import sandbox_command
-from adapters.task_acceptance import new_test_has_assertion
+from adapters.task_acceptance import new_test_has_assertion, test_authoring_instructions as authoring_instructions
 from adapters.verifier import Verifier
 from core import isolated
 from core.isolated import original_state
@@ -254,7 +254,8 @@ def test_isolated_blocks_edits_to_original_checkout(tmp_path, capsys, writer):
     command.write_text(
         "from pathlib import Path\nfrom time import sleep\n"
         f"original = Path({str(repo)!r})\n"
-        "Path('worktree-evidence').write_text('candidate')\n"
+        "Path('tests').mkdir(exist_ok=True)\n"
+        "Path('tests/worktree-evidence').write_text('candidate')\n"
         + (
             "(original / 'tasks.md').write_text('- [x] T01 Alterada\\n- [ ] T02 Outra tarefa\\n', encoding='utf-8')\n"
             if writer == "checklist" else
@@ -280,7 +281,7 @@ def test_isolated_blocks_edits_to_original_checkout(tmp_path, capsys, writer):
     assert state["transition"] == "blocked"
     assert state["result"]["diagnosis"] == "ORIGINAL_CHECKOUT_CHANGED"
     assert _git(repo, "rev-parse", "HEAD") == base
-    assert (Path(state["worktree"]) / "worktree-evidence").read_text() == "candidate"
+    assert (Path(state["worktree"]) / "tests/worktree-evidence").read_text() == "candidate"
     output = capsys.readouterr().out
     assert "O checkout principal foi alterado" in output
     assert "Tarefa 2/2" not in output
@@ -540,6 +541,233 @@ def test_test_authoring_timeout_reports_cause_to_next_attempt(tmp_path, capsys):
     state = json.loads(state_file.read_text(encoding="utf-8"))
     assert [item["stage_failed"] for item in state["attempts"]] == ["agent_timeout", "agent_timeout"]
     assert [item["agent_exit_code"] for item in state["attempts"]] == [124, 124]
+
+
+def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, capsys):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    (repo / "tasks.md").write_text(
+        "#### T01: Atualizar resultados\n- [ ] Atualizar primeiro resultado em `result.py`\n"
+        "- [ ] Atualizar segundo resultado\n", encoding="utf-8",
+    )
+    (repo / "result.py").write_text("result = 0\n", encoding="utf-8")
+    capture = tmp_path / "prompts"
+    capture.mkdir()
+    (repo / "agent.py").write_text(
+        "import json, sys\nfrom pathlib import Path\n"
+        f"capture = Path({str(capture)!r})\n"
+        "index = len(list(capture.iterdir()))\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "(capture / str(index)).write_text(prompt, encoding='utf-8')\n"
+        "assert Path('result.py').read_text() == 'result = 0\\n'\n"
+        "Path('result.py').write_text(f'result = {index + 1}\\n')\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', "
+        "arquivos_alterados=['result.py'], hipotese_ou_duvida=None)))\n"
+        "raise SystemExit(124 if index == 1 else 0)\n",
+        encoding="utf-8",
+    )
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-m", "base")
+    assert main([
+        "run", "--repo", str(repo), "--isolated", "--non-interactive", "--speckit", "tasks.md",
+        "--max-retries", "4", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ]) == 1
+    assert sorted(path.name for path in capture.iterdir()) == ["0", "1"]
+    retry = (capture / "1").read_text(encoding="utf-8")
+    assert "Scope recovery" in retry
+    assert "tests/acceptance/T01-C01.py" in retry
+    assert "at module level" in retry
+    assert "from runpy import run_path" not in retry
+    assert "public_function" not in retry
+    assert "result.py" in retry
+    assert "Atualizar segundo resultado" not in retry
+    assert (repo / "result.py").read_text() == "result = 0\n"
+    assert "REPEATED_ACCEPTANCE_SCOPE" in capsys.readouterr().out
+    journal, = (repo / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    assert state["result"]["diagnosis"] == "REPEATED_ACCEPTANCE_SCOPE"
+    assert [a["agent_exit_code"] for a in state["attempts"]] == [0, 124]
+    assert all(not a["validation_durations_sec"] for a in state["attempts"])
+
+
+def test_node_authoring_uses_project_test_as_reference(tmp_path):
+    (tmp_path / "package.json").write_text("{}", encoding="utf-8")
+    tests = tmp_path / "tests"
+    tests.mkdir()
+    (tests / "T-001.test.js").touch()
+    (tests / "T-032.test.js").write_text("export const fixture = 'project-owned';", encoding="utf-8")
+
+    instructions = authoring_instructions(tmp_path, "T-032-C01")
+    assert "tests/T-032-C01.test.js" in instructions
+    assert "Read tests/T-032.test.js for runner conventions only" in instructions
+    assert "project-owned" not in instructions
+    assert "import test" not in instructions
+    assert 'node --test --test-reporter=tap --test-name-pattern "^T-032-C01:" tests/T-032-C01.test.js' in instructions
+
+
+def test_speckit_readiness_blocks_before_agent_and_previews_missing_contract(tmp_path, capsys):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    (tmp_path / "tasks.md").write_text(
+        "#### T01: Atualizar servidor\n- [ ] Entregar resultado\n"
+        "- Aceite [C01]: Receber comando e atualizar estado\n"
+        "- Interface [C01]: handleMessage recebe uma solicitação\n",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    args = [
+        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "--require-readiness", "--batch-size", "1", "--agent-cmd", "agent-must-not-run {prompt_file}",
+    ]
+    assert main([*args, "--plan-only"]) == 0
+    preview = capsys.readouterr().out
+    assert "[C01]" in preview and "Observável" in preview and "Pendente" in preview
+    assert not (tmp_path / ".harness/state").exists()
+    assert main(args) == 1
+    assert "Executando agente" not in capsys.readouterr().out
+    result = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))["results"][0]
+    assert result["diagnosis"] == "CRITERION_NOT_READY"
+    assert result["attempts"] == []
+    evidence, = result["criteria_results"]
+    assert evidence["criterion_id"] == "C01" and "Observável" in evidence["output"]
+
+
+def test_speckit_readiness_releases_ready_criterion_and_preserves_it(tmp_path, capsys):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    (tmp_path / "tasks.md").write_text(
+        "#### T01: Entregar resultados\n- [ ] Entregar resultado\n"
+        "- [ ] Contar resultados\n"
+        "- Interface [C01]: chamar obter_resultado no servidor\n"
+        "- Observável [C01]: resposta contém resultado completo\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "agent.py").write_text(
+        "import json, sys\nfrom pathlib import Path\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "assert 'obter_resultado' in prompt and 'resultado completo' in prompt\n"
+        "assert 'Contar resultados' not in prompt\n"
+        "if 'Test-first phase' in prompt:\n"
+        "    path = Path('tests/acceptance/T01-C01.py')\n"
+        "    path.parent.mkdir(parents=True)\n"
+        "    path.write_text('from pathlib import Path\\nassert Path(\"result.txt\").is_file()\\n')\n"
+        "else:\n"
+        "    path = Path('result.txt')\n"
+        "    path.write_text('ok')\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=[path.as_posix()], hipotese_ou_duvida=None)))\n",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    assert main([
+        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "--require-readiness", "--max-retries", "1",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ]) == 1
+    assert capsys.readouterr().out.count("Executando agente") == 2
+    journal, = (tmp_path / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    assert state["transition"] == "partial"
+    assert (Path(state["worktree"]) / "result.txt").read_text() == "ok"
+    assert not (tmp_path / "result.txt").exists()
+    result = state["result"]
+    assert result["diagnosis"] == "CRITERION_NOT_READY"
+    assert [(item["criterion_id"], item["status"]) for item in result["criteria_results"]] == [
+        ("C01", "PASSED"), ("C02", "INCONCLUSIVE"),
+    ]
+
+
+@pytest.mark.parametrize("exit_style", ["uncaught", "setup-error", "swallowed", "exit-success"])
+def test_native_python_acceptance_imports_module_from_project_root(tmp_path, exit_style):
+    (tmp_path / "product.py").write_text("def value(): return 0\n", encoding="utf-8")
+    test = tmp_path / "tests/acceptance/T01.py"
+    test.parent.mkdir(parents=True)
+    assertion = "assert value() == 1, 'product result mismatch'\n"
+    handler = {"setup-error": "raise SystemExit(2)", "swallowed": "pass", "exit-success": "raise SystemExit(0)"}
+    body = assertion
+    if exit_style in handler:
+        body = "try:\n    " + assertion + f"except AssertionError:\n    {handler[exit_style]}\n"
+    test.write_text("from product import value\n" + body, encoding="utf-8")
+    runner = Path(__file__).resolve().parents[1] / "adapters/python_acceptance.py"
+    result = subprocess.run(
+        [sys.executable, "-I", str(runner), str(test)], cwd=tmp_path, capture_output=True, text=True,
+        check=False, timeout=10,
+    )
+    if exit_style != "uncaught":
+        assert result.returncode == 2
+        assert "Leave the assertion uncaught" in result.stdout
+    else:
+        assert result.returncode == 1
+        assert "AssertionError: product result mismatch" in result.stderr
+
+
+@pytest.mark.parametrize("mode", ["no-envelope", "no-assertion", "writes-production", "explicit-block"])
+def test_native_acceptance_evidence_and_live_scope(tmp_path, capsys, mode):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    (tmp_path / "tasks.md").write_text("- [ ] T01 Entregar resultado\n", encoding="utf-8")
+    (tmp_path / "value.txt").write_text("old", encoding="utf-8")
+    (tmp_path / "agent.py").write_text(
+        "import json, sys, time\nfrom pathlib import Path\n"
+        f"mode = {mode!r}\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "target = Path('value.txt')\n"
+        "if 'Test-first phase' in prompt:\n"
+        "    test = Path('tests/acceptance/T01.py')\n"
+        "    test.parent.mkdir(parents=True, exist_ok=True)\n"
+        "    check = 'from pathlib import Path\\nassert Path(\"value.txt\").read_text() == \"new\"\\n'\n"
+        "    test.write_text('raise SystemExit(1)\\n' + check if mode == 'no-assertion' else check)\n"
+        "    if mode == 'writes-production':\n"
+        "        target.write_text('new')\n"
+        "        time.sleep(30)\n"
+        "    if mode == 'explicit-block':\n"
+        "        print(json.dumps(dict(status_proposto='informacao_insuficiente', "
+        "arquivos_alterados=[test.as_posix()], hipotese_ou_duvida='Missing project contract')))\n"
+        "    else:\n"
+        "        print('Test drafted.')\n"
+        "else:\n"
+        "    target.write_text('new')\n"
+        "    print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=['value.txt'], hipotese_ou_duvida=None)))\n",
+        encoding="utf-8",
+    )
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    code = main([
+        "run", "--repo", str(tmp_path), "--isolated", "--speckit", "tasks.md",
+        "--timeout", "5", "--max-retries", "1",
+        "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
+    ])
+    journal, = (tmp_path / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    attempts = state["attempts"]
+    assert code == (0 if mode == "no-envelope" else 1)
+    if mode == "no-envelope":
+        assert [item["phase"] for item in attempts] == ["test_first", "implementation"]
+        assert all(item["passed"] for item in attempts)
+        assert (tmp_path / "value.txt").read_text() == "new"
+    else:
+        attempt, = attempts
+        assert (tmp_path / "value.txt").read_text() == "old"
+        if mode == "writes-production":
+            assert attempt["stage_failed"] == "agent_scope"
+            assert attempt["agent_exit_code"] == 125
+            assert attempt["agent_duration_sec"] < 5
+            assert "value.txt" in attempt["error_output"]
+            assert state["result"]["diagnosis"] == "ACCEPTANCE_SCOPE_CHANGED"
+        elif mode == "no-assertion":
+            assert attempt["stage_failed"] == "acceptance"
+            assert "No failing assertion ran" in attempt["error_output"]
+        else:
+            assert attempt["stage_failed"] == "agent_blocked"
+            assert not attempt["validation_durations_sec"]
+            assert "Missing project contract" in attempt["error_output"]
 
 
 @pytest.mark.parametrize("change_base", [False, True])

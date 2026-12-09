@@ -23,7 +23,7 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-11 | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Proposta | Parte do fluxo por critério da MEL-09. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto. |
 | MEL-12 | Exibir as alterações feitas na migração da configuração | Proposta | Usa o migrador de YAML existente. Pode alimentar o diagnóstico de atualização da MEL-03.8. |
 | MEL-13 | Atingir 100% de cobertura de código e dos fluxos da CLI Python | Em andamento | Usa a suíte Python e as evidências de aceite da CLI. |
-| MEL-14 | Avaliar e adaptar mecanismos portáveis do ECC | Proposta | MEL-01, MEL-02, MEL-04, MEL-09, MEL-10 e MEL-11. |
+| MEL-14 | Avaliar e adaptar mecanismos portáveis do ECC | Parcialmente implementada | MEL-01, MEL-02, MEL-04, MEL-09, MEL-10 e MEL-11. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -419,8 +419,8 @@ O EvoHarness mantém a decisão de aprovação no orquestrador e reutiliza os ru
 
 | Mecanismo do ECC | Adaptação para o EvoHarness | Evidência esperada |
 | --- | --- | --- |
-| TDD e verificação por fases | Reaproveitar instruções curtas por etapa e gates com evidência. O Evo já executa o teste antes da implementação, limita o diagnóstico isolado a `tests/`, protege arquivos de aceite de outros critérios e verifica a asserção em scripts Python independentes gerados. Evoluir para contratos com exemplos de entrada e saída ligados ao critério. | Uma mudança de produção no diagnóstico é bloqueada. Um falso vermelho é rejeitado. Um exemplo independente detecta expectativa incorreta. |
-| Planos curtos e retomada de etapas | Ligar objetivo, escopo, critérios e evidências ao checkpoint e entregar só o recorte relevante ao agente. Usar MEL-04, MEL-09 e MEL-11. | Uma execução interrompida retoma o critério certo, sem repetir os já comprovados. |
+| TDD e verificação por fases | O Evo limita o diagnóstico isolado a `tests/`, protege aceites de outros critérios e verifica asserções em scripts Python gerados. O modelo escreve os testes no runner nativo, usando os testes existentes como referência de convenção. O experimento com contratos JSON foi retirado. | Regressões cobriram violação de escopo e falso vermelho. A conclusão dos dois critérios pelo Qwen local usando testes nativos ainda precisa de validação. [Resultados do benchmark](benchmark-de-prompts.md#evidência-com-o-qwen-local) |
+| Planos curtos e retomada de etapas | A prévia com `--require-readiness` lista interface e observável por critério. A execução verifica esses campos antes de acionar o agente. Usar MEL-04, MEL-09 e MEL-11 para a retomada. | Regressões verificam bloqueio, liberação e preservação da evidência anterior. Ainda falta validar o ciclo completo com o Qwen local no Bomber. |
 | Hooks e perfis de qualidade | Expor eventos normalizados para início, validação, bloqueio e encerramento, com extensões opcionais nos adaptadores. Integrar dúvidas e segurança com MEL-07 e MEL-10. | Hooks com erro ou timeout deixam evidência e não conseguem aprovar a própria alteração. |
 | Verificação externa, recibos e replay | Vincular contrato, revisão, árvore, comando e resultado ao diário. Reproduzir a decisão a partir do registro sem repetir ações com efeitos externos. Usar MEL-01 e MEL-02. | O replay rejeita evidência incompatível ou alterada e conserva a decisão em uma amostra válida. |
 | Memória de sessões e aprendizado | Registrar o diagnóstico por etapa, destacar padrões recorrentes e propor regras a partir de evidências. Reusar apenas orientações revisadas, com origem e recorte de aplicação. Ver MEL-02 e MEL-04. | Uma orientação ajuda em rodada compatível e não vaza para outro projeto ou critério. |
@@ -431,6 +431,8 @@ O EvoHarness mantém a decisão de aprovação no orquestrador e reutiliza os ru
 | Segurança e proteção do ambiente | Usar evidência de escopo, filtragem de segredos e testes do executor para sustentar MEL-10. | O verificador distingue erro de ambiente, violação de escopo e reprovação funcional e preserva evidências redigidas. |
 
 [TDD](https://github.com/affaan-m/ECC/blob/main/skills/tdd-workflow/SKILL.md) · [Verificação](https://github.com/affaan-m/ECC/blob/main/skills/verification-loop/SKILL.md) · [Contratos de avaliação](https://github.com/affaan-m/ECC/blob/main/docs/architecture/eval-harness-frameworks.md) · [Adaptadores](https://github.com/affaan-m/ECC/blob/main/docs/architecture/cross-harness.md) · [Operação, hooks e seleção de modelo](https://github.com/affaan-m/ECC/blob/main/CHANGELOG.md)
+
+**Aplicado ao fluxo de aceite.** O Evo informa o comando do runner, pode interromper o agente durante uma alteração fora do escopo e confere o teste descoberto mesmo quando a resposta termina sem envelope legível. Regressões independentes exercitam saída sem asserção, bloqueio explícito, escrita fora do escopo e cancelamento da sessão OpenCode. [Fluxo e diagramas](fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
 
 **Critérios de conclusão**
 

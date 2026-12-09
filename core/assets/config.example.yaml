@@ -48,6 +48,7 @@ batch_policy: null
 # Opções do lote do Spec Kit. Valor nulo seleciona todas as tarefas pendentes.
 batch_size: null
 plan_only: false
+# No Spec Kit isolado com TDD, acrescente --require-readiness na CLI para exigir interface e observável por critério.
 # Valor nulo ativa descoberta e criação de aceite apenas no Spec Kit.
 # No Spec Kit isolado, use --verify para vincular um aceite existente à tarefa.
 # No Spec Kit isolado sem --verify, tarefas agrupadas com vários itens seguem um critério por vez.
@@ -96,6 +97,8 @@ max_log_lines: 120
 # Ctrl+C encerra o comando ativo e registra a interrupção do lote.
 # Na criação do aceite isolado, atingir este limite sem uma asserção reconhecida registra agent_timeout.
 # O diagnóstico isolado usa o limite de tentativas e restringe mudanças a tests/.
+# Na criação de aceite isolada, repetir os mesmos caminhos fora de tests/ encerra a etapa.
+# A chamada de criação isolada pode ser interrompida antes do timeout quando o Evo detecta escrita fora de tests/.
 # No perfil host, opencode run --standalone tenta cancelar a sessão privada pela API v2 antes de encerrar os processos.
 timeout_sec: 180
 # Segundos adicionais por comando. --extend-timeout substitui este valor na rodada.

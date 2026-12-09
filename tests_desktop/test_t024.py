@@ -8,7 +8,7 @@ def test_b25_desktop_execution_translations():
     result = subprocess.run(
         [
             "npm.cmd" if os.name == "nt" else "npm", "test", "--",
-            "--config", str(root / "tests/fixtures/i18n_t024.config.mjs"),
+            "--config", str(root / "tests_desktop/fixtures/i18n_t024.config.mjs"),
             "--root", str(root),
         ],
         cwd=root / "apps/desktop",

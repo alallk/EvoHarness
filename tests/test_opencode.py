@@ -97,7 +97,7 @@ def fake_opencode(tmp_path):
     return f'"{executable}" run --standalone --model provider/model < "{{prompt_file}}"'
 
 
-@pytest.mark.parametrize("stop", ["timeout", "ctrl-c", "api-error"])
+@pytest.mark.parametrize("stop", ["timeout", "ctrl-c", "api-error", "scope-change"])
 def test_managed_opencode_cancels_before_local_shutdown(tmp_path, monkeypatch, fake_opencode, stop):
     if stop == "api-error":
         monkeypatch.setenv("EVO_TEST_INTERRUPT_ERROR", "1")
@@ -111,12 +111,16 @@ def test_managed_opencode_cancels_before_local_shutdown(tmp_path, monkeypatch, f
         tmp_path, fake_opencode,
         timeout_sec=2, on_output=output, on_cancellation=statuses.append,
     )
+    if stop == "scope-change":
+        runner.check_scope = lambda: ("production.py",) if (tmp_path / "active").exists() else ()
     if stop == "ctrl-c":
         with pytest.raises(KeyboardInterrupt):
             runner.run("prompt")
     else:
         result = runner.run("prompt")
-        assert result.exit_code == 124
+        assert result.exit_code == (125 if stop == "scope-change" else 124)
+        if stop == "scope-change":
+            assert result.scope_paths == ("production.py",)
         assert "agent active" in result.output
     assert (tmp_path / "interrupted").exists()
     assert (tmp_path / "server-stopped").exists()

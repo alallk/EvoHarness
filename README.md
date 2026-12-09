@@ -60,6 +60,23 @@ Para ver as próximas tarefas antes de executar:
 evoharness run --speckit --batch-size 3 --plan-only
 ```
 
+Para conferir o contrato de cada critério antes de chamar o agente, use:
+
+```powershell
+evoharness run --speckit --isolated --tdd --batch-size 1 --plan-only --require-readiness
+```
+
+No `tasks.md`, declare a interface real que o teste deve exercitar e o resultado observável esperado. Associe as linhas ao ID do critério, dentro da tarefa correspondente.
+
+```markdown
+- [ ] T001 Entregar resultados
+  - Aceite [C01]: Consultar o total
+  - Interface [C01]: consulta de resultados no serviço existente
+  - Observável [C01]: a consulta devolve o total de registros ativos
+```
+
+Adicione `--require-readiness` também na execução para bloquear o primeiro critério pendente com contrato incompleto antes de chamar o agente. Um comando de aceite específico já registrado no critério atende à etapa de prontidão. O runner do projeto continua responsável por validar o comportamento.
+
 Retire `--plan-only` para executar o lote. Sem `--batch-size`, ele seleciona todas as tarefas pendentes. Para escolher outra feature, passe o caminho, como `--speckit "specs/001-feature/tasks.md"`.
 
 Use `--speckit` quando quiser delegar a implementação das tarefas ao EvoHarness. Ele usa o agente e o modelo configurados em `agent_cmd`. Continue usando seu agente padrão para criar a especificação, o plano e a lista de tarefas, e para as etapas seguintes. Em projetos sem Spec Kit, use `--task` ou `--tasks-file`.
@@ -311,14 +328,24 @@ A migração preserva valores, comentários e chaves personalizadas. Rodar taref
 - `harness.py` recebe os comandos do terminal.
 - `core/` monta os prompts, executa o ciclo das tarefas e registra resultados.
 - `adapters/` conecta fontes de tarefas, agentes e ferramentas de teste.
-- `tests/` guarda os testes do próprio EvoHarness.
+- `tests/` guarda a regressão da CLI e do núcleo Python.
+- `tests_desktop/` guarda os testes de aceite e as fixtures do Desktop.
 
-Para rodar os testes do EvoHarness, entre na pasta dele:
+Execute a regressão da CLI na raiz do repositório.
 
 ```powershell
 python -m pip install -e ".[dev]"
 python -m pytest -q
 ```
+
+Execute a validação do Desktop depois que a regressão da CLI passar. Para rodar ambas em sequência, a partir da raiz:
+
+```powershell
+python -m pytest -q
+if ($LASTEXITCODE -eq 0) { python -m pytest -q tests_desktop }
+```
+
+Para executar apenas os aceites do Desktop com a CLI já validada, use `python -m pytest -q tests_desktop`. Consulte os requisitos nativos no [guia de validação do Desktop](specs/002-execucao-segura-bandeja/validation.md).
 
 Para medir a cobertura de linhas, decisões e fluxos da CLI Python, siga o [guia de cobertura](docs/cobertura-cli.md).
 
@@ -327,6 +354,12 @@ Para comparar mudanças de prompt com os mesmos cenários, aceites e modelos, co
 Para comparar os dois Qwen na instalação atual, execute `python scripts/benchmark_qwen.py`. A matriz cobre aceite pronto, reparo de teste, criação de aceite e avanço entre critérios. Edite os modelos, cenários e limites em [scripts/benchmark_qwen.json](scripts/benchmark_qwen.json).
 
 Na execução isolada, o EvoHarness confere se o diagnóstico ficou em `tests/` e executa o teste antes de decidir se a implementação pode começar. Um aceite Python independente gerado pelo agente precisa chegar a uma asserção nativa do teste descoberto. Para expectativas que exigem evidência independente, forneça o comando de aceite do critério. [Fluxo de execução](docs/fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
+
+Na criação de aceite, o modelo escreve o teste no runner do projeto. O EvoHarness executa o aceite, confere a evidência e controla a passagem para a implementação.
+
+No isolado, o EvoHarness pode interromper a chamada ao detectar escrita em produção durante a criação do teste. Se o agente sair com sucesso sem envelope, o Evo ainda roda o teste descoberto quando o diff ficou no escopo. A implementação só começa após a falha funcional ser confirmada. [Etapas de aceite](docs/fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
+
+Se o agente editar código de produção ao criar um aceite isolado, o EvoHarness restaura a candidata e refaz a chamada com foco no arquivo de teste. Se a violação dos mesmos arquivos fora de `tests/` reaparecer durante a recuperação, a etapa termina com `REPEATED_ACCEPTANCE_SCOPE` e o diário lista os caminhos.
 
 ## Gerar o EvoHarness Desktop no Windows
 

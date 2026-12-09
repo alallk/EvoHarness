@@ -12,30 +12,30 @@ mod ipc;
 #[path = "../src/storage/mod.rs"]
 mod storage;
 
-#[path = "../../../../tests/fixtures/execution_preparation_t009.rs"]
+#[path = "../../../../tests_desktop/fixtures/execution_preparation_t009.rs"]
 mod preview;
-#[path = "../../../../tests/fixtures/execution_preparation_t007.rs"]
+#[path = "../../../../tests_desktop/fixtures/execution_preparation_t007.rs"]
 mod profiles;
-#[path = "../../../../tests/fixtures/skill_execution_b12.rs"]
+#[path = "../../../../tests_desktop/fixtures/skill_execution_b12.rs"]
 mod skill_lock;
-#[path = "../../../../tests/fixtures/execution_preparation_t008.rs"]
+#[path = "../../../../tests_desktop/fixtures/execution_preparation_t008.rs"]
 mod validation;
 mod start {
     use super::fixture_std as std;
-    include!("../../../../tests/fixtures/execution_start_t012.rs");
+    include!("../../../../tests_desktop/fixtures/execution_start_t012.rs");
 }
 mod monitoring {
     use super::fixture_std as std;
-    include!("../../../../tests/fixtures/execution_monitor_t015.rs");
+    include!("../../../../tests_desktop/fixtures/execution_monitor_t015.rs");
 }
 mod reconciliation {
     use super::fixture_std as std;
-    include!("../../../../tests/fixtures/execution_reconciliation_t021.rs");
+    include!("../../../../tests_desktop/fixtures/execution_reconciliation_t021.rs");
 }
 mod stop {
     use super::fixture_std as std;
-    include!("../../../../tests/fixtures/execution_stop_t013.rs");
-    include!("../../../../tests/fixtures/execution_resume_t014.rs");
+    include!("../../../../tests_desktop/fixtures/execution_stop_t013.rs");
+    include!("../../../../tests_desktop/fixtures/execution_resume_t014.rs");
     use crate::domain::tray::{ExitChoice, ExitDecision, begin_exit, resolve_exit};
 
     #[test]
@@ -187,7 +187,7 @@ thread_local! {
 
 fn compile_fixture(directory: &Path, source: &str, name: &str) -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../tests/fixtures")
+        .join("../../../tests_desktop/fixtures")
         .join(source);
     let executable = directory
         .join(name)

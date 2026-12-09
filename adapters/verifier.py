@@ -198,11 +198,14 @@ class Verifier:
             relative = path.relative_to(self.repo_path)
             if relative.parts[0] in {"tests", ".harness"}:
                 continue
-            if path.is_symlink():
-                snapshot[relative.as_posix()] = "link:" + os.readlink(path)
-            elif path.is_file():
-                with path.open("rb") as stream:
-                    snapshot[relative.as_posix()] = file_digest(stream, "sha256").hexdigest()
+            try:
+                if path.is_symlink():
+                    snapshot[relative.as_posix()] = "link:" + os.readlink(path)
+                elif path.is_file():
+                    with path.open("rb") as stream:
+                        snapshot[relative.as_posix()] = file_digest(stream, "sha256").hexdigest()
+            except FileNotFoundError:
+                continue
         return snapshot
 
     def git_output(self, *args: str, index: Path | None = None, path_input: str | None = None) -> str:

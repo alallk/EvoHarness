@@ -25,6 +25,13 @@ class AcceptanceCriterion:
     origin: SourceReference | None = None
     required: bool = True
     human_review: bool = False
+    interface: str = ""
+    observable: str = ""
+
+    def missing_readiness(self) -> list[str]:
+        if self.acceptance_cmd or self.human_review or not self.required:
+            return []
+        return [name for name, value in (("Interface", self.interface), ("Observável", self.observable)) if not value.strip()]
 
 
 @dataclass(frozen=True)
@@ -119,6 +126,7 @@ class RunConfig:
     max_agent_restarts: int = 1
     max_internal_tasks: int = 3
     max_envelope_text_chars: int = 500
+    require_readiness: bool = False
 
 
 @dataclass

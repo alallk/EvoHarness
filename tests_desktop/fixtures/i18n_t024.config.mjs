@@ -5,7 +5,7 @@ export default {
     globals: true,
     include: [
       'apps/desktop/src/locales/i18n.test.ts',
-      'tests/fixtures/i18n_t024.test.mjs',
+      'tests_desktop/fixtures/i18n_t024.test.mjs',
     ],
   },
 };

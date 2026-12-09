@@ -9,12 +9,12 @@ Na raiz do repositório, execute no PowerShell.
 ```powershell
 python -m pip install -e ".[dev]"
 python -m coverage erase
-python -m coverage run -m pytest -q --ignore-glob='tests/test_t[0-9][0-9][0-9].py'
+python -m coverage run -m pytest -q
 python -m coverage combine
 python -m coverage report --show-missing --fail-under=100
 ```
 
-O `pyproject.toml` define as fontes e habilita a medição de decisões e dos subprocessos Python. Os arquivos `test_tNNN.py` são wrappers de aceite do Desktop e são excluídos deste comando. O relatório lista linhas e decisões faltantes. O comando com `--fail-under=100` retorna erro enquanto houver lacunas.
+O `pyproject.toml` define as fontes e habilita a medição de decisões e dos subprocessos Python. O pytest coleta por padrão a regressão da CLI em `tests/`. Os aceites do Desktop ficam em `tests_desktop/` e são executados separadamente. O relatório lista linhas e decisões faltantes. O comando com `--fail-under=100` retorna erro enquanto houver lacunas.
 
 ## Resultado no Windows
 

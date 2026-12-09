@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from adapters.opencode import managed_opencode, manages_session
-from adapters.process import run_shell
+from adapters.process import ProcessScopeChanged, run_shell
 from adapters.protected_paths import ProtectedPathError, preserve_specifications
 from adapters.sandbox import sandbox_command
 
@@ -41,6 +41,7 @@ class AgentResult:
     output: str
     duration_sec: float
     reported_model: str = ""
+    scope_paths: tuple[str, ...] = ()
 
 
 class AgentRunner:
@@ -66,6 +67,7 @@ class AgentRunner:
         self.on_output = on_output
         self.on_cancellation = on_cancellation
         self.sandbox = sandbox
+        self.check_scope: Callable[[], tuple[str, ...]] | None = None
 
     def _build_command(self, prompt: str, prompt_file_path: Path) -> str:
         """
@@ -123,6 +125,7 @@ class AgentRunner:
                 tmp_path = Path(tmp_file.name)
 
             cmd = self._build_command(prompt, tmp_path)
+            options = {"check_scope": self.check_scope} if self.check_scope else {}
             with preserve_specifications(self.repo_path):
                 invocation = sandbox_command(self.sandbox, self.repo_path, cmd, tmp_path) if self.sandbox else cmd
                 if not self.sandbox and manages_session(self.command_template):
@@ -137,10 +140,10 @@ class AgentRunner:
                         remaining = max(0.01, self.timeout_sec - (time.perf_counter() - start_time))
                         proc = run_shell(
                             invocation, self.repo_path, remaining, handle_output,
-                            env=env, before_cancel=cancel,
+                            env=env, before_cancel=cancel, **options,
                         )
                 else:
-                    proc = run_shell(invocation, self.repo_path, self.timeout_sec, handle_output)
+                    proc = run_shell(invocation, self.repo_path, self.timeout_sec, handle_output, **options)
             elapsed = round(time.perf_counter() - start_time, 3)
             return AgentResult(
                 success=(proc.returncode == 0),
@@ -151,6 +154,10 @@ class AgentRunner:
             )
         except ProtectedPathError as exc:
             return AgentResult(False, 2, str(exc), round(time.perf_counter() - start_time, 3), reported_model)
+        except ProcessScopeChanged as exc:
+            return AgentResult(
+                False, 125, exc.output.strip(), round(time.perf_counter() - start_time, 3), reported_model, exc.paths,
+            )
         except subprocess.TimeoutExpired as exc:
             elapsed = round(time.perf_counter() - start_time, 3)
             message = f"TIMEOUT: O agente excedeu o limite de {self.timeout_sec}s."

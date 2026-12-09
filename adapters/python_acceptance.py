@@ -46,16 +46,23 @@ def main(target: Path) -> int:
         return trace
 
     sys.argv[:] = [filename]
-    sys.path[0] = str(target.resolve().parent)
+    sys.path[:0] = [str(target.resolve().parent), str(Path.cwd())]
+    bad_status = "A native assertion failed, but the test did not report a functional failure. Leave the assertion uncaught."
     sys.settrace(trace)
     try:
         runpy.run_path(filename, run_name="__main__")
     except SystemExit as error:
         if error.code != 1:
+            if observed and error.code in (None, 0, 2):
+                print(bad_status)
+                return 2
             raise
     except AssertionError:
         traceback.print_exc()
     else:
+        if observed:
+            print(bad_status)
+            return 2
         return 0
     finally:
         sys.settrace(None)

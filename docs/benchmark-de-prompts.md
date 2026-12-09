@@ -29,6 +29,14 @@ O script usa o `opencode.json` da raiz e roda os quatro cenários para cada mode
 
 Comece a análise por `acceptance-ready` para medir a implementação com o aceite pronto. Se esse caso passar e `author-acceptance` falhar, abra o log da criação do teste. Compare também `repair-import` para verificar o diagnóstico de testes quebrados. Em `guided-criteria`, o campo `steps` do JSONL mostra a última etapa alcançada em cada critério, inclusive quando o resultado da tarefa inteira fica bloqueado. Para comparar tempos entre revisões, rode ambas com a mesma versão deste benchmark.
 
+### Evidência com o Qwen local
+
+Em 9 de dezembro de 2026, duas rodadas de `guided-criteria` com EvoHarness 0.11.1 e `ollama/qwen3.5-dev` ficaram em C01. A primeira terminou com violação de escopo repetida após 180 s. A segunda, com o exemplo revisado de Python independente, terminou após 160 s. Nessa rodada o modelo voltou ao arquivo de teste na recuperação, mas escreveu uma comparação que acumulava mensagens e saía com código 1, sem asserção nativa, e declarou bloqueio. A implementação não foi chamada. O resultado valida a classificação do bloqueio e ainda não comprova que o modelo local conclui o fluxo.
+
+Em um experimento retirado da matriz, chamado `guided-examples`, o mesmo modelo local com o EvoHarness 0.12.0 aprovou os dois critérios em 78,259 s, com duas chamadas de implementação e zero timeouts. Cada chamada foi precedida por uma falha funcional observada pelo adaptador, e a verificação independente final também passou. O JSONL local é `qwen-20261209-122553-254500Z.jsonl`. Trata-se de uma rodada para funções Python. O Evo segue com os testes nativos do projeto como fonte de evidência. A interface de mensagens do Bomber ainda precisa de um aceite Node próprio.
+
+Em duas rodadas posteriores de `guided-criteria` com o EvoHarness 0.13.0 e o Qwen local, a alteração fora de escopo interrompeu a chamada em 36,3 s e 36,6 s, respectivamente, com cancelamento confirmado no OpenCode. Nenhuma rodada liberou a implementação de C01. Os testes produzidos revelaram problemas de importação e de asserções capturadas que encerravam o script com código 2 ou 0. Os JSONL locais são `qwen-20261209-125343-660861Z.jsonl` e `qwen-20261209-125932-503932Z.jsonl`. As correções do verificador Python foram exercitadas separadamente por regressões depois desses achados.
+
 ### Comparar revisões do EvoHarness
 
 Instale cada revisão do EvoHarness em um ambiente Python próprio e use identificadores que incluam a revisão exata. Prepare previamente o provedor e mantenha iguais o modelo, as permissões, as ferramentas e as opções de inferência para cada par. Execute sem outras cargas concorrentes no provedor quando possível. O exemplo usa o template de comando do OpenCode usado na configuração do EvoHarness. Substitua os nomes dos modelos pelos identificadores aceitos no seu ambiente.

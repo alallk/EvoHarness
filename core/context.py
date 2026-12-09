@@ -130,6 +130,7 @@ class ContextBuilder:
         self, task: Task, config: RunConfig, previous_error: str = "", *,
         test_first: bool = False, learned_rules: dict[str, str] | None = None,
         diagnostic: bool = False, can_restart: bool = False, internal_tasks_left: int = 0, guided_step: bool = False,
+        scope_recovery: bool = False,
     ) -> str:
         """
         <summary>
@@ -156,7 +157,7 @@ class ContextBuilder:
         constraints = list(task.constraints)
         constraints.extend(f"Preserve: {item}" for item in task.preserve)
         constraints.extend(f"Out of scope: {item}" for item in task.out_of_scope)
-        if task.allowed_paths:
+        if task.allowed_paths and not test_first:
             constraints.append("Allowed paths in the diff: " + ", ".join(task.allowed_paths))
         constraints.append("Read specs/, .specs/, and .specify/ for reference. Preserve all files in those directories.")
         constraints.extend(f"Preserve this file reserved for the orchestrator: {path}" for path in task.protected_files)
@@ -188,20 +189,29 @@ class ContextBuilder:
         elif test_first:
             instructions = (
                 "Test-first phase. Edit only the acceptance test and its fixtures in tests/. "
-                "Fix the reported error in the existing test first. Otherwise write one minimal scenario "
+                "Fix a reported error in the existing test first. Otherwise locate the real interface "
+                "in the supplied context or nearest existing test and write one minimal scenario "
                 "for the current requirement through the real project interface. Exclude other criteria. "
                 "Use expected values supported by the requirement or its examples. If a product decision "
                 "is indispensable, report the missing information. Do not edit implementation or task files. "
-                "EvoHarness will run the test before requesting a fix. "
+                "A failing behavior assertion is expected in this phase. Save the test and return control "
+                "to EvoHarness for validation. "
                 + test_authoring_instructions(self.repo_path, task.id)
             )
+            if scope_recovery:
+                instructions = (
+                    "Scope recovery. EvoHarness restored the previous edits. Write only the requested "
+                    "test file. Treat production files as read-only. Stop after saving the test and "
+                    "report only paths you changed in tests/. A failing product assertion is expected.\n"
+                    + instructions
+                )
         else:
             instructions = (
                 "Implement only the requested behavior. Preserve the acceptance tests and correct "
                 "the cause of the failure. Use the project's conventions and tools."
             )
             if task.acceptance_cmd.strip():
-                instructions += f" EvoHarness will validate with: {task.acceptance_cmd}"
+                instructions += f" Stop after saving the fix. EvoHarness will validate with: {task.acceptance_cmd}"
         if can_restart:
             reply = (
                 'Return the JSON envelope with status_proposto "reiniciar_tarefa" and an empty arquivos_alterados array.'
@@ -237,7 +247,11 @@ class ContextBuilder:
         overhead = len(template) + len(rules_text) + len(task.objective) + len(constraints_text) + len(error_text)
         files_budget = max(1000, config.max_context_chars - overhead)
         spec_excerpt = self._criterion_spec_excerpt(task) if guided_step else ""
-        context_text = self._collect_context_files(task.context_files, max(0, files_budget - len(spec_excerpt)))
+        context_files = task.context_files
+        if guided_step and test_first:
+            named = [name for name in context_files if Path(name).as_posix() in task.objective]
+            context_files = named or context_files
+        context_text = self._collect_context_files(context_files, max(0, files_budget - len(spec_excerpt)))
         if spec_excerpt:
             context_text = f"### Criterion references in spec.md\n\n```\n{spec_excerpt}\n```\n\n{context_text}"
 

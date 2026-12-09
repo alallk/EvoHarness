@@ -273,7 +273,7 @@ describe('Jornadas nativas de execução', function () {
     assert.ok(process.env.EVOHARNESS_DESKTOP_E2E_ROOT);
     root = process.env.EVOHARNESS_DESKTOP_E2E_ROOT;
     storage = join(root, 'EvoHarness', 'Desktop');
-    const source = resolve('../../tests/fixtures/execution_stop_cli.rs');
+    const source = resolve('../../tests_desktop/fixtures/execution_stop_cli.rs');
     const compile = async (variant: string) => {
       const directory = join(root, variant);
       await mkdir(directory);
