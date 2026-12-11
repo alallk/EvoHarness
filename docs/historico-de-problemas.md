@@ -56,3 +56,33 @@ O avanço da T-032-C01 comprova que o fluxo chegou à implementação após corr
 ## Teste de aceite sem interface definida no Bomber
 
 Na execução `67cc7b5093504400869433b127eff250`, o primeiro critério de T-032 teve um erro de execução no teste, um falso positivo em simulação e um bloqueio após alteração no checkout original. Na execução seguinte (`87fe8c2417904ab3b676286ded47ddbf`), a versão 0.14.1 bloqueou C01 antes da primeira chamada por falta de metadados extras no checklist. A correção transferiu essa investigação para a etapa de criação do aceite. A regressão executa o ciclo de falha e aprovação usando o critério original e verifica que o Evo registra uma eventual dúvida de produto no critério correspondente.
+
+## Caminho absoluto de um arquivo de regras em execução isolada
+
+Em um repositório descartável, uma sessão aberta na worktree recebeu o caminho absoluto de `AGENTS.md` no checkout principal. O agente de teste gravou ao lado desse arquivo e o EvoHarness registrou `ORIGINAL_CHECKOUT_CHANGED`. Agora o EvoHarness usa o caminho correspondente na worktree. O teste em `tests/test_opencode.py` confirma a escrita na árvore da tarefa e a integração depois da validação. O OpenCode 2.4.5 informou a worktree como diretório da sessão no teste local. O Bomber usa caminhos relativos em `rules_files`, portanto essa reprodução não identifica a origem da escrita registrada na execução `7b7d8f87f749404ea51c12eb1a66302d`.
+
+## Teste novo que passa ao simular o servidor
+
+No Bomber, a execução `9ce8a670ca874d28b0921620c3f23b95` preservou o teste de C01 na worktree. O teste passava porque simulava a resposta do servidor. A segunda chamada terminou com `AGENT_FORMAT_ERROR`, antes de verificar um aceite corrigido. Agora o Evo informa o caminho preservado e pede que a asserção exercite o ponto de entrada real. Durante a criação do aceite, o Evo também pode rodar um teste descoberto quando a transcrição contém apenas JSON alheio ao protocolo de resposta. A regressão comprova a falha do teste corrigido contra o código existente e a aprovação após a implementação.
+
+Na rodada `bfb18407211f467985a1e118f90cb0e0`, o teste chegou a importar o código do servidor, mas atribuiu diretamente o valor que a asserção verificava. O runner aprovou esse teste antes da implementação e o Evo recusou o aceite. A orientação inicial e a de reparo agora pedem que o teste prepare o estado inicial, chame a operação real e confira o efeito produzido pela chamada. A regressão reproduz tanto a simulação quanto a atribuição direta com uma tarefa descartável de alteração de estado.
+
+## Teste que chama uma operação ausente
+
+Na execução `32fedb6e096148bfb23a55ff3ed508f0`, a CLI 0.14.6 encontrou um erro de execução em C01 porque o teste chamava uma operação ausente. Na tentativa seguinte, o teste aprovava a ausência da operação. A terceira tentativa alterou código de produção durante a criação do aceite e foi interrompida. Quando o runner indica erro de execução, o Evo agora aponta o teste preservado e orienta o reparo por uma interface existente. A regressão cobre o reparo seguido de falha funcional e o bloqueio que registra a decisão de produto necessária.
+
+## Referência inválida encerrou a investigação na primeira chamada
+
+Na execução `bf6f698951e94073b6745990c9f218a5`, a versão 0.15.0 recusou um caminho inventado pelo agente e encerrou antes de criar o teste. A investigação agora pode usar as tentativas de `max_retries` para corrigir a resposta. A regressão confere a passagem da referência rejeitada e de caminhos rastreados ao agente, a criação do aceite após o reparo e a parada quando o erro se repete.
+
+Na rodada `bc492b8e094f496cbfb971660b51efee`, a lista de caminhos permitiu ao agente citar um arquivo existente, mas ele ainda descreveu uma operação ausente no código. Agora a investigação recebe trechos numerados de arquivos rastreados desde a primeira chamada. O teste de regressão verifica a busca por um identificador compartilhado e o reaproveitamento do recorte na recuperação.
+
+## Falha incondicional em aceite liberou a implementação
+
+Na execução `4ac8f2e631e240d9a7813156240e5d3d`, a versão 0.15.2 liberou a implementação depois que um teste de C01 falhou. O teste preservado continha um `assert.fail()` no fim do cenário, que impediria a aprovação até com o comportamento implementado. As três tentativas de implementação expiraram. O Evo agora encaminha esses casos para reparo quando o adaptador reconhece a falha incondicional. Testes de regressão exercitam a correção e a passagem de um cenário que falha somente sob condição.
+
+Na execução `58b88d205b1f4994b45bb1b667d16a4f`, três respostas inválidas na investigação impediram a primeira tentativa de escrever o aceite. O fluxo padrão do Spec Kit isolado agora entrega os trechos diretamente à criação do teste. A regressão registra os trechos e confirma a sequência de criação, falha funcional e implementação sem uma chamada intermediária.
+
+## Implementação parcial descartada entre tentativas
+
+Na execução `4ac8f2e631e240d9a7813156240e5d3d`, o agente deixou mudanças antes do timeout, mas o aceite continuou reprovado e o Evo restaurou o estado anterior. A implementação isolada agora preserva a candidata dentro do escopo e concentra a retentativa na primeira falha do aceite. A regressão cobre recuperação com e sem timeout, parada quando a árvore volta a falhar e restauração da candidata preservada após alteração indevida do teste. A rodada `08f24b7e85f54041857ebaaefe49bae3` foi interrompida enquanto o agente ainda escrevia o aceite e preservou o teste para inspeção.

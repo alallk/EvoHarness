@@ -18,8 +18,9 @@ from adapters.verifier import Verifier
 from core.harness_files import write_snapshot
 from core.loop import ORIGINAL_CHECKOUT_CHANGED, OriginalCheckoutChanged, OrchestratorLoop
 from core.locale import execution_status, tr
-from core.models import AcceptanceCriterion, CriterionEvidence, RunConfig, SourceReference, Task, TaskResult
+from core.models import AcceptanceCriterion, AttemptRecord, CriterionEvidence, RunConfig, SourceReference, Task, TaskResult
 from core.redaction import redact, redact_fields
+from core.release import package_version
 
 
 def git(repo: Path, *args: str) -> str:
@@ -111,7 +112,8 @@ def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, 
 class IsolatedLoop(OrchestratorLoop):
     def __init__(
         self, repo: Path, config: RunConfig, *, prepare_source=None, publish_source=None, review=None,
-        source: str = "", recovered: tuple[str, dict] | None = None, **kwargs,
+        source: str = "", recovered: tuple[str, dict] | None = None,
+        implementation_history: list[AttemptRecord] | None = None, **kwargs,
     ):
         super().__init__(repo, config, **kwargs)
         self.prepare_source = prepare_source
@@ -119,6 +121,7 @@ class IsolatedLoop(OrchestratorLoop):
         self.review = review
         self.original_branch, self.expected_head = original_state(repo, source=source)
         self.recovered = recovered
+        self.implementation_history = implementation_history
 
     def execute_task(self, task: Task) -> TaskResult:
         repo = self.repo_path
@@ -143,6 +146,7 @@ class IsolatedLoop(OrchestratorLoop):
         checklist_contents = checklist.read_bytes() if checklist else None
         state = self.recovered[1] if self.recovered else {
             "schema_version": 1, "policy_version": 1, "prompt_version": 1,
+            "evoharness_version": package_version(),
             "task": asdict(task), "original_branch": branch, "base": base,
             "task_branch": task_branch, "worktree": str(worktree), "source_sha256": source_digest,
             "config": asdict(self.config),
@@ -218,6 +222,7 @@ class IsolatedLoop(OrchestratorLoop):
 
         if not self.recovered:
             record("creating_worktree")
+            self._report(self._activity(task.id, tr("Criando a worktree da tarefa", "Creating the task worktree")))
             git(repo, "worktree", "add", "-b", task_branch, str(worktree), base)
         record("executing")
 
@@ -236,6 +241,7 @@ class IsolatedLoop(OrchestratorLoop):
         )
         worker_config = replace(
             self.config, auto_commit=False,
+            rules_files=[relocate(name) for name in self.config.rules_files],
             max_agent_restarts=max(0, self.config.max_agent_restarts - used_agent_restarts),
         )
         used_internal_tasks = sum(
@@ -296,6 +302,8 @@ class IsolatedLoop(OrchestratorLoop):
                     for criterion in isolated_task.criteria
                 ]
                 result = TaskResult(task.id, task.title, "PASSED", contract=isolated_task)
+            elif self.implementation_history is not None:
+                result = worker.execute_task(isolated_task, implementation_history=self.implementation_history)
             else:
                 result = worker.execute_task(isolated_task)
             check_checkout()
@@ -394,6 +402,7 @@ class IsolatedLoop(OrchestratorLoop):
                 raise ValueError(tr("A árvore candidata mudou durante a revisão.", "The candidate tree changed during review."))
             if paths:
                 record("committing", files=paths)
+                self._report(self._activity(task.id, tr("Criando commit da tarefa", "Creating the task commit")))
                 git(worktree, "commit", "-m", f"feat(harness): [{task.id}] {task.title}")
                 if git(worktree, "rev-parse", "HEAD^{tree}").strip() != expected_tree:
                     raise ValueError(tr("O commit divergiu da árvore verificada.", "The commit differs from the verified tree."))
@@ -406,9 +415,12 @@ class IsolatedLoop(OrchestratorLoop):
                 raise ValueError(tr("A fonte da tarefa mudou durante a execução.", "The task source changed during execution."))
             record("integrating", candidate=candidate, files=paths, publication=publication)
             if candidate != base:
+                self._report(self._activity(task.id, tr("Integrando no checkout principal", "Integrating into the original checkout")))
                 git(repo, "merge", "--ff-only", candidate)
             self.expected_head = candidate
             record("updating_source")
+            if self.publish_source or self.on_task_passed:
+                self._report(self._activity(task.id, tr("Atualizando a fonte de tarefas", "Updating the task source")))
             if self.publish_source:
                 self.publish_source(task, publication)
             elif self.on_task_passed:
@@ -418,6 +430,7 @@ class IsolatedLoop(OrchestratorLoop):
                 contract=replace(task, criteria=isolated_task.criteria, acceptance_cmd=isolated_task.acceptance_cmd),
             )
             record("cleaning", result=asdict(result))
+            self._report(self._activity(task.id, tr("Removendo a worktree concluída", "Removing the completed worktree")))
             git(repo, "worktree", "remove", str(worktree))
             git(repo, "branch", "-d", task_branch)
         except KeyboardInterrupt:
@@ -444,7 +457,10 @@ class IsolatedLoop(OrchestratorLoop):
         return result
 
 
-def resume_execution(repo: Path, execution_id: str, *, validation_timeout: int | None = None) -> int:
+def resume_execution(
+    repo: Path, execution_id: str, *, validation_timeout: int | None = None,
+    continue_implementation: bool = False,
+) -> int:
     """Retoma uma validação, publicação verificada ou rollback iniciado."""
     from adapters.speckit_batch import SpecKitProgress
 
@@ -456,6 +472,12 @@ def resume_execution(repo: Path, execution_id: str, *, validation_timeout: int |
     state = json.loads(journal.read_text(encoding="utf-8"))
     if state["schema_version"] != 1:
         raise ValueError(tr("Versão do registro de execução incompatível.", "Incompatible execution record version."))
+    if continue_implementation:
+        if state["transition"] not in {"blocked", "partial", "interrupted"} or state.get("phase") != "implementation":
+            raise ValueError("O registro não contém uma implementação por critério que possa continuar.")
+        return _resume_partial(
+            repo, execution_id, state, validation_timeout=validation_timeout, continue_implementation=True,
+        )
     if state["transition"] == "completed":
         return 0
     if state["transition"] == "partial":
@@ -523,6 +545,7 @@ def resume_execution(repo: Path, execution_id: str, *, validation_timeout: int |
 
 def _resume_partial(
     repo: Path, execution_id: str, state: dict, *, validation_timeout: int | None = None,
+    continue_implementation: bool = False,
 ) -> int:
     from adapters.speckit_batch import SpecKitProgress
 
@@ -571,7 +594,30 @@ def _resume_partial(
         raise ValueError("A worktree da tarefa divergiu do checkpoint registrado.")
     if git(worktree, "symbolic-ref", "--short", "HEAD").strip() != f"evoharness/{execution_id}":
         raise ValueError("A branch da tarefa divergiu do checkpoint registrado.")
-    if Verifier(worktree).snapshot_tree() != state["checkpoint"]:
+    checkpoint = state["checkpoint"]
+    if continue_implementation:
+        current = state.get("attempts", [])[-1:]
+        current_id = current[0].get("task_id") if current else None
+        candidates = [
+            attempt for attempt in state["attempts"]
+            if attempt.get("task_id") == current_id and attempt.get("phase") == "implementation"
+            and attempt.get("stage_failed") in {"acceptance", "verify_suite"} and attempt.get("tree")
+        ] if current_id else []
+        if (
+            not config.isolated or not task.auto_acceptance or not task.criteria or task.acceptance_cmd
+            or task.source_format != "speckit" or not candidates
+        ):
+            raise ValueError("Falta uma candidata com falha de validação registrada para continuar a implementação.")
+        checkpoint = candidates[-1]["tree"]
+        history = [
+            AttemptRecord(**{
+                **attempt, "criteria_results": [CriterionEvidence(**item) for item in attempt.get("criteria_results", [])],
+            })
+            for attempt in state["attempts"]
+        ]
+        options["implementation_history"] = history
+        state = {**state, "validation_pending": False}
+    if Verifier(worktree).snapshot_tree() != checkpoint:
         raise ValueError("Os arquivos da tarefa divergiram do checkpoint registrado.")
     loop = IsolatedLoop(
         repo, config, source=source, recovered=(execution_id, state), progress=print, **options,

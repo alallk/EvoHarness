@@ -98,6 +98,7 @@ class RunConfig:
     """
 
     agent_cmd: str = ""
+    test_agent_cmd: str = ""
     fast_check: str = ""
     verify_suite: str = ""
     rules_files: list[str] = field(default_factory=list)
@@ -121,6 +122,7 @@ class RunConfig:
     max_agent_restarts: int = 1
     max_internal_tasks: int = 3
     max_envelope_text_chars: int = 500
+    investigate_acceptance: bool = False
 
 
 @dataclass
@@ -157,6 +159,9 @@ class AttemptRecord:
     agent_called: bool = True
     task_id: str = ""
     internal_task: dict[str, str] | None = None
+    investigation: dict | None = None
+    investigation_context: list[dict] | None = None
+    acceptance_context: list[dict] | None = None
 
 
 @dataclass

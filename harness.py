@@ -106,6 +106,9 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         raise ValueError(
             "Nenhum 'agent_cmd' definido. Informe --agent-cmd ou configure .harness/config.yaml."
         )
+    test_agent_cmd = file_cfg.get("test_agent_cmd")
+    if test_agent_cmd is not None and (not isinstance(test_agent_cmd, str) or not test_agent_cmd.strip()):
+        raise ValueError("test_agent_cmd deve ser um comando não vazio ou null.")
 
     fast_check = args.fast_check if args.fast_check is not None else file_cfg.get("fast_check", "")
     verify_suite = args.verify_suite if args.verify_suite is not None else file_cfg.get("verify_suite", "")
@@ -153,7 +156,9 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         raise ValueError(tr("execution_profile deve ser host ou sandbox.", "execution_profile must be host or sandbox."))
 
     return RunConfig(
+        investigate_acceptance=args.investigate_acceptance,
         agent_cmd=agent_cmd,
+        test_agent_cmd=test_agent_cmd or "",
         fast_check=fast_check,
         verify_suite=verify_suite,
         max_retries=max_retries,
@@ -346,11 +351,16 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError(tr("--batch-size e --plan-only exigem --speckit.", "--batch-size and --plan-only require --speckit."))
     if args.plan_only and args.batch_size is None:
         raise ValueError(tr("--plan-only exige --batch-size.", "--plan-only requires --batch-size."))
+    if args.continue_implementation and not args.resume:
+        raise ValueError(tr("--continue-implementation exige --resume.", "--continue-implementation requires --resume."))
     if args.plan_only:
         return _run_tasks(args, repo, file_cfg)
     with project_run_lock(repo):
         if args.resume:
-            return resume_execution(repo, args.resume, validation_timeout=args.validation_timeout)
+            return resume_execution(
+                repo, args.resume, validation_timeout=args.validation_timeout,
+                continue_implementation=args.continue_implementation,
+            )
         return _run_tasks(args, repo, file_cfg)
 
 
@@ -358,6 +368,11 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     use_speckit_plan = args.speckit is not None
     use_tdd = args.tdd if args.tdd is not None else use_speckit_plan
     isolated = _isolated_requested(args, file_cfg)
+    if args.investigate_acceptance and not (use_speckit_plan and isolated and use_tdd):
+        raise ValueError(tr(
+            "--investigate-acceptance exige Spec Kit com execução isolada e TDD.",
+            "--investigate-acceptance requires isolated Spec Kit execution with TDD.",
+        ))
     if args.task:
         context = args.context.split(",") if isinstance(args.context, str) else args.context
         if not isinstance(context, list) or not all(isinstance(path, str) for path in context):
@@ -411,6 +426,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
             raise ValueError(tr("A execução isolada exige commits para integrar a tarefa.", "Isolated runs require commits to integrate the task."))
         if "{prompt_file}" not in config.agent_cmd:
             raise ValueError(tr("A execução isolada exige {prompt_file} no comando do agente.", "Isolated runs require {prompt_file} in the agent command."))
+        if config.test_agent_cmd and "{prompt_file}" not in config.test_agent_cmd:
+            raise ValueError("A execução isolada exige {prompt_file} em test_agent_cmd.")
         if min(
             config.max_retries, config.timeout_sec, config.max_context_chars,
             config.max_changed_files, config.max_changed_lines,
@@ -599,6 +616,10 @@ def build_parser() -> argparse.ArgumentParser:
     source_group.add_argument("--task", type=str, help="Objetivo de uma tarefa única direta.")
     source_group.add_argument("--tasks-file", type=str, help="Caminho para backlog.yaml.")
     source_group.add_argument("--resume", metavar="ID", help="Retoma validação, publicação ou rollback registrados.")
+    run_parser.add_argument(
+        "--continue-implementation", action="store_true",
+        help="Com --resume, continua a implementação isolada por critério a partir da candidata verificada.",
+    )
     source_group.add_argument(
         "--speckit", nargs="?", const="", metavar="CAMINHO",
         help="Arquivo ou diretório do Spec Kit. Sem caminho, usa a feature ativa.",
@@ -606,6 +627,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--batch-size", type=int, help="Seleciona até N tarefas do Spec Kit por dependência.")
     run_parser.add_argument("--plan-only", action=argparse.BooleanOptionalAction, help="Exibe a seleção do lote sem executar agentes.")
     run_parser.add_argument("--require-readiness", action="store_true", help=argparse.SUPPRESS)
+    run_parser.add_argument(
+        "--investigate-acceptance", action="store_true",
+        help="Investiga o ponto de entrada e registra evidências antes de criar o teste por critério.",
+    )
 
     run_parser.add_argument("--agent-cmd", type=str, default=None, help="Comando template do agente CLI.")
     run_parser.add_argument("--fast-check", type=str, default=None, help="Comando rápido de lint/compilação.")

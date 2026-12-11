@@ -144,6 +144,21 @@ class Verifier:
                 duration_sec=elapsed,
             )
 
+    def run_command_in_tree(self, cmd: str, tree: str) -> CheckResult:
+        """Execute validation with only the files recorded in a Git tree."""
+        with TemporaryDirectory(prefix="evoharness-acceptance-") as directory:
+            root = Path(directory)
+            checkout = root / "checkout"
+            checkout.mkdir()
+            index = root / "index"
+            self.git_output("read-tree", tree, index=index)
+            self.git_output("checkout-index", "--all", f"--prefix={checkout.as_posix()}/", index=index)
+            verifier = Verifier(
+                checkout, self.max_log_lines, self.timeout_sec,
+                allowed_commands=self.allowed_commands, sandbox=self.sandbox,
+            )
+            return verifier.run_command(cmd)
+
     def has_changes(self) -> bool:
         """
         <summary>

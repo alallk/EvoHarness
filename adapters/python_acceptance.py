@@ -56,6 +56,9 @@ def main(target: Path) -> int:
             if observed and error.code in (None, 0, 2):
                 print(bad_status)
                 return 2
+            if error.code not in (None, 0):
+                print(error.code, file=sys.stderr)
+                return 2
             raise
     except AssertionError:
         traceback.print_exc()
@@ -73,4 +76,10 @@ def main(target: Path) -> int:
 
 
 if __name__ == "__main__":
-    raise SystemExit(main(Path(sys.argv[1])))
+    # Imports from the project must not change the candidate under validation.
+    sys.dont_write_bytecode = True
+    try:
+        raise SystemExit(main(Path(sys.argv[1])))
+    except Exception:
+        traceback.print_exc()
+        raise SystemExit(2)

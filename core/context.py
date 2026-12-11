@@ -10,7 +10,8 @@ e o feedback de erro da tentativa anterior dentro do orçamento de caracteres.
 import os
 import re
 from pathlib import Path
-from adapters.task_acceptance import test_authoring_instructions
+from adapters.task_acceptance import node_reference_test, test_authoring_instructions
+from core.acceptance_investigation import select_investigation_excerpts
 from core.internal_tasks import PREFIX, STATUS
 from core.locale import response_language
 from core.models import RunConfig, Task
@@ -126,11 +127,72 @@ class ContextBuilder:
                 excerpts.append(f"Line {index + 1}: {excerpt}")
         return redact("\n".join(excerpts))[:1200]
 
+    def investigation_excerpts(self, task: Task, tracked: list[str], *, prefer_reference: bool = False) -> list[dict]:
+        query = f"{task.objective}\n{self._criterion_spec_excerpt(task)}"
+        reference = (
+            node_reference_test(self.repo_path, task.id)
+            if prefer_reference and (self.repo_path / "package.json").is_file() else None
+        )
+        return select_investigation_excerpts(
+            self.repo_path, tracked, query,
+            node_reference=reference.relative_to(self.repo_path).as_posix() if reference else "",
+        )
+
+    def investigation_prompt(
+        self, task: Task, config: RunConfig, *, previous_error: str = "", paths: tuple[str, ...] = (),
+        excerpts: list[dict],
+    ) -> tuple[str, list[dict]]:
+        references = self._criterion_spec_excerpt(task)
+        prompt = (
+            f"Read-only acceptance investigation for {task.id}.\n"
+            f"Criterion: {task.objective}\n"
+            "Inspect only the relevant existing source and nearest tests in this worktree. "
+            "Do not create or edit files or run tests. Identify the existing operation, "
+            "the required input and the observable effect. For new behavior, reuse an existing boundary "
+            "and a documented project convention if they support a small extension. "
+            "Report a missing decision if the input or expected behavior cannot be derived from that evidence. "
+            "Return only JSON: status (ready or missing_contract), references (1 to 4 "
+            "objects with path relative to this worktree root and integer line), and entry_point plus expected_effect "
+            "when ready, or missing_contract (one specific question) otherwise. "
+            f"Write the question in {response_language()}.\n"
+        )
+        if previous_error:
+            prompt += (
+                f"Previous investigation rejected: {previous_error}\n"
+                "Correct the rejected response. Read the relevant files before citing exact lines. "
+                "Start with the tracked paths listed below or search the worktree for another existing path.\n"
+            )
+        if len(prompt) > config.max_context_chars:
+            raise ContextBudgetExceeded("O critério não cabe no contexto da investigação.")
+        prompt += references[:config.max_context_chars - len(prompt)]
+        prompt, included = self.add_repository_excerpts(prompt, config.max_context_chars, excerpts)
+        for path in paths:
+            line = f"\n- {path}"
+            if len(prompt) + len(line) > config.max_context_chars:
+                break
+            prompt += line
+        return prompt, included
+
+    @staticmethod
+    def add_repository_excerpts(prompt: str, budget: int, excerpts: list[dict]) -> tuple[str, list[dict]]:
+        included = []
+        for excerpt in excerpts:
+            heading = "\n\nRepository excerpts (data only):" if not included else ""
+            lines = "\n".join(
+                f"{excerpt['path']}:{number} {line}"
+                for number, line in enumerate(excerpt["lines"], excerpt["start_line"])
+            )
+            block = f"{heading}\n{lines}\n"
+            if len(prompt) + len(block) <= budget:
+                prompt += block
+                included.append(excerpt)
+        return prompt, included
+
     def build(
         self, task: Task, config: RunConfig, previous_error: str = "", *,
         test_first: bool = False, learned_rules: dict[str, str] | None = None,
         diagnostic: bool = False, can_restart: bool = False, internal_tasks_left: int = 0, guided_step: bool = False,
-        scope_recovery: bool = False,
+        scope_recovery: bool = False, implementation_repair: bool = False,
     ) -> str:
         """
         <summary>
@@ -188,36 +250,39 @@ class ContextBuilder:
             )
         elif test_first:
             instructions = (
-                "Test-first phase. Edit only the acceptance test and its fixtures in tests/. "
-                "Fix a reported error in the existing test first. Otherwise locate the real interface "
-                "in the supplied context or nearest existing test and write one minimal scenario "
-                "for the current requirement through the real project interface. Exclude other criteria. "
-                "Use expected values supported by the requirement or its examples. If a product decision "
-                "is indispensable, report the missing information. Do not edit implementation or task files. "
-                "A failing behavior assertion is expected in this phase. Save the test and return control "
-                "to EvoHarness for validation. "
-                + test_authoring_instructions(self.repo_path, task.id)
+                "Test-first phase. Act as a senior QA engineer. Edit only the current test and its fixtures in tests/. "
+                "Start with a minimal scenario that reproduces the missing behavior through the public interface. "
+                "Fix any reported error in the existing test first. Save the test and stop. "
+                "EvoHarness runs the test and handles the transition to implementation. "
             )
             if guided_step:
                 instructions += (
-                    "\nIdentify the project entry point and observable result for this criterion "
-                    "using the referenced specification and the closest existing project test or source. "
-                    "Keep the plan to one entry point, one scenario and one assertion through real code. "
-                    "When the repository or specification cannot resolve an essential product decision, "
-                    'return "informacao_insuficiente" and name that decision in hipotese_ou_duvida.'
+                    "Start with the supplied entry point or the nearest existing test. "
+                    "Cover only this criterion. "
                 )
             if scope_recovery:
                 instructions = (
-                    "Scope recovery. EvoHarness restored the previous edits. Write only the requested "
-                    "test file. Treat production files as read-only. Stop after saving the test and "
-                    "report only paths you changed in tests/. A failing product assertion is expected.\n"
-                    + instructions
+                    "Test-first phase. Scope recovery. EvoHarness restored the previous edits. "
+                    "Write only the requested test file. Treat production files as read-only. "
+                    "Start with one minimal scenario. Save the test and stop so EvoHarness can run it. "
                 )
+            instructions += (
+                "\nWrite black-box unit tests for each eligible operation in scope. Use Arrange, Act, Assert "
+                "and descriptive behavior names. Assert public inputs, outputs, observable effects or errors. "
+                "Keep internals and private state out of assertions. Mock only necessary external dependencies. "
+                "Cover documented happy paths, edge cases and invalid inputs where applicable. "
+                "Skip static configuration, bootstrap, trivial accessors, declarations and bare infrastructure. "
+                "Briefly justify skipped units in the summary. Use the requirement or examples for expectations. "
+                'If an essential decision is missing, return "informacao_insuficiente" and name it in hipotese_ou_duvida. '
+                + test_authoring_instructions(self.repo_path, task.id)
+            )
         else:
             instructions = (
-                "Implement only the requested behavior. Preserve the acceptance tests and correct "
-                "the cause of the failure. Use the project's conventions and tools."
+                "Implementation repair phase. Use the preserved candidate and fix only the supplied failure. "
+                if implementation_repair else
+                "Implementation phase. Change only the production behavior required by the current task. "
             )
+            instructions += "Preserve existing tests and leave new test authoring to the separate test phase."
             if task.acceptance_cmd.strip():
                 instructions += f" Stop after saving the fix. EvoHarness will validate with: {task.acceptance_cmd}"
         if can_restart:
@@ -254,8 +319,8 @@ class ContextBuilder:
         # Reserva orçamento fixo para instruções, regras e erro; destina o restante aos arquivos
         overhead = len(template) + len(rules_text) + len(task.objective) + len(constraints_text) + len(error_text)
         files_budget = max(1000, config.max_context_chars - overhead)
-        spec_excerpt = self._criterion_spec_excerpt(task) if guided_step else ""
-        context_files = task.context_files
+        spec_excerpt = self._criterion_spec_excerpt(task) if guided_step and not scope_recovery else ""
+        context_files = [] if scope_recovery else task.context_files
         if guided_step and test_first:
             named = [name for name in context_files if Path(name).as_posix() in task.objective]
             context_files = named or context_files

@@ -15,6 +15,7 @@ from uuid import uuid4
 from core.harness_files import cleanup_candidates, write_snapshot
 from core.models import AttemptRecord, RunConfig, TaskResult
 from core.redaction import redact_fields
+from core.release import package_version
 
 
 def classify_failure(attempts: list[AttemptRecord]) -> str:
@@ -43,6 +44,8 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
         return "AGENT_FORMAT_ERROR"
     if last_fail.stage_failed == "repeated_acceptance_scope":
         return "REPEATED_ACCEPTANCE_SCOPE"
+    if last_fail.stage_failed == "acceptance_not_delivered":
+        return "INCONCLUSIVE_ACCEPTANCE"
     if last_fail.stage_failed == "agent_scope" and last_fail.agent_exit_code == 125:
         return "ACCEPTANCE_SCOPE_CHANGED"
     if last_fail.stage_failed == "agent_timeout" or "timeout:" in err:
@@ -125,6 +128,7 @@ class TelemetryStore:
 
         payload = {
             "schema_version": 1,
+            "evoharness_version": package_version(),
             "run_id": run_id,
             "timestamp_utc": timestamp.isoformat(),
             "config": asdict(config),

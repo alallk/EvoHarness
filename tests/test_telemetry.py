@@ -9,6 +9,7 @@ de métricas consolidadas em arquivo JSON (.harness/run_log.json).
 import json
 from pathlib import Path
 from core.models import AttemptRecord, RunConfig, TaskResult
+from core.release import package_version
 from core.telemetry import TelemetryStore, classify_failure
 
 
@@ -93,6 +94,9 @@ def test_telemetry_store_saves_aggregated_report(tmp_path: Path) -> None:
     assert saved_path.exists()
 
     data = json.loads(saved_path.read_text(encoding="utf-8"))
+    assert data["evoharness_version"] == package_version()
+    archived = tmp_path / ".harness/runs" / f'{data["run_id"]}.json'
+    assert json.loads(archived.read_text(encoding="utf-8"))["evoharness_version"] == package_version()
     assert data["summary"]["total_tasks"] == 2
     assert data["summary"]["passed_tasks"] == 1
     assert data["summary"]["failed_tasks"] == 1

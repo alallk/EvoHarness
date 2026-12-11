@@ -68,13 +68,24 @@ if sys.argv[1] == "serve":
         Thread(target=server.serve_forever, daemon=True).start()
         print(json.dumps({"url": f"http://127.0.0.1:{server.server_port}"}), flush=True)
         sys.stdin.read()
-        Path("server-stopped").touch()
+        if not os.environ.get("EVO_TEST_USE_RULE_PATH"):
+            Path("server-stopped").touch()
 else:
     assert sys.argv[1] == "run"
     assert "--standalone" not in sys.argv
     assert sys.argv[sys.argv.index("--session") + 1] == session_id
     assert sys.argv[sys.argv.index("--model") + 1] == "provider/model"
-    assert sys.stdin.read()
+    prompt = sys.stdin.read()
+    assert prompt
+    if os.environ.get("EVO_TEST_USE_RULE_PATH"):
+        rule_path = next(line.removeprefix("### Project rules: ")
+                         for line in prompt.splitlines() if line.startswith("### Project rules: "))
+        rule = Path(rule_path).resolve()
+        assert Path.cwd().parent.name == "worktrees"
+        rule.with_name("result.txt").write_text("ok", encoding="utf-8")
+        print(json.dumps(dict(status_proposto="alteracao_aplicada", arquivos_alterados=["result.txt"],
+                              hipotese_ou_duvida=None)), flush=True)
+        raise SystemExit(0)
     active.touch()
     print("agent active", flush=True)
     sleep(30)
@@ -150,3 +161,31 @@ def test_isolated_cli_records_session_cancellation(tmp_path, fake_opencode, caps
     assert state["attempts"][0]["agent_exit_code"] == 124
     assert "OpenCode confirmou a sessão inativa." in capsys.readouterr().out
     assert exit_code == 1
+
+
+def test_isolated_opencode_resolves_absolute_project_rules_in_task_worktree(
+    tmp_path, fake_opencode, monkeypatch,
+):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    rules = repo / "AGENTS.md"
+    rules.write_text("Place the result next to this file.\n", encoding="utf-8")
+    for args in (
+        ["init", "--quiet"], ["config", "user.name", "Evo Test"],
+        ["config", "user.email", "test@example.invalid"],
+        ["add", "AGENTS.md"], ["-c", "commit.gpgsign=false", "commit", "-qm", "base"],
+    ):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    monkeypatch.setenv("EVO_TEST_USE_RULE_PATH", "1")
+
+    exit_code = main([
+        "run", "--repo", str(repo), "--task", "Produce a result", "--isolated", "--non-interactive",
+        "--rules", str(rules), "--max-retries", "1", "--agent-cmd", fake_opencode,
+        "--verify", f'"{sys.executable}" -c "from pathlib import Path; assert Path(\'result.txt\').exists()"',
+    ])
+
+    journal, = (repo / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    assert exit_code == 0, state.get("reason")
+    assert state["transition"] == "completed"
+    assert (repo / "result.txt").read_text(encoding="utf-8") == "ok"

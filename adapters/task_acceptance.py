@@ -2,6 +2,7 @@
 
 import re
 import sys
+from collections import Counter
 from pathlib import Path
 
 from adapters.python_acceptance import python_assertion_lines
@@ -21,6 +22,10 @@ def python_test_execution_failed(command: str, output: str) -> bool:
     if re.search(r"\bpytest(?:\.exe)?(?=[\"'\s]|$)", command, re.IGNORECASE):
         return bool(re.search(r"^=*[ \t]*(?:.*?, )?\d+ errors? in \d", output, re.MULTILINE))
     if not re.search(r"\bpython[\d.]*(?:\.exe)?(?=[\"'\s]|$)", command, re.IGNORECASE):
+        return False
+    runner = Path(__file__).with_name("python_acceptance.py")
+    if command.lstrip().startswith(f"{_quote(sys.executable)} {_quote(str(runner))} "):
+        # The tracing runner reserves exit code 1 for observed assertions.
         return False
     lines = output.rstrip().splitlines()
     if not lines:
@@ -66,13 +71,43 @@ def detect_task_acceptance(
     return ""
 
 
+def node_reference_test(repo: Path, task_id: str) -> Path | None:
+    """Return the existing Node test associated with this task identifier."""
+    parent = re.match(r"T-?\d+", task_id)
+    reference = repo / "tests" / f"{parent[0]}.test.js" if parent else None
+    return reference if reference and reference.is_file() else None
+
+
+def node_reference_locations(repo: Path, reference: str, files: dict[str, list[str]]) -> list[tuple[str, int]]:
+    """Find methods exercised by a reference test in its relative imports."""
+    lines = files.get(reference, [])
+    if not lines:
+        return []
+    calls = Counter(re.findall(r"\.([A-Za-z_$][\w$]*)\s*\(", "\n".join(lines)))
+    ranked = []
+    for index, line in enumerate(lines):
+        match = re.search(r"(?:\bfrom\s+|\brequire\(\s*)['\"](\.{1,2}/[^'\"]+)['\"]", line)
+        if not match:
+            continue
+        target = (repo / Path(reference).parent / match[1]).resolve()
+        if not target.is_relative_to(repo):
+            continue
+        name = target.relative_to(repo).as_posix()
+        for source_index, source in enumerate(files.get(name, [])):
+            method = re.match(r"^\s*(?:(?:async|static)\s+)*([A-Za-z_$][\w$]*)\([^)]*\)\s*\{", source)
+            if method and calls[method[1]] and method[1] not in {"if", "for", "while", "switch", "catch"}:
+                ranked.append((-calls[method[1]], name, source_index, index))
+    if not ranked:
+        return []
+    ordered = sorted(ranked)
+    locations = list(dict.fromkeys((name, line) for _, name, line, _ in ordered))
+    return [(reference, ordered[0][3]), *locations[:3]]
+
+
 def test_authoring_instructions(repo: Path, task_id: str) -> str:
     if (repo / "package.json").is_file():
         tests = repo / "tests"
-        parent = re.match(r"T-?\d+", task_id)
-        reference = tests / f"{parent[0]}.test.js" if parent else None
-        if reference is None or not reference.is_file():
-            reference = next(iter(sorted(tests.glob("*.test.js"))), None)
+        reference = node_reference_test(repo, task_id) or next(iter(sorted(tests.glob("*.test.js"))), None)
         local_style = (
             f" Read {reference.relative_to(repo).as_posix()} for runner conventions only."
             if reference else ""
@@ -132,8 +167,14 @@ def new_test_has_assertion(repo: Path, paths: set[str], task_id: str = "") -> bo
         elif path.suffix == ".js":
             if task_id and (not name.endswith(".test.js") or not re.search(r"['\"`]" + re.escape(task_id) + r":", content)):
                 continue
-            for match in re.finditer(r"^\s*assert(?:\.[A-Za-z]+)?\s*\(([^\n]+)\)", content, re.MULTILINE):
-                operands = [operand.strip() for operand in match[1].split(",", 2)]
+            assertions = re.finditer(
+                r"^(?P<indent>[ \t]*)assert(?:\.[A-Za-z]+)?[ \t]*\("
+                r"(?:(?P<single>[^\r\n]+)\)|(?P<multi>[^\r\n]*\r?\n(?s:.*?))^(?P=indent)\))",
+                content, re.MULTILINE,
+            )
+            for match in assertions:
+                arguments = match["single"] or match["multi"]
+                operands = [operand.strip() for operand in arguments.split(",", 2)]
                 if (len(operands) < 2 or operands[0] != operands[1]) and not all(
                     re.fullmatch(r"""true|false|null|undefined|\d+(?:\.\d+)?|(['"]).*\1""", operand)
                     for operand in operands[:2]

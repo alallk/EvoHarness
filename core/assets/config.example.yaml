@@ -23,6 +23,10 @@ locale: pt-BR
 #   Codex CLI:               'codex --ask-for-approval never exec --ephemeral --sandbox workspace-write - < "{prompt_file}"'
 agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 
+# Opcional. Comando usado só para criar ou corrigir o teste na fase anterior à implementação.
+# Use um perfil com escrita restrita a tests/ quando o agente oferecer esse controle.
+test_agent_cmd: null
+
 # Verificação rápida de sintaxe/compilação antes de rodar testes completos.
 # Exemplos por stack:
 #   Python: 'python -m py_compile src/*.py' ou 'ruff check .'
@@ -38,6 +42,7 @@ verify: ""
 #   Python: 'pytest -q'
 #   .NET:   'dotnet test --no-build'
 #   Node:   'npm test'
+# No TDD isolado por critério, também roda após cada aceite aprovado.
 verify_suite: ""
 
 # Rodadas arquivadas em .harness/runs. Zero mantém apenas run_log.json.
@@ -48,6 +53,7 @@ batch_policy: null
 # Opções do lote do Spec Kit. Valor nulo seleciona todas as tarefas pendentes.
 batch_size: null
 plan_only: false
+# O Spec Kit isolado entrega os trechos à criação do teste. --investigate-acceptance inclui uma etapa experimental de investigação.
 # Valor nulo ativa descoberta e criação de aceite apenas no Spec Kit.
 # No Spec Kit isolado, use --verify para vincular um aceite existente à tarefa.
 # No Spec Kit isolado sem --verify, tarefas agrupadas com vários itens seguem um critério por vez.
@@ -113,6 +119,7 @@ auto_commit: true
 rollback_on_fail: true
 
 # Arquivos de regras arquiteturais injetados automaticamente em todas as tarefas.
+# Na execução isolada, caminhos absolutos dentro do repositório apontam para a cópia da tarefa.
 rules_files:
   - ".specify/memory/constitution.md"
   - "AGENTS.md"
