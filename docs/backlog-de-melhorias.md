@@ -1,12 +1,34 @@
 # Backlog de melhorias do EvoHarness
 
-Melhorias propostas para entender como as tarefas são executadas, usar essa evidência para melhorar as próximas rodadas e facilitar o desenvolvimento com a CLI. As três propostas se aplicam a projetos de qualquer tecnologia e a qualquer fonte de tarefas.
+Melhorias propostas para entender como as tarefas são executadas, usar essa evidência para melhorar as próximas rodadas e facilitar o desenvolvimento com a CLI. As propostas se aplicam a projetos de qualquer tecnologia e a qualquer fonte de tarefas.
+
+Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos dois sentidos as dependências, os dados compartilhados e os critérios de conclusão que a mudança afetar. Identifique o que é pré-requisito e o que é integração posterior.
+
+Quando todos os critérios de conclusão de uma melhoria forem atendidos e validados, atualize seu estado na tabela para **Implementada** no mesmo conjunto de alterações. Registre a evidência de validação na descrição do item. Para entregas parciais, indique o que foi implementado e o que ainda falta.
 
 | ID | Proposta | Estado | Dependência |
 | --- | --- | --- | --- |
 | MEL-01 | Estruturar as métricas de execução | Proposta | — |
 | MEL-02 | Transformar o histórico em sugestões verificáveis | Proposta | MEL-01 para as novas análises |
-| MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | Validar os contratos disponíveis na CLI e na Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
+| MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
+| MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Diagnóstico entre rodadas isoladas implementado | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
+| MEL-04.1 | Fatiar o contexto do agente de forma determinística | Proposta | O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente. |
+| MEL-04.2 | Explicar o bloqueio por limite de contexto | Proposta | Montagem de contexto atual |
+| MEL-05 | Configurar pausa entre tarefas em lote | Proposta | — |
+| MEL-06 | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | Parcialmente implementada | Leitor atual do Spec Kit |
+| MEL-07 | Encaminhar dúvidas bloqueantes por hook e responder no Desktop | Proposta | MEL-03.4 e MEL-03.6 para acompanhamento e notificação. MEL-04 para reaproveitar o contexto. |
+| MEL-08 | Mostrar o plano de tarefas ao montar o comando de execução | Proposta | MEL-03.3 para a prévia no Desktop e `run --speckit --plan-only` para a seleção. |
+| MEL-09 | Guiar a implementação por critério no Spec Kit isolado | Implementada | Usa os aceites e o fluxo de publicação existentes. MEL-14 propõe contratos adicionais com exemplos independentes. |
+| MEL-10 | Verificar segurança durante implementação e aceite | Proposta | Usa os critérios independentes e as verificações de publicação existentes. Integração posterior com a orientação por critério da MEL-09. |
+| MEL-11 | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Parcialmente implementada | Planejamento no TDD isolado e retomada cobertos por `tests/test_decomposition.py` e `test_planned_units_preserve_source_and_require_all_acceptances`. Faltam comparar formatos, custo e resultados com modelos locais. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto. |
+| MEL-12 | Exibir as alterações feitas na migração da configuração | Proposta | Usa o migrador de YAML existente. Pode alimentar o diagnóstico de atualização da MEL-03.8. |
+| MEL-13 | Atingir 100% de cobertura de código e dos fluxos da CLI Python | Em andamento | Usa a suíte Python e as evidências de aceite da CLI. |
+| MEL-14 | Avaliar e adaptar mecanismos portáveis do ECC | Parcialmente implementada | MEL-01, MEL-02, MEL-04, MEL-09, MEL-10 e MEL-11. |
+| MEL-15 | Orientar a recuperação de execuções no Desktop sem LLM | Proposta | MEL-03.4 para acompanhamento. Usar estados e capacidades da CLI instalada, além da evidência local do Git e do diário. |
+| MEL-16 | Revalidar candidatas entre execuções isoladas | **Implementada** | Evidência local da tarefa e do Git. |
+| MEL-17 | Avaliar decomposição semântica pelo agente | **A avaliar** | Comparar com a divisão atual por trechos. |
+| MEL-18 | Avaliar validação por tipo de tarefa | **Parcialmente implementada** | Preservar aceites obrigatórios. |
+| MEL-19 | Avaliar recuperação progressiva de falhas repetidas | **A avaliar** | Comparar com retentativas atuais e com MEL-16. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -20,6 +42,9 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - Registrar início, fim, duração, limite configurado e resultado por fase. Incluir código de saída, timeout, interrupção, recomeço e causa observada do bloqueio, quando disponíveis.
 - Registrar a identidade disponível do EvoHarness, do agente e do modelo, além dos limites e da política de execução efetivamente usados. Representar valores indisponíveis de forma explícita.
 - Manter o histórico legível por ferramentas, com retenção configurável e tratamento de informação sensível. Documentar campos, unidades e leitura de arquivos antigos.
+- Registrar os limites efetivos por fase e a origem da decisão de calibração de MEL-02.1, inclusive quando a CLI prevalecer. Expor esses dados ao dashboard de MEL-03.5 e associar a seleção de contexto de MEL-04 à tentativa em que foi usada.
+- Para avaliar MEL-04.1, vincular à tentativa o modo de montagem, o tamanho observado do cartão e a referência à evidência da comparação pareada.
+- Para avaliar MEL-11, registrar o formato do prompt, a identidade do modelo e a origem da contagem de tokens. Vincular as chamadas de planejamento, teste, implementação e correção à tarefa original.
 
 **Critérios de conclusão**
 
@@ -39,6 +64,8 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - Medir aprovação na primeira tentativa, chamadas por tarefa aprovada, duração das fases e frequência de bloqueios e timeouts. Mostrar separadamente execuções que bateram no limite, pois sua duração real até a conclusão ficou desconhecida.
 - Sugerir ações ligadas aos dados, como ajustar o limite de uma fase, investigar falhas de ambiente ou revisar a granularidade de tarefas com retentativas recorrentes.
 - Registrar decisão, hipótese e métrica de comparação. Aplicar orientações aprendidas após aprovação explícita e apenas à etapa pertinente.
+- Para MEL-04.1, propor ajustes nas janelas, na compactação ou nos limites de leitura a partir da terceira execução distinta com o mesmo padrão de falha.
+- Para MEL-11, comparar tokens por tarefa aprovada, taxa de aprovação e retentativas entre formatos, incluindo o custo das tarefas que falharam.
 
 **Critérios de conclusão**
 
@@ -46,9 +73,30 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - O relatório indica quando há poucos dados ou quando duas amostras têm condições diferentes.
 - Uma mudança aprovada pode ser avaliada em rodadas equivalentes, com comparação de tempo, chamadas ao agente e resultado dos aceites.
 
+### MEL-02.1 · Calibração automática da execução
+
+**Objetivo.** Ajustar progressivamente as próximas rodadas com base no histórico do projeto, mantendo a qualidade do aceite.
+
+Usar os registros estruturados de MEL-01 como evidência das decisões. O app exibe os controles e a precedência em MEL-03.3 e consulta o valor efetivo e a justificativa em MEL-03.5. Nas comparações com MEL-04, indicar quando a seleção do contexto também mudou.
+
+- Calcular automaticamente, ao fim de cada rodada, mediana e P90 de duração por fase e tipo de comando. Cruzar esses dados com timeouts, aprovação na primeira tentativa, chamadas por tarefa aprovada, bloqueios de ambiente e aceites que passam após o timeout do agente.
+- Comparar amostras recentes de tarefas semelhantes, com modelo, fase e verificações compatíveis. Contabilizar timeouts separadamente. Com pouca evidência, manter o valor vigente e registrar o motivo.
+- Distinguir os sinais antes de agir. Timeouts recorrentes com avanço verificável podem justificar mais tempo. Falhas de ambiente pedem diagnóstico. Retentativas sem avanço podem indicar que a tarefa precisa de mais contexto ou de uma divisão em passos menores.
+- Controlar a calibração automática pela opção `auto_calibration` no YAML e pelas flags `--auto-calibration` e `--no-auto-calibration` no terminal. A flag da CLI prevalece na rodada. Sem flag, vale a configuração do projeto.
+- Se o usuário informar `--timeout` ou `--extend-timeout`, inclusive `--extend-timeout 0`, suspender a calibração para toda a execução. Usar os tempos resultantes da precedência normal entre CLI, YAML e padrões internos, mesmo se `--auto-calibration` também estiver presente. A telemetria registra que o tempo foi definido pelo usuário.
+- Quando estiver habilitada e nenhum tempo for informado na CLI, aplicar os ajustes dentro dos limites configurados e em passos pequenos. Preservar o YAML durante `run`. Mudanças de escopo e novas orientações para o agente continuam sujeitas à aprovação explícita.
+- Registrar o valor anterior, o valor efetivo, a amostra e a justificativa. Comparar o efeito em rodadas equivalentes e reverter o ajuste automático se os resultados dos aceites piorarem.
+
+**Critérios de conclusão**
+
+- Com histórico suficiente e calibração habilitada, o EvoHarness ajusta a janela de uma fase sem intervenção manual e mostra as evidências usadas.
+- Com amostra insuficiente ou falha de ambiente, mantém a janela vigente e registra a causa da decisão.
+- A calibração pode ser ligada ou desligada no YAML e na CLI. Uma flag explícita substitui o valor do YAML somente naquela rodada.
+- Uma execução com tempo explícito na CLI usa esse valor durante toda a rodada, sem aplicar ajustes automáticos. O YAML permanece intacto e cada aprovação continua sustentada pelos próprios aceites.
+
 ## MEL-03 · Criar o aplicativo de apoio do EvoHarness
 
-**Objetivo.** Oferecer um aplicativo independente para configurar projetos, preparar e acompanhar execuções e investigar resultados do EvoHarness. A CLI e a Skill continuam utilizáveis por conta própria. A primeira versão atende Windows, Linux e macOS, em português do Brasil por padrão e com opção de inglês.
+**Objetivo.** Oferecer um aplicativo independente para configurar projetos, preparar e acompanhar execuções e investigar resultados do EvoHarness. A CLI e a Skill continuam utilizáveis por conta própria. A primeira versão atende Windows e Linux, em português do Brasil por padrão e com opção de inglês. O suporte ao macOS é uma expansão futura opcional.
 
 **Referência.** `EvoHarness-App-Requisitos-Detalhados.md`, versão 1.0 de 5 de dezembro de 2026. A arquitetura, a tecnologia, a distribuição e a integração com a CLI e a Skill estão em aberto.
 
@@ -64,13 +112,69 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 | MEL-03.6 | Notificações | O perfil ativo escolhe um canal, dentro do app ou no sistema operacional. Cada tipo de evento pode ser ligado ou desligado. Por padrão, início, conclusão, falha, bloqueio e decisão necessária ficam ativos, e avisos de conclusão por tarefa ficam desativados. A lista interna ordena dos mais recentes aos mais antigos. No canal interno, permite marcar itens como lidos individualmente ou em lote. No canal do sistema, os itens aparecem como lidos. Ao reabrir, eventos verificáveis entram na lista, sem disparos retroativos no desktop. |
 | MEL-03.7 | Dados, migrações e perfis portáveis | Os dados próprios do app ficam em YAML versionado fora dos repositórios, sem sincronização automática. Migrações criam backup, validam o resultado e preservam valores existentes. Novas opções entram com seus padrões. YAML inválido é preservado e pode ser recuperado a partir de uma cópia válida. Os padrões são 10 backups e 90 dias de histórico, com retenção configurável. A importação valida e mostra diferenças antes de substituir o perfil. A exportação omite segredos por padrão e exige confirmação para incluí-los. |
 | MEL-03.8 | Diagnóstico, ajuda e atualização do app | O diagnóstico apresenta a evidência, o impacto provável e os campos da correção proposta. A aplicação exige aprovação explícita e é seguida de validação. O app oferece documentação e ajuda contextual para CLI e Skill. Também verifica atualizações do próprio app e oferece a instalação, com decisão do usuário. |
+| MEL-03.9 | Ciclo de auditoria e aprendizado | Permite auditar o histórico, acompanhar sinais, revisar propostas, aprovar ou desativar orientações e avaliar o que mudou nas execuções. O app apresenta evidências e oferece as ações. O EvoHarness detecta os sinais, registra as decisões e aplica as orientações. |
+
+A MEL-07 usa o acompanhamento de MEL-03.4 e o canal de decisão necessária de MEL-03.6 para abrir a dúvida da tarefa e receber uma orientação diretamente no Desktop.
+
+A MEL-15 usa o estado recuperado pela MEL-03.4 para explicar o que aconteceu e oferecer ações locais compatíveis com a CLI instalada.
+
+A MEL-08 amplia a prévia de MEL-03.3 com a lista ordenada de tarefas que o EvoHarness seleciona para o lote Spec Kit.
+
+A MEL-12 fornece ao diagnóstico de atualização da MEL-03.8 um resumo das mudanças efetivamente aplicadas ao YAML.
+
+Na MEL-03.3, a tela do projeto em modo CLI já oferece a seleção da fonte das tarefas, o
+resumo com origem e encaminhamento e a prévia mascarada. A confirmação usa o identificador
+da preparação, e o Desktop revalida a compatibilidade da CLI antes de iniciar.
+
+Na MEL-03.4, o controle de execução do Desktop já consulta a evidência vigente da Skill nos
+projetos cadastrados. Uma atividade Skill verificável bloqueia a reserva CLI e identifica o
+projeto e a rodada para acompanhamento. Quando há evidências conflitantes, a consulta global
+indica indisponibilidade.
+
+O IPC do Desktop já consulta o estado por projeto, a execução ativa global e o histórico
+terminal do projeto. O histórico aceita um limite e retorna as rodadas verificadas mais
+recentes primeiro. A configuração e as saídas brutas dos relatórios ficam fora dos DTOs.
+
+O acompanhamento já mostra tarefa, etapa, tentativas e resultados conforme a evidência disponível.
+Uma execução ativa bloqueia um novo início e permite abrir o acompanhamento do projeto ativo.
+No modo CLI, a interface delega a parada segura e a retomada ao EvoHarness e informa se o resultado
+foi verificado. A parada durante uma pausa informa que nenhuma nova tarefa foi iniciada.
+
+O Desktop já mantém a janela oculta ao fechar e oferece **Abrir janela** e **Sair** na
+bandeja. **Sair** encerra o aplicativo quando a consulta confirma que não há execução ativa.
+Com execução ativa, o diálogo oferece **Deixar rodando**, **Parar e aguardar** e **Cancelar**.
+Se o resultado da parada for inconclusivo, o diálogo informa que a parada não foi verificada
+e volta a oferecer as três escolhas. Enquanto o Desktop está aberto, o código de saída
+da CLI iniciada por ele confirma o fim do processo e libera a execução ativa.
+O IPC já emite `desktop://tray-state` quando a janela é mostrada ou ocultada e quando a
+consulta detecta uma mudança no estado da execução ativa. O campo `activeExecution` vale
+`null` quando a consulta é inconclusiva. Ao reabrir a janela pela bandeja, a interface
+consulta novamente o estado da execução para atualizar o acompanhamento.
+O domínio já verifica a rodada conhecida por PID e hora de criação ou pelo relatório
+terminal vinculado ao registro durável. Quando a evidência é insuficiente, retorna
+estado indisponível. Na abertura do aplicativo, a verificação inicial encaminha uma
+execução comprovadamente ativa ao acompanhamento. As consultas posteriores podem
+atualizar o histórico quando chega um resultado verificável e respeitam a navegação
+do usuário.
+
+Quando MEL-02.1 estiver disponível, a preparação da execução expõe a opção de calibração e indica quando um tempo explícito impede seu uso na rodada. O dashboard consulta a telemetria de MEL-01 para exibir o limite efetivo e a justificativa registrada pelo EvoHarness.
 
 Os segredos ficam em texto plano no YAML local, conforme a especificação. A interface informa que os arquivos e backups podem conter valores legíveis e oculta esses valores nas prévias, telas comuns, registros, notificações e diagnósticos.
+
+#### Ciclo de aprendizado no app
+
+1. **Auditar o histórico.** Permitir iniciar uma auditoria do projeto, consultar o último relatório e abrir as rodadas que sustentam os achados. Agrupar as falhas por fase e etapa e mostrar quantas rodadas foram analisadas.
+2. **Acompanhar sinais e propostas.** Mostrar a diferença entre um sinal observado, uma proposta pronta para revisão e uma orientação aprovada. Exibir quantas ocorrências e quantas rodadas distintas sustentam cada item. Quando a evidência ainda for insuficiente, explicar o que falta segundo a regra do EvoHarness.
+3. **Revisar a proposta.** Mostrar o texto que entrará nos prompts, o projeto e as etapas em que se aplica. Permitir navegar até as tarefas e tentativas de origem antes de decidir.
+4. **Decidir.** Permitir aprovar, deixar pendente ou desativar uma orientação aprovada. A aprovação e a desativação exigem ação explícita e são delegadas ao EvoHarness. O app confirma o resultado consultando o estado registrado.
+5. **Acompanhar a aplicação.** Mostrar em quais tentativas a orientação entrou no prompt. Quando houver rodadas equivalentes, comparar aprovações, tentativas, duração e a frequência do sinal antes e depois. Quando faltarem dados, explicar quais condições ainda impedem a comparação.
+
+**Critério de conclusão.** A partir de uma execução registrada, o usuário consegue auditar o projeto, chegar às evidências de uma proposta, aprová-la, confirmar que ela foi aplicada numa rodada posterior e desativá-la pelo app. A tela distingue, por exemplo, **aprovada**, **14 ocorrências em 2 rodadas** e **ainda sem comparação**. Cada estado é sustentado pelo registro correspondente do EvoHarness.
 
 ### Decisões técnicas e validação
 
 - Inventariar quais versões, flags, eventos, validações e estados de processos a CLI expõe e quais dados da Skill são verificáveis.
-- Definir como reencontrar uma execução ativa ao reabrir o app e como validar instalação, bandeja, notificações e distribuição nos três sistemas.
+- Definir como reencontrar uma execução ativa ao reabrir o app e como validar instalação, bandeja, notificações e distribuição em Windows e Linux.
 - Definir contratos de armazenamento e migração para os YAMLs do app e testes dos fluxos de sucesso, erro, recuperação e compatibilidade. Verificar em repositórios de tecnologias diferentes e confirmar que a CLI funciona de forma independente.
 
 ### Evolução futura
@@ -78,3 +182,301 @@ Os segredos ficam em texto plano no YAML local, conforme a especificação. A in
 - Android e iOS.
 - Execuções simultâneas em projetos diferentes.
 - Verificação de novas versões da CLI, quando houver uma fonte confiável de releases.
+
+## MEL-04 · Melhorar a memória e a seleção de contexto reutilizável por tarefa
+
+**Implementado.** Uma nova rodada isolada da mesma tarefa recupera o diagnóstico da última tentativa registrada por etapa quando o contrato, a revisão da fonte, a branch e o commit base coincidem. O primeiro prompt de cada etapa recebe essa evidência. A recuperação da tentativa que estava em execução no momento da interrupção continua proposta.
+
+A MEL-07 amplia o contexto da próxima chamada com a orientação dada pelo usuário para uma dúvida bloqueante da mesma tarefa.
+
+No caso da T-032 do `bomber-remake`, duas chamadas atingiram 660 segundos e o diagnóstico antigo atribuiu o bloqueio à falta de asserção. O EvoHarness passou a registrar o timeout durante a criação do aceite e a interpretar esse registro legado pelo código de saída 124 quando recuperar o contexto.
+
+**Objetivo.** Reduzir a repetição de investigações, diagnósticos e buscas por contexto. Para cada tarefa e etapa, o EvoHarness seleciona o material relevante já conhecido e o inclui em um prompt novo, dentro do orçamento de contexto.
+
+**Escopo inicial**
+
+- Registrar memória estruturada por projeto, tarefa, etapa e critério de aceite. Guardar referências aos arquivos e revisões consultados, comandos de verificação, resultados observados e decisões aprovadas. Incluir a origem de cada registro.
+- Priorizar correspondências exatas, como a mesma tarefa em uma nova tentativa. Verificar se os arquivos relevantes, as regras e os comandos de aceite continuam compatíveis com o registro antes de reaproveitá-lo.
+- Para uma tarefa parecida, comparar objetivo, critérios, componentes afetados e etapa. Usar os registros mais relevantes como pistas para investigação. Se os candidatos forem fracos ou o contexto tiver mudado, coletar contexto atualizado.
+- Registrar quais itens entraram no prompt e o motivo da seleção, descarte ou revalidação. Preservar os limites de contexto, a separação entre projetos e o tratamento de dados sensíveis.
+- Vincular essas decisões à tentativa no histórico de MEL-01. Na avaliação com MEL-02, identificar quais rodadas usaram o reaproveitamento e se também houve ajustes de tempo de MEL-02.1.
+- Manter os aceites executáveis como fonte de aprovação. Aplicar orientações aprendidas somente após aprovação explícita e na etapa em que se aplicam.
+
+**Critérios de conclusão**
+
+- Uma nova tentativa da mesma tarefa reaproveita informações pertinentes sem incluir o histórico completo.
+- Uma mudança relevante em arquivos, regras ou comandos provoca descarte ou nova verificação do registro afetado.
+- Uma tarefa semelhante recebe pistas com origem rastreável e passa pelos próprios aceites antes da aprovação.
+- Uma comparação de rodadas equivalentes mostra o efeito da seleção na quantidade de contexto, nas chamadas ao agente e no resultado dos aceites.
+
+### MEL-04.1 · Fatiar o contexto do agente de forma determinística
+
+**Objetivo.** Enviar ao agente os trechos pertinentes à tarefa e à falha observada, preservando os critérios de aceite e as restrições da etapa. Referência de origem disponível no arquivo local `especifica_o_montagem_de_contexto_em_3_camadas_v3_zero_depend_ncias.md`.
+
+Hoje o EvoHarness monta um prompt novo por chamada e inclui arquivos de contexto a partir do início, com truncamento por caracteres. A proposta usa os arquivos selecionados pela tarefa e, quando disponível, pela memória de MEL-04. [Montagem atual](../core/context.py)
+
+**Escopo inicial**
+
+- Oferecer o fatiamento como opção para qualquer fonte de tarefas. Incluir cabeçalho e janela de linhas em torno de uma localização explícita da tarefa ou do diagnóstico. Definir ordem estável para vários alvos e fallback para arquivos novos ou sem localização. Identificar cada linha com número e hash curto.
+- Garantir um teto em caracteres para o cartão completo. Preservar requisitos, restrições e critérios, seguidos pelo alvo. Sob pressão de espaço, compactar ou omitir primeiro a última falha e depois os contratos auxiliares, quando disponíveis. Subdividir quando for possível preservar critérios independentes e bloquear com diagnóstico quando o conteúdo obrigatório ainda exceder o teto.
+- Usar a stdlib no módulo de fatiamento. Avaliar a extração de funções, classes e assinaturas vizinhas por `ast` como complemento para Python. Usar janelas de linhas como opção universal e aproveitar o `fast_check` que o projeto já configura para sua tecnologia.
+- Aplicar a política de caminhos e o mascaramento ao contexto incluído no cartão. Conter leituras na raiz resolvida, bloquear arquivos sensíveis e links externos e delimitar código e logs como dados.
+
+**Critérios de conclusão**
+
+- Com os mesmos arquivos locais, configuração, tarefa e diagnóstico, duas montagens produzem cartões idênticos byte a byte. O teste cobre um alvo localizado, um arquivo novo e um alvo sem localização.
+- O teto e a ordem de compactação são verificáveis. Quando o conteúdo obrigatório excede o limite, a execução registra a subdivisão ou o bloqueio.
+- A comparação pareada usa o mesmo commit inicial, especificação, testes, modelo e ambiente e guarda evidências em um registro somente de acréscimo. Compara tamanho do cartão, tempo, chamadas e resultados dos aceites. Registra tokens como `not observable` quando o provedor não os reportar. MEL-01 fornece os vínculos com as tentativas e MEL-02 usa os registros para avaliar recorrência.
+
+**Integração posterior.** Avaliar por CLI o suporte a `read_range`, com limite por chamada e por passo, e a edição ancorada. Fazer cumprir os limites também nas ferramentas nativas do agente quando a integração oferecer leitura e escrita mediadas. Validar a revisão do arquivo ou o digest do intervalo inteiro antes da escrita. Para dar retorno imediato ao agente, avaliar validadores declarados pelo projeto ou fornecidos pelo adaptador, com escopo por arquivo ou grupo de arquivos. Reutilizar ferramentas já disponíveis no projeto, como `node --check` para JavaScript, e usar parsers da stdlib quando aplicáveis. Se a CLI não oferecer retorno na mesma sessão, usar o `fast_check` após a chamada do agente. Registrar quando a checagem não estiver disponível. Os aceites continuam independentes dessas verificações.
+
+A MEL-11 investiga como serializar o contexto selecionado por MEL-04.1 sem perder requisitos ou evidências.
+
+### MEL-04.2 · Explicar o bloqueio por limite de contexto
+
+**Objetivo.** Mostrar no terminal por que a preparação do contexto bloqueou uma tarefa e como ajustar o limite.
+
+Na execução da T001 da entrega 002, o terminal exibiu `UNKNOWN_FAILURE`. O registro da tentativa identificou `context_limit`: o contexto obrigatório excedeu os 14.000 caracteres configurados e o agente não foi chamado. A melhoria se aplica à montagem atual e pode ser entregue independentemente do fatiamento de MEL-04.1.
+
+**Critérios de conclusão**
+
+- Ao exceder `max_context_chars`, `evoharness run` identifica a tarefa, informa que o bloqueio ocorreu antes da chamada ao agente e exibe o tamanho do contexto obrigatório e o limite efetivo em caracteres.
+- A mensagem indica como ajustar `--max-context-chars` e preserva o caminho do registro de execução.
+- Um teste de regressão verifica a mensagem no terminal e confirma que o agente não é chamado nesse cenário.
+
+## MEL-05 · Configurar pausa entre tarefas em lote
+
+**Objetivo.** Espaçar o início de tarefas consecutivas para reduzir a chance de atingir o limite de requisições simultâneas do provedor. A motivação é uma retentativa do agente que recebeu `max_parallel_requests`, com limite de 4 e nenhuma vaga disponível. A pausa pode ajudar quando requisições ainda estão ativas no provedor e continua sujeita à concorrência de outros clientes que usam a mesma chave.
+
+- Propor `task_delay_sec` no YAML e `--task-delay` na CLI, em segundos inteiros. Usar 30 segundos como padrão inicial e aceitar `0` para desativar. A flag prevalece na rodada e valores negativos são rejeitados.
+- Aplicar a pausa depois que uma tarefa termina e antes de iniciar a próxima, tanto em `--tasks-file` quanto em `--speckit`. As retentativas da mesma tarefa seguem a política vigente.
+- Informar a duração da espera no terminal e permitir que uma solicitação de parada interrompa a espera sem iniciar a próxima tarefa.
+
+**Critérios de conclusão**
+
+- Um lote de duas tarefas espera uma vez com o valor padrão ou o valor configurado. A flag pode reduzir, ampliar ou desativar a pausa definida no YAML.
+- Uma tarefa única, o final do lote, a prévia com `--plan-only` e uma execução encerrada antes da próxima tarefa não introduzem espera.
+
+## MEL-06 · Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit
+
+**Objetivo.** Permitir que um `tasks.md` mantenha checklists de conformidade e tarefas de implementação no mesmo documento.
+
+No projeto `bomber-remake`, `evoharness run --speckit --isolated --non-interactive` bloqueou antes de selecionar tarefas com a mensagem `Linha 23: checkbox sem tarefa associada.` O arquivo começava com cinco checkboxes no checklist de conformidade constitucional e depois definia as tarefas sob títulos como `#### T-032: Sistema de Bombas`. O leitor estrito exigiu que o primeiro checkbox auxiliar pertencesse a uma tarefa. [Leitor atual do Spec Kit](../adapters/speckit_batch.py)
+
+Como solução temporária, os cinco itens auxiliares foram convertidos em marcadores comuns. A prévia com `--batch-size 1 --plan-only` selecionou `T-032` após a alteração. A execução isolada também exige que o usuário guarde as alterações locais antes de iniciar a tarefa.
+
+**Critérios de conclusão**
+
+- Um teste de regressão cobre um checklist auxiliar antes da lista de tarefas. A prévia e a execução selecionam a primeira tarefa pendente elegível.
+- Os itens auxiliares ficam fora da seleção, do registro de progresso e da marcação automática de checkboxes, com o texto original preservado.
+- Um checkbox órfão dentro da lista de tarefas continua gerando diagnóstico com o número da linha. Os formatos de tarefas em lista simples e agrupada continuam aceitos.
+
+**Entrega parcial na 0.17.2.** O leitor estrito reconhece legendas de marcadores como `- [P]` e `- [Story]` como notas, inclusive o caso da linha 572 de `specs/001-blast-grid-chronos-escape/tasks.md`. A regressão cobre a leitura sem reescrever o arquivo e a rejeição de um checkbox malformado. Os critérios para checkboxes auxiliares continuam em aberto.
+
+## MEL-07 · Encaminhar dúvidas bloqueantes por hook e responder no Desktop
+
+**Objetivo.** Quando o agente encontrar uma dúvida que o impede de prosseguir na implementação, pedir uma decisão ao usuário e carregar a resposta na próxima chamada da tarefa.
+
+**Escopo inicial**
+
+- O agente declara a dúvida bloqueante em uma resposta estruturada, com a pergunta e o contexto mínimo para decidir. O EvoHarness registra a pendência com o projeto, a tarefa, a etapa e a tentativa, e suspende novas chamadas daquela tarefa enquanto aguarda a resposta.
+- Ao registrar a pendência, o EvoHarness dispara um hook configurável com um evento versionado e um identificador da dúvida. A primeira implementação usa o canal de notificação do Desktop. O usuário pode configurar outro destino ou uma integração própria sem depender da CLI do agente.
+- Ao abrir a notificação, o Desktop mostra a pergunta, o contexto relevante e um campo para o usuário responder com uma decisão, uma explicação ou uma orientação. O EvoHarness grava a resposta vinculada à dúvida e inclui seu texto no prompt novo da próxima chamada da tarefa.
+- A dúvida e a resposta persistem entre reinícios. A espera pela resposta fica fora do tempo do agente e da contagem de retentativas. O aceite da implementação continua sendo verificado pelo EvoHarness.
+
+**Critérios de conclusão**
+
+- Uma dúvida declarada pelo agente gera uma pendência e uma notificação que abre a tela da tarefa. A resposta enviada por essa tela aparece no primeiro prompt após a retomada.
+- Se o Desktop fechar ou o hook falhar, a dúvida continua disponível para consulta e resposta. Reentregar o mesmo evento mantém uma única pendência.
+- Um teste usa um hook personalizado para receber o evento. Outro confirma que a orientação persiste após reinício e permanece vinculada à tarefa e à etapa que a solicitaram.
+
+## MEL-08 · Mostrar o plano de tarefas ao montar o comando de execução
+
+**Objetivo.** Mostrar, na tela de preparação da execução, quais tarefas do Spec Kit o EvoHarness pretende executar e em que ordem.
+
+- Ao montar um comando com `--speckit`, o Desktop consulta o planejador do EvoHarness com os parâmetros da execução que está sendo preparada. A prévia usa a mesma fonte, o mesmo tamanho de lote e a mesma resolução de dependências da execução real.
+- Mostrar o ID e o título de cada tarefa na ordem planejada, com as dependências que determinam a sequência. Exibir a política do lote, explicando se ele para na primeira falha ou se segue com tarefas independentes.
+- Atualizar a prévia quando a fonte, o tamanho do lote ou a política mudar. Se a seleção estiver vazia ou o planejamento falhar, mostrar o motivo na tela.
+
+**Critérios de conclusão**
+
+- Com os mesmos parâmetros e o mesmo estado do checklist, a prévia e a execução selecionam as mesmas tarefas na mesma ordem.
+- A prévia funciona sem chamar o agente nem alterar o checklist. O usuário inicia a execução por uma ação própria na tela.
+- Um teste cobre uma dependência que muda a ordem do arquivo e outro confirma que alterar o tamanho do lote atualiza a seleção exibida.
+
+## MEL-09 · Guiar a implementação por critério no Spec Kit isolado
+
+Com TDD e sem um aceite explícito da tarefa, o EvoHarness percorre os critérios na ordem do checklist. Para tarefas agrupadas, transforma os itens pendentes em critérios quando o arquivo ainda não os declara. O agente cria o teste, corrige erros reportados na execução e implementa o critério depois de o EvoHarness confirmar a falha funcional. A aprovação da tarefa depende da verificação final de todos os critérios.
+
+**Evidência de validação.** Um teste de regressão exercita dois critérios com um agente simulado. O primeiro teste quebra com erro de sintaxe ou de execução. A chamada seguinte recebe o diagnóstico, corrige o teste preservado e a implementação do primeiro critério passa antes de começar o segundo. O checklist é atualizado após a validação conjunta. [Teste de execução isolada](../tests/test_isolated.py)
+
+A MEL-11 estende esse fluxo para tarefas cujos critérios ainda exigem mais de uma etapa verificável.
+
+## MEL-10 · Verificar segurança durante implementação e aceite
+
+**Objetivo.** Incorporar requisitos e verificações de segurança no próprio ciclo de implementação, teste e aprovação da tarefa.
+
+- Antes de implementar, identificar quais superfícies a alteração toca, como permissões, entradas externas, arquivos, dados sensíveis, dependências ou comunicação de rede. Registrar apenas os requisitos de segurança aplicáveis ao comportamento alterado.
+- Incluir o requisito pertinente no prompt da etapa e validá-lo com um teste independente. Por exemplo, uma mudança de permissões deve comprovar que uma operação permitida funciona e que uma operação sem autorização é recusada.
+- Reusar os testes e verificadores nativos que o projeto configurar. Registrar a origem, o comando, o resultado e a evidência por critério. Se uma verificação obrigatória falhar ou ficar inconclusiva, impedir a aprovação e levar a causa à próxima tentativa.
+
+**Critérios de conclusão**
+
+- Uma tarefa com requisito de segurança recebe instruções específicas na implementação e uma verificação própria antes da publicação.
+- Um teste de regressão comprova que a falha de um critério obrigatório bloqueia a aprovação mesmo quando a suíte funcional geral passa.
+- Uma tarefa sem requisito de segurança aplicável segue o ciclo normal, sem exigir ferramentas adicionais.
+
+## MEL-11 · Decompor tarefas e avaliar um protocolo compacto para modelos pequenos
+
+**Objetivo.** Ajudar modelos pequenos a executar uma etapa simples por chamada, com contexto suficiente para implementar e verificar o comportamento pedido. A proposta investiga um protocolo próprio com semântica independente do modelo e estratégias de serialização intercambiáveis.
+
+### Decomposição
+
+**Implementado em 0.18.0.** O [planejamento por tarefa](fluxo-de-execucao.md#planejamento-de-cada-tarefa) usa referências numéricas ao texto, mantém o contrato de origem e revalida o conjunto. A comparação entre protocolos e a análise de dependências semânticas continuam pendentes.
+
+- Partir da tarefa, dos critérios, das restrições e dos aceites já disponíveis. Quando um critério exigir várias ações, dividi-lo em etapas pequenas com objetivo observável, escopo de alteração, dependências e verificação própria.
+- Reaproveitar critérios e testes existentes e manter o vínculo entre cada etapa e seu requisito de origem. Antes de avançar, o EvoHarness valida a resposta e executa a verificação da etapa. A aprovação da tarefa original exige que todos os critérios obrigatórios continuem satisfeitos na validação final.
+- Dar ao modelo apenas a etapa atual, os trechos pertinentes e a evidência necessária para corrigir uma falha. Se uma ambiguidade mudar o resultado esperado, registrar a decisão pendente.
+
+### Formatos a comparar
+
+| Mecanismo | Uso proposto |
+| --- | --- |
+| Inglês conciso | Instruções semânticas sobre o que fazer, o que preservar e quando encerrar. |
+| Linguagem estruturada ou DSL própria | Objetivo, escopo, restrições e critérios de aceite. Usar uma gramática pequena e nomes legíveis. |
+| Pseudolinguagem compacta | Alternativa de texto estruturado para comparar custo e interpretação com uma DSL ou YAML. |
+| TOON — Token-Oriented Object Notation | Serializar listas homogêneas, como resultados de testes e inventários. O formato tabular declara os campos uma vez e permite comparar a contagem com JSON usando o tokenizer do modelo. [Repositório do TOON](https://github.com/toon-format/toon) |
+| JSON Schema | Validar a estrutura das respostas. O EvoHarness também verifica escopo, critérios e resultados com as verificações do projeto. |
+| Adaptadores por modelo | Selecionar o formato e a estratégia de serialização com evidência de comparação para o modelo configurado. |
+| Tokenizer do modelo | Medir os tokens do prompt antes da chamada, quando disponível. Registrar separadamente o consumo observado na execução, quando o provedor o expuser. |
+
+Ilustração da mesma etapa em duas notações candidatas.
+
+```yaml
+task: Implement JWT authentication
+validate:
+  - signature
+  - expiration
+invalid_token: HTTP 401
+scope: authentication module only
+```
+
+```text
+TASK: JWT auth
+CHECK: signature, expiration
+INVALID => HTTP 401
+SCOPE: auth module only
+```
+
+Exemplo de lista tabular em TOON.
+
+```text
+[3]{id,status,priority}:
+  T01,pending,high
+  T02,done,low
+  T03,pending,high
+```
+
+Evitar abreviações complexas, símbolos arbitrários e Base64 como forma de compactar prompts. Preservar informações essenciais para os aceites e testar a compreensão de cada formato no modelo que vai usá-lo.
+
+### Como medir
+
+**Métrica principal.** Tokens de entrada e saída gastos por tarefa original implementada e validada pelo EvoHarness, incluindo planejamento, testes, correções e retentativas. Em lotes, incluir no custo as chamadas de tarefas que não chegaram à aprovação e publicar também a taxa de aprovação. Se o provedor não expuser o consumo de uma chamada, registrar a medição indisponível e identificar estimativas do tokenizer como tais.
+
+**Critérios de conclusão**
+
+- Demonstrar a decomposição de uma tarefa com vários critérios, com verificação por etapa e validação final da tarefa inteira.
+- Comparar o fluxo atual com pelo menos uma representação candidata, usando os mesmos requisitos, commit base, testes, modelo e ambiente. Registrar tokens por tarefa aprovada, taxa de aprovação, chamadas, tempo e falhas de interpretação do formato.
+- Já implementado como apoio à comparação: [benchmark reproduzível de prompts](benchmark-de-prompts.md), com aceites independentes e histórico JSONL. A coleta de tokens e a comparação de representações seguem pendentes.
+- Demonstrar que os campos necessários aos aceites permanecem disponíveis em cada formato candidato. Usar os resultados para decidir quais formatos oferecer por modelo.
+
+[Diagrama do fluxo proposto](fluxo-de-execucao.md#proposta-de-decomposição-e-protocolo-compacto)
+
+## MEL-12 · Exibir as alterações feitas na migração da configuração
+
+**Objetivo.** Ao migrar o YAML de um projeto após atualizar a CLI, mostrar ao usuário exatamente o que mudou na configuração.
+
+- Em `evoharness init --migrate-config`, comparar as configurações anterior e efetivamente gravada. Exibir o caminho do YAML e listar as chaves adicionadas, alteradas e removidas. Quando for seguro mostrar os valores, apresentar o valor adicionado ou o par anterior e atual.
+- A migração atual acrescenta chaves ausentes e preserva configurações existentes. Nesse caso, informar as chaves adicionadas e deixar explícito que nenhuma foi alterada ou removida. Se nada mudar, informar que a configuração já está atualizada.
+- Preservar valores personalizados e comentários conforme o contrato da migração. Omitir valores sensíveis do resumo.
+
+**Critérios de conclusão**
+
+- Uma migração que acrescente `locale` e `max_envelope_text_chars` mostra as duas chaves e os padrões aplicados. O resumo confirma a ausência de alterações e remoções.
+- Rodar novamente sobre o mesmo YAML informa que não houve mudanças. Se a gravação falhar, a saída relata a falha, sem apresentar mudanças como concluídas.
+- Um teste compara o resumo com o YAML salvo e confirma que valores sensíveis ficam ocultos.
+
+## MEL-13 · Atingir 100% de cobertura de código e dos fluxos da CLI Python
+
+**Objetivo.** Atingir 100% de cobertura de linhas, decisões e casos especificados para a CLI Python, incluindo `harness.py`, `core/` e `adapters/`.
+
+**Medição inicial no Windows em 8 de dezembro de 2026**
+
+| Componente | Linhas | Decisões | Suíte medida |
+| --- | ---: | ---: | --- |
+| CLI e núcleo Python | 87,20% (2.978/3.415) | 75,32% (1.062/1.410) | 168 testes pytest, sem os wrappers de aceite Desktop nem instrumentação dos subprocessos. |
+| CLI e núcleo Python, com subprocessos | 88,23% (3.013/3.415) | 76,24% (1.075/1.410) | 177 testes aprovados em duas coletas combinadas. |
+
+- Medir o código de produção Python, incluindo subprocessos Python iniciados durante os testes, e registrar resultados por plataforma. O alvo considera os caminhos alcançáveis nas plataformas aplicáveis.
+- Mapear requisitos e comportamentos documentados a testes com asserções observáveis. Incluir casos simples, entradas inválidas, falhas do ambiente, retentativas, rollback, interrupção, recuperação e publicação, quando aplicáveis.
+- Conferir que cada teste valida o comportamento que justifica sua inclusão. Registrar lacunas de código e de casos para orientar a próxima etapa.
+- Para cada defeito novo da CLI ou do núcleo Python observado numa execução, adicionar à suíte Python do EvoHarness pelo menos um novo caso de regressão com evidência antes e depois da correção, conforme o guia de cobertura.
+
+[Comandos e evidência por fluxo da CLI](cobertura-cli.md)
+
+## MEL-14 · Avaliar e adaptar mecanismos portáveis do ECC
+
+O EvoHarness mantém a decisão de aprovação no orquestrador e reutiliza os runners nativos dos projetos. A tabela indica o que aproveitar do ECC e o que precisa de validação no Evo. [Repositório ECC](https://github.com/affaan-m/ECC)
+
+| Mecanismo do ECC | Adaptação para o EvoHarness | Evidência esperada |
+| --- | --- | --- |
+| TDD e verificação por fases | O Evo limita o diagnóstico isolado a `tests/`, protege aceites de outros critérios e verifica asserções em scripts Python gerados. O modelo escreve os testes no runner nativo, usando os testes existentes como referência de convenção. O experimento com contratos JSON foi retirado. | Regressões cobriram violação de escopo e falso vermelho. A conclusão dos dois critérios pelo Qwen local usando testes nativos ainda precisa de validação. [Resultados do benchmark](benchmark-de-prompts.md#evidência-com-o-qwen-local) |
+| Planos curtos e retomada de etapas | O Evo envia o critério e referências à especificação. Com `--investigate-acceptance`, registra a investigação em uma chamada separada e entrega as referências conferidas à criação do teste. O fluxo padrão envia trechos numerados de arquivos rastreados diretamente à criação do aceite. A investigação separada continua disponível para comparação. Respostas inválidas recebem uma nova tentativa com a referência rejeitada e reaproveitam o mesmo recorte. Usar MEL-04, MEL-09 e MEL-11 para a retomada. | Regressões cobrem o ciclo de falha e aprovação com o checklist original e o registro de uma dúvida real. Ainda falta validar o ciclo completo com o Qwen local no Bomber. |
+| Hooks e perfis de qualidade | Expor eventos normalizados para início, validação, bloqueio e encerramento, com extensões opcionais nos adaptadores. Integrar dúvidas e segurança com MEL-07 e MEL-10. | Hooks com erro ou timeout deixam evidência e não conseguem aprovar a própria alteração. |
+| Verificação externa, recibos e replay | Vincular contrato, revisão, árvore, comando e resultado ao diário. Reproduzir a decisão a partir do registro sem repetir ações com efeitos externos. Usar MEL-01 e MEL-02. | O replay rejeita evidência incompatível ou alterada e conserva a decisão em uma amostra válida. |
+| Memória de sessões e aprendizado | Registrar o diagnóstico por etapa, destacar padrões recorrentes e propor regras a partir de evidências. Reusar apenas orientações revisadas, com origem e recorte de aplicação. Ver MEL-02 e MEL-04. | Uma orientação ajuda em rodada compatível e não vaza para outro projeto ou critério. |
+| Controle de contexto e custo | Medir tokens quando disponíveis, preservar restrições durante recortes e comparar formatos ou modelos em cenários idênticos. O benchmark já mede tempo e chamadas. Ver MEL-01, MEL-04.1 e MEL-11. | A comparação mostra custo por tarefa aprovada, incluindo as falhas, com as mesmas entradas e aceites. |
+| Seleção de modelo | Comparar modelos por etapa e testar escalonamento após bloqueio recorrente, mantendo o contrato e o aceite. | O escalonamento melhora aprovações ou custo no mesmo conjunto de cenários, com registro do modelo efetivo. |
+| Adaptadores e diagnóstico da instalação | Reutilizar contratos comuns e testar capacidades dos adaptadores para CLI, configuração, cancelamento, escopo e telemetria. | Uma verificação local identifica o que o adaptador suporta e qual comportamento alternativo será usado. |
+| Operação autônoma e qualidade por etapas | Reaproveitar a ideia de supervisão por estado, com limite de tentativas, parada, continuidade e gatilho de revisão. Introduzir execução concorrente apenas quando dependências e isolamento forem verificáveis. | Casos de interrupção, falha repetida, reinício e dependências produzem estados e ações reproduzíveis. |
+| Segurança e proteção do ambiente | Usar evidência de escopo, filtragem de segredos e testes do executor para sustentar MEL-10. | O verificador distingue erro de ambiente, violação de escopo e reprovação funcional e preserva evidências redigidas. |
+
+[TDD](https://github.com/affaan-m/ECC/blob/main/skills/tdd-workflow/SKILL.md) · [Verificação](https://github.com/affaan-m/ECC/blob/main/skills/verification-loop/SKILL.md) · [Contratos de avaliação](https://github.com/affaan-m/ECC/blob/main/docs/architecture/eval-harness-frameworks.md) · [Adaptadores](https://github.com/affaan-m/ECC/blob/main/docs/architecture/cross-harness.md) · [Operação, hooks e seleção de modelo](https://github.com/affaan-m/ECC/blob/main/CHANGELOG.md)
+
+**Aplicado ao fluxo de aceite.** O Evo informa o comando do runner, pode interromper o agente durante uma alteração fora do escopo e confere o teste descoberto mesmo quando a resposta termina sem envelope legível. Regressões cobrem saída sem asserção, bloqueio explícito, escrita fora do escopo, cancelamento da sessão OpenCode e preservação da implementação parcial entre tentativas e reparo de testes que passavam ao simular a implementação ou gravar o resultado esperado de testes que chamavam uma operação ausente e de cenários com falha incondicional no final. [Fluxo e diagramas](fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
+
+**Critérios de conclusão**
+
+- A medição reproduzível comprova 100% de cobertura de código de produção no escopo documentado, com os resultados de linhas e decisões identificados separadamente.
+- Cada caso especificado tem pelo menos um teste rastreável e uma evidência de execução no ambiente aplicável.
+- Os relatórios de código e de casos permitem identificar qual evidência falta quando algum dos critérios deixa de ser atendido.
+
+## MEL-15 · Orientar a recuperação de execuções no Desktop sem LLM
+
+Ao reabrir uma execução interrompida ou parcial, o Desktop deve explicar o que já entrou no Git, o que segue na worktree da tarefa e o que impede a próxima ação. A orientação deve funcionar offline, com regras determinísticas sobre o diário local, a versão da CLI e o estado do Git.
+
+- Mostrar a fase interrompida, o último critério aprovado, a causa registrada e os commits integrados. Exibir separadamente os checkboxes atualizados no checkout principal e os arquivos preservados na worktree da tarefa.
+- Indicar se a CLI instalada permite retomar a execução atual. Se a retomada estiver indisponível, explicar por quê, oferecer acesso à worktree preservada e orientar o início de uma nova rodada limitada à tarefa pendente.
+- Se somente o checklist das tarefas aprovadas estiver sem commit, mostrar o diff e orientar o registro dessas marcações antes de iniciar um novo lote. Conferir a base e o checklist antes de sugerir um commit, pois a mudança de `HEAD` pode impedir uma retomada válida.
+- Preservar alterações locais. Qualquer commit ou descarte exige uma ação explícita do usuário.
+
+**Critério de conclusão.** Um teste do Desktop reproduz o caso observado na 0.17.1. T-001, T-002 e T-010 têm commits integrados e checkboxes locais. T-011 está em `interrupted` durante `test_first`, com alterações preservadas. Sem acesso a um LLM, o Desktop explica por que `--resume` está indisponível, mostra a evidência e orienta uma nova execução sem perder trabalho. Outro caso cobre uma retomada válida antes de qualquer commit manual no checklist.
+
+
+## MEL-16 · Revalidar candidatas entre execuções isoladas
+
+Uma execução nova podia repetir o planejamento e perder o benefício do trabalho já produzido. A versão `0.20.0` [revalida a candidata](fluxo-de-execucao.md#reaproveitamento-entre-execuções) antes de chamar o agente. A suíte `tests/test_candidate_reuse.py` cobre conclusão sem chamadas, correção parcial, avanço de critério e rejeição de candidatas incompatíveis. A MEL-19 poderá usar essa origem para comparar estratégias de recuperação.
+
+## MEL-17 · Avaliar decomposição semântica pelo agente
+
+Experimentar permitir que o agente formule unidades menores com objetivos observáveis e dependências, além de agrupar trechos numerados. Exigir vínculo com os critérios originais e rejeitar omissões ou requisitos inventados. Comparar chamadas, tokens e tarefas aprovadas na mesma base antes de decidir.
+
+## MEL-18 · Avaliar validação por tipo de tarefa
+
+A versão `0.21.0` acrescenta [controles para entradas textuais](fluxo-de-execucao.md#aceite-de-entradas-textuais-existentes) de configuração e documentação. A T004 mostrou que pedir para ignorar configurações estáticas podia excluir o próprio objeto da tarefa. O prompt agora distingue o artefato solicitado e a interface de integração. Os casos de `tests/test_declarative_acceptance.py` verificam a decisão por meio da CLI e do Git. Ainda faltam controles específicos para integrações, formatos estruturados e medição de falsos resultados com modelos locais.
+
+Avaliar como selecionar evidências adequadas para configuração, documentação, integração e comportamento executável. Preservar os critérios explícitos, usar os adaptadores e bloquear quando a evidência for insuficiente. Medir aprovações indevidas e bloqueios incorretos com casos conhecidos de cada tipo.
+
+## MEL-19 · Avaliar recuperação progressiva de falhas repetidas
+
+Experimentar uma sequência de correções quando o mesmo erro persistir. Primeiro destacar a falha, depois reduzir o escopo e por fim rever o plano se houver orçamento. Preservar aceites aprovados e candidatas válidas da MEL-16. Comparar taxa de recuperação e custo por tarefa concluída com o fluxo atual, respeitando o limite de tentativas.

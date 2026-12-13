@@ -1,0 +1,167 @@
+"""Select and validate repository evidence for acceptance investigation."""
+
+import re
+from collections import Counter
+from pathlib import Path
+
+from adapters.task_acceptance import node_reference_locations
+from core.internal_tasks import extract_envelope
+from core.redaction import redact
+
+
+def _terms(text: str) -> set[str]:
+    split_identifiers = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
+    words = set(re.findall(r"[^\W\d_]{4,}", split_identifiers.casefold()))
+    return words | {word[:-1] for word in words if len(word) > 4}
+
+
+def select_investigation_excerpts(
+    repo: Path, paths: list[str], query: str, *, node_reference: str = "",
+) -> list[dict]:
+    """Find bounded excerpts, then look for shared identifiers in nearby files."""
+    weights: Counter[str] = Counter()
+    for line in query.splitlines():
+        weights.update(_terms(line))
+    terms = set(weights)
+    if not terms:
+        return []
+    document_frequency: Counter[str] = Counter()
+    files = {}
+    matches = {}
+    root = repo.resolve()
+    ordered_paths = list(dict.fromkeys([node_reference, *paths])) if node_reference in paths else paths
+    for name in ordered_paths[:256]:
+        relative = Path(name)
+        if (
+            relative.suffix.casefold() in {".md", ".rst"}
+            or any(part.startswith(".") or part.casefold() in {"specs", "docs"} for part in relative.parts)
+        ):
+            continue
+        try:
+            path = (root / relative).resolve()
+            if not path.is_relative_to(root) or not path.is_file() or path.stat().st_size > 65536:
+                continue
+            content = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeError):
+            continue
+        if "\0" in content:
+            continue
+        lines = content.splitlines()
+        files[name] = lines
+        hits = [(index, terms & _terms(line)) for index, line in enumerate(lines)]
+        hits = [(index, found) for index, found in hits if found]
+        if hits:
+            matches[name] = hits
+            document_frequency.update(set.union(*(found for _, found in hits)))
+
+    def score(line: str, found: set[str]) -> tuple[float, float, float]:
+        identifiers = _terms(" ".join(
+            token for token in re.findall(r"\b[A-Za-z][A-Za-z0-9_]*\b", line)
+            if re.search(r"[a-z][A-Z]|_", token)
+        ))
+        weights_by_frequency = [weights[word] / document_frequency[word] for word in sorted(found)]
+        direct = max((weights[word] / document_frequency[word] for word in found & identifiers), default=0)
+        return direct, max(weights_by_frequency), sum(weights_by_frequency)
+
+    ranked = []
+    for name, hits in matches.items():
+        index, found = max(hits, key=lambda hit: score(files[name][hit[0]], hit[1]))
+        direct, strongest, total = score(files[name][index], found)
+        ranked.append((-direct, -strongest, -total, name, index))
+    primary = [(name, index) for _, _, _, name, index in sorted(ranked)[:3]]
+
+    def window(name: str, index: int) -> list[str]:
+        return files[name][max(0, index - 3):index + 12]
+
+    identifiers = {
+        identifier
+        for name, index in primary
+        for identifier in re.findall(r"""['"`]([A-Za-z][\w.-]{3,48})['"`]""", "\n".join(window(name, index)))
+    }
+    related = []
+    if identifiers:
+        pattern = re.compile(r"""['"`](""" + "|".join(map(re.escape, sorted(identifiers))) + r""")['"`]""")
+        selected = {name for name, _ in primary}
+        shared_frequency: Counter[str] = Counter()
+        for name, lines in files.items():
+            if name in selected:
+                continue
+            file_matches = []
+            for index, line in enumerate(lines):
+                found = set(pattern.findall(line))
+                if found:
+                    file_matches.append((index, found))
+            if file_matches:
+                shared_frequency.update(set.union(*(found for _, found in file_matches)))
+                related.extend((name, index, found) for index, found in file_matches)
+        ranked_related = sorted(
+            (-sum(1 / shared_frequency[token] for token in sorted(found)), name, index)
+            for name, index, found in related
+        )
+        related = []
+        for _, name, index in ranked_related:
+            if name not in selected:
+                selected.add(name)
+                related.append((name, index))
+                if len(related) == 2:
+                    break
+
+    excerpts = []
+    anchored = node_reference_locations(root, node_reference, files) if node_reference else []
+    for name, index in anchored or [*primary, *related]:
+        original = window(name, index)
+        lines = redact("\n".join(original)).split("\n")
+        if len(lines) != len(original):
+            continue
+        excerpts.append({"path": name, "start_line": max(0, index - 3) + 1, "lines": [line[:180] for line in lines]})
+    return excerpts
+
+
+def parse_investigation(output: str, repo: Path) -> dict:
+    result = extract_envelope(output) or {}
+    status = result.get("status")
+    references = result.get("references")
+    if status not in ("ready", "missing_contract") or not isinstance(references, list) or not 1 <= len(references) <= 4:
+        raise ValueError("A investigação precisa informar a decisão e de uma a quatro referências.")
+
+    evidence = []
+    root = repo.resolve()
+    for reference in references:
+        if not isinstance(reference, dict):
+            raise ValueError("Referência inválida na investigação.")
+        name, line = reference.get("path"), reference.get("line")
+        if not isinstance(name, str) or not name or type(line) is not int or line < 1:
+            raise ValueError("A referência precisa conter um caminho e uma linha positiva.")
+        citation = f"{redact(' '.join(name.split()))[:200]}:{line}"
+        relative = Path(name)
+        if relative.anchor:
+            raise ValueError(f"Referência rejeitada ({citation}). Use um caminho relativo à worktree.")
+        path = (root / relative).resolve()
+        if not path.is_relative_to(root) or any(
+            part.casefold() in {".git", ".harness"} for part in path.relative_to(root).parts
+        ) or not path.is_file() or path.stat().st_size > 1_000_000:
+            raise ValueError(f"Referência rejeitada ({citation}). Use um arquivo de texto existente na worktree.")
+        try:
+            lines = path.read_text(encoding="utf-8").splitlines()
+        except UnicodeError as exc:
+            raise ValueError(f"Referência rejeitada ({citation}). O arquivo precisa ser texto UTF-8.") from exc
+        if line > len(lines) or not lines[line - 1].strip():
+            raise ValueError(f"Referência rejeitada ({citation}). Indique uma linha existente com conteúdo.")
+        evidence.append({
+            "path": path.relative_to(root).as_posix(),
+            "line": line,
+            "excerpt": redact(lines[line - 1].strip())[:240],
+        })
+
+    def required(field: str) -> str:
+        value = result.get(field)
+        if not isinstance(value, str) or not value.strip() or len(value) > 320:
+            raise ValueError(f"Campo obrigatório ou longo demais na investigação: {field}.")
+        return redact(" ".join(value.split()))
+
+    data = {"status": status, "references": evidence}
+    if status == "ready":
+        data.update(entry_point=required("entry_point"), expected_effect=required("expected_effect"))
+    else:
+        data["missing_contract"] = required("missing_contract")
+    return data

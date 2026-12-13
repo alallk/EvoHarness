@@ -14,10 +14,13 @@ build/
 dist/
 *.egg-info/
 .eggs/
+target/
+
 
 # Pytest / Coverage
 .pytest_cache/
 .coverage
+.coverage.*
 htmlcov/
 
 # EvoHarness runtime telemetry & local config
@@ -31,3 +34,5 @@ evoharness_prompt_*.md
 .vscode/
 .DS_Store
 Thumbs.db
+opencode.json
+*.json.bak

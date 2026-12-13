@@ -25,6 +25,8 @@ class AcceptanceCriterion:
     origin: SourceReference | None = None
     required: bool = True
     human_review: bool = False
+    interface: str = ""
+    observable: str = ""
 
 
 @dataclass(frozen=True)
@@ -90,11 +92,13 @@ class RunConfig:
     <param name="max_log_lines">Limite de linhas mantidas ao sanitizar saídas de erro.</param>
     <param name="max_context_chars">Orçamento máximo de caracteres permitidos no prompt montado.</param>
     <param name="timeout_sec">Tempo limite em segundos para comandos shell e execução do agente.</param>
+    <param name="validation_timeout_sec">Limite independente por verificação. Ausente, herda timeout_sec.</param>
     <param name="auto_commit">Indica se deve criar checkpoint Git automaticamente ao passar.</param>
     <param name="rollback_on_fail">Indica se deve reverter alterações não commitadas após falha total.</param>
     """
 
     agent_cmd: str = ""
+    test_agent_cmd: str = ""
     fast_check: str = ""
     verify_suite: str = ""
     rules_files: list[str] = field(default_factory=list)
@@ -102,6 +106,7 @@ class RunConfig:
     max_log_lines: int = 60
     max_context_chars: int = 32000
     timeout_sec: int = 180
+    validation_timeout_sec: int | None = None
     auto_commit: bool = True
     rollback_on_fail: bool = True
     max_restarts: int = 3
@@ -116,6 +121,10 @@ class RunConfig:
     agent_restart: bool = False
     max_agent_restarts: int = 1
     max_internal_tasks: int = 3
+    max_envelope_text_chars: int = 500
+    reuse_candidate: bool = True
+    decompose: bool = False
+    investigate_acceptance: bool = False
 
 
 @dataclass
@@ -150,8 +159,15 @@ class AttemptRecord:
     timestamp_utc: str = ""
     tree: str = ""
     agent_called: bool = True
+    validated_without_envelope: bool = False
+    existing_behavior: bool = False
+    permission_denials: int = 0
     task_id: str = ""
     internal_task: dict[str, str] | None = None
+    decomposition: dict | None = None
+    investigation: dict | None = None
+    investigation_context: list[dict] | None = None
+    acceptance_context: list[dict] | None = None
 
 
 @dataclass
@@ -173,6 +189,7 @@ class TaskResult:
     attempts: list[AttemptRecord] = field(default_factory=list)
     diagnosis: str = ""
     restarts: int = 0
+    reused_from: str = ""
     preflight_durations_sec: dict[str, float] = field(default_factory=dict)
     acceptance_cmd: str = ""
     contract: Task | None = None

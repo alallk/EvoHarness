@@ -15,6 +15,7 @@ from uuid import uuid4
 from core.harness_files import cleanup_candidates, write_snapshot
 from core.models import AttemptRecord, RunConfig, TaskResult
 from core.redaction import redact_fields
+from core.release import package_version
 
 
 def classify_failure(attempts: list[AttemptRecord]) -> str:
@@ -29,7 +30,7 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
     if not attempts:
         return "NO_ATTEMPTS"
 
-    if len(attempts) == 1 and attempts[0].passed:
+    if all(attempt.passed for attempt in attempts):
         return ""
 
     if attempts[-1].passed:
@@ -39,7 +40,17 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
     last_fail = failed_attempts[-1]
     err = last_fail.error_output.lower()
 
-    if "timeout:" in err:
+    if last_fail.stage_failed == "agent_format":
+        return "AGENT_FORMAT_ERROR"
+    if last_fail.stage_failed == "repeated_acceptance_scope":
+        return "REPEATED_ACCEPTANCE_SCOPE"
+    if last_fail.stage_failed == "acceptance_not_delivered":
+        return "INCONCLUSIVE_ACCEPTANCE"
+    if last_fail.stage_failed == "agent_scope" and last_fail.agent_exit_code == 125:
+        return "ACCEPTANCE_SCOPE_CHANGED"
+    if last_fail.stage_failed == "agent_scope":
+        return "AGENT_SCOPE_ERROR"
+    if last_fail.stage_failed == "agent_timeout" or "timeout:" in err:
         return "TIMEOUT_EXCEEDED"
 
     if last_fail.stage_failed == "agent":
@@ -60,11 +71,12 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
 def _completion_mode(result: TaskResult) -> str | None:
     if result.status != "PASSED":
         return None
-    if not result.attempts:
+    if not any(a.phase != "planning" for a in result.attempts):
         return "preflight" if result.preflight_durations_sec else None
     if result.attempts[-1].agent_exit_code == 124:
         return "after_timeout"
-    return "after_retry" if sum(attempt.phase == "implementation" for attempt in result.attempts) > 1 else "agent"
+    implementation_steps = [attempt.task_id for attempt in result.attempts if attempt.phase == "implementation"]
+    return "after_retry" if len(implementation_steps) > len(set(implementation_steps)) else "agent"
 
 
 class TelemetryStore:
@@ -77,9 +89,13 @@ class TelemetryStore:
     <param name="log_rel_path">Caminho relativo do arquivo de telemetria.</param>
     """
 
-    def __init__(self, repo_path: Path, log_rel_path: str = ".harness/run_log.json"):
+    def __init__(
+        self, repo_path: Path, log_rel_path: str = ".harness/run_log.json", *,
+        desktop_run_id: str | None = None,
+    ):
         self.repo_path = Path(repo_path)
         self.log_path = self.repo_path / log_rel_path
+        self.desktop_run_id = desktop_run_id
 
     def save_run(self, config: RunConfig, results: list[TaskResult]) -> Path:
         """
@@ -98,7 +114,8 @@ class TelemetryStore:
         passed = sum(1 for r in results if r.status == "PASSED")
         first_try = sum(
             1 for r in results
-            if r.status == "PASSED" and sum(attempt.phase == "implementation" for attempt in r.attempts) == 1
+            if r.status == "PASSED" and any(a.phase == "implementation" for a in r.attempts)
+            and all(a.passed for a in r.attempts)
         )
         total_attempts = sum(len(r.attempts) for r in results)
         completed_by = dict.fromkeys(("preflight", "agent", "after_retry", "after_timeout"), 0)
@@ -114,6 +131,7 @@ class TelemetryStore:
 
         payload = {
             "schema_version": 1,
+            "evoharness_version": package_version(),
             "run_id": run_id,
             "timestamp_utc": timestamp.isoformat(),
             "config": asdict(config),
@@ -134,6 +152,8 @@ class TelemetryStore:
             "results": serialized_results,
         }
 
+        if self.desktop_run_id:
+            payload["desktop_run_id"] = self.desktop_run_id
         contents = json.dumps(redact_fields(payload), indent=2, ensure_ascii=False)
         if config.keep_runs:
             runs_dir = directory / "runs"

@@ -10,8 +10,11 @@ e geração do relatório JSON de telemetria.
 import json
 import subprocess
 import sys
+from datetime import datetime
+from itertools import chain, repeat
 from pathlib import Path
 from threading import Event
+from unittest.mock import Mock
 
 import pytest
 
@@ -41,21 +44,26 @@ def _init_git_repo(tmp_path: Path) -> Path:
 
 def test_progress_reports_long_stage_and_stops_at_completion(tmp_path, monkeypatch):
     monkeypatch.setattr(loop_module, "PROGRESS_INTERVAL_SEC", 0.01)
+    clock = Mock()
+    clock.now.side_effect = chain([datetime(2026, 12, 11, 17, 51, 50)], repeat(datetime(2026, 12, 11, 17, 52, 20)))
+    monkeypatch.setattr(loop_module, "datetime", clock)
     heartbeat = Event()
     messages = []
 
     def report(message):
         messages.append(message)
-        if "em andamento" in message:
+        if len(messages) == 3:
             heartbeat.set()
 
     loop = OrchestratorLoop(tmp_path, RunConfig(), progress=report)
 
-    with loop._report_stage("Executando agente"):
+    stage = loop._activity("T01-C01", "Criando aceite | Executando agente")
+    with loop._report_stage(stage):
         assert heartbeat.wait(timeout=2)
 
-    assert messages[0] == "Executando agente"
-    assert messages[1].startswith("Executando agente (em andamento")
+    assert messages[0] == "Atividade [T01-C01] | Criando aceite | Executando agente"
+    assert messages[1].startswith("Atividade [T01-C01] | Criando aceite | 11/12/2026 17:51:50 | Executando agente (em andamento")
+    assert messages[2].startswith("Atividade [T01-C01] | Criando aceite | 11/12/2026 17:52:20 | Executando agente (em andamento")
 
 
 @pytest.mark.parametrize("repaired_exit_code", [0, 1, 2])
@@ -86,7 +94,7 @@ def test_diagnoses_inconclusive_acceptance_before_implementation(tmp_path, repai
     result = loop.run_all([task])[0]
 
     assert result.preflight_criteria_results[0].exit_code == 2
-    assert "Diagnostique por que o aceite não conseguiu executar" in prompts[0]
+    assert "Diagnose why the acceptance test could not run" in prompts[0]
     assert "Dependencia indisponivel" in prompts[0]
     assert "check.py" in prompts[0]
     assert result.attempts[0].criteria_results[0].exit_code == repaired_exit_code

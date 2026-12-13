@@ -4,6 +4,7 @@ import json
 import re
 import subprocess
 import sys
+from contextlib import contextmanager
 from dataclasses import asdict, replace
 from datetime import datetime, timezone
 from fnmatch import fnmatchcase
@@ -14,10 +15,15 @@ from uuid import uuid4
 
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
+from core.candidates import previous_runs, restore_candidate
+from core.decomposition import planned_criteria
 from core.harness_files import write_snapshot
-from core.loop import OrchestratorLoop
-from core.models import AcceptanceCriterion, CriterionEvidence, RunConfig, SourceReference, Task, TaskResult
+from adapters.speckit_batch import SpecKitProgress
+from core.loop import ORIGINAL_CHECKOUT_CHANGED, OriginalCheckoutChanged, OrchestratorLoop
+from core.locale import execution_status, tr
+from core.models import AcceptanceCriterion, AttemptRecord, CriterionEvidence, RunConfig, SourceReference, Task, TaskResult
 from core.redaction import redact, redact_fields
+from core.release import package_version
 
 
 def git(repo: Path, *args: str) -> str:
@@ -29,24 +35,77 @@ def git(repo: Path, *args: str) -> str:
     return result.stdout
 
 
+class DirtyWorktreeError(ValueError):
+    def __init__(self, branch: str, changes: list[str]):
+        super().__init__(tr("A árvore de trabalho do Git está suja (há alterações locais).",
+                            "The Git worktree has local changes."))
+        self.branch = branch
+        self.changes = changes
+
+
 def original_state(repo: Path, *, source: str = "") -> tuple[str, str]:
     root = Path(git(repo, "rev-parse", "--show-toplevel").strip()).resolve()
     if root != repo.resolve():
-        raise ValueError("A execução isolada exige a raiz do repositório Git.")
+        raise ValueError(tr("A execução isolada exige a raiz do repositório Git.", "Isolated runs require the Git repository root."))
     branch = git(repo, "symbolic-ref", "--short", "HEAD").strip()
     head = git(repo, "rev-parse", "HEAD").strip()
     exclusions = [":(exclude,top).harness"]
     if source:
         exclusions.append(f":(exclude,top,literal){source}")
-    if git(repo, "status", "--porcelain", "--untracked-files=all", "--", ".", *exclusions):
-        raise ValueError("A árvore de trabalho tem alterações locais. Commit ou guarde as alterações antes de executar.")
+    changes = git(
+        repo, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all", "--", ".", *exclusions,
+    ).splitlines()
+    if changes:
+        raise DirtyWorktreeError(branch, changes)
     return branch, head
+
+
+def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, str], str]:
+    for execution_id, previous in previous_runs(journal, current):
+        if previous.get("decomposition") != current.get("decomposition"):
+            continue
+        if previous.get("transition") == "completed":
+            return {}
+        feedback = {}
+        seen = set()
+        attempts = previous.get("attempts", [])
+        if not isinstance(attempts, list):
+            continue
+        for attempt in reversed(attempts):
+            if not isinstance(attempt, dict):
+                continue
+            key = (attempt.get("task_id"), attempt.get("phase"))
+            if not isinstance(key[0], str) or key[1] not in ("test_first", "diagnostic", "implementation"):
+                continue
+            if key in seen:
+                continue
+            seen.add(key)
+            error = attempt.get("error_output")
+            if not attempt.get("passed") and attempt.get("stage_failed") and isinstance(error, str) and error.strip():
+                if (
+                    key[1] == "test_first" and attempt.get("agent_exit_code") == 124
+                    and error.strip() == "O novo teste está inconclusivo. Nenhuma asserção reconhecida no diff."
+                ):
+                    error = (
+                        "Acceptance test authoring timed out before producing a recognized assertion. "
+                        "Start with the smallest runnable scenario that fails on the required behavior."
+                    )
+                feedback[key] = (
+                    f"Evidence from the previous isolated run ({execution_id}). "
+                    "The new worktree starts at the base commit without the previous diff. "
+                    "Use the diagnostic below to address the cause before retrying.\n"
+                    f"{redact(error).strip()[:1600]}"
+                )
+        if seen:
+            return feedback
+    return {}
 
 
 class IsolatedLoop(OrchestratorLoop):
     def __init__(
         self, repo: Path, config: RunConfig, *, prepare_source=None, publish_source=None, review=None,
-        source: str = "", recovered: tuple[str, dict] | None = None, **kwargs,
+        source: str = "", recovered: tuple[str, dict] | None = None,
+        implementation_history: list[AttemptRecord] | None = None, **kwargs,
     ):
         super().__init__(repo, config, **kwargs)
         self.prepare_source = prepare_source
@@ -54,10 +113,10 @@ class IsolatedLoop(OrchestratorLoop):
         self.review = review
         self.original_branch, self.expected_head = original_state(repo, source=source)
         self.recovered = recovered
+        self.implementation_history = implementation_history
 
     def execute_task(self, task: Task) -> TaskResult:
         repo = self.repo_path
-        # Checkboxes atualizados pelo próprio lote podem sujar apenas sua fonte.
         branch = git(repo, "symbolic-ref", "--short", "HEAD").strip()
         base = git(repo, "rev-parse", "HEAD").strip()
         if (branch, base) != (self.original_branch, self.expected_head):
@@ -68,13 +127,17 @@ class IsolatedLoop(OrchestratorLoop):
         journal = repo / ".harness" / "state" / f"{execution_id}.json"
         for directory in (journal.parent, worktree.parent):
             if directory.resolve() != directory:
-                raise ValueError(f"Diretório de execução fora de .harness: {directory}")
+                raise ValueError(tr(f"Diretório de execução fora de .harness: {directory}", f"Execution directory is outside .harness: {directory}"))
         journal.parent.mkdir(parents=True, exist_ok=True)
         worktree.parent.mkdir(parents=True, exist_ok=True)
         task_source = Path(task.origin.path) if task.origin and not self.prepare_source else None
         source_digest = sha256(task_source.read_bytes()).hexdigest() if task_source and task_source.is_file() else ""
+        checklist = Path(task.protected_files[0]) if self.prepare_source else None
+        checklist_path = checklist.relative_to(repo).as_posix() if checklist else ""
+        checklist_contents = checklist.read_bytes() if checklist else None
         state = self.recovered[1] if self.recovered else {
             "schema_version": 1, "policy_version": 1, "prompt_version": 1,
+            "evoharness_version": package_version(),
             "task": asdict(task), "original_branch": branch, "base": base,
             "task_branch": task_branch, "worktree": str(worktree), "source_sha256": source_digest,
             "config": asdict(self.config),
@@ -83,11 +146,34 @@ class IsolatedLoop(OrchestratorLoop):
         if not self.recovered:
             state["config_sha256"] = sha256(json.dumps(state["config"], sort_keys=True).encode()).hexdigest()
             state["task_sha256"] = sha256(json.dumps(state["task"], sort_keys=True).encode()).hexdigest()
+        previous_feedback = {} if self.recovered or self.config.decompose else _previous_attempt_feedback(journal, state)
+
+        def save_execution_plan():
+            state["execution_plan"] = [
+                {"id": f"P{i:02}", "objective": redact(c.description), "obligations": [c.id],
+                 "expected_paths": task.allowed_paths or task.context_files,
+                 "verification": [{"id": c.id, "command": c.acceptance_cmd,
+                                   "mechanism": "human" if c.human_review else "executable"}]}
+                for i, c in enumerate(isolated_task.acceptance_criteria(), 1)
+            ]
 
         def record(transition: str, **fields) -> None:
             attempt = fields.pop("attempt", None)
             if attempt is not None:
                 state.setdefault("attempts", []).append(asdict(attempt))
+                if attempt.decomposition is not None:
+                    state["decomposition"] = attempt.decomposition
+                    state["plan_sha256"] = sha256(json.dumps(attempt.decomposition, sort_keys=True).encode()).hexdigest()
+                    worker.previous_feedback = _previous_attempt_feedback(journal, state)
+                    save_execution_plan()
+            cancellation = fields.pop("agent_cancellation", None)
+            if cancellation is not None:
+                state.setdefault("agent_cancellations", []).append({
+                    "attempt": state.get("attempt_number"),
+                    "phase": state.get("phase"),
+                    "status": cancellation,
+                    "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                })
             state.update(fields, transition=transition)
             persisted = {**state, "task": redact_fields(state["task"]), "config": redact_fields(state["config"])}
             for key in ("result", "reason", "attempts", "decisions", "question"):
@@ -96,19 +182,52 @@ class IsolatedLoop(OrchestratorLoop):
             write_snapshot(journal, json.dumps(persisted, ensure_ascii=False, indent=2))
 
         def publish_status(status: str, reason: str, action: str, evidence: str) -> None:
-            self._report(redact(
-                f"Estado: {status}\nCausa / Resumo: {reason}\n"
-                f"Branch / Arquivos: {branch}; tarefa {task_branch}; {worktree}\n"
-                f"Evidências / Pendências: {evidence}\nPróxima ação: {action}"
-            ))
+            self._report(redact(execution_status(
+                status, reason, tr(f"{branch}; tarefa {task_branch}; {worktree}", f"{branch}; task {task_branch}; {worktree}"),
+                evidence, action,
+            )))
 
         def blocked(result: TaskResult, reason: str) -> TaskResult:
             record(state["transition"], blocked=True, reason=reason, result=asdict(result))
-            publish_status("Bloqueada", reason, "Inspecione a árvore da tarefa preservada.", str(journal))
+            publish_status(tr("Bloqueada", "Blocked"), reason, tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree."), str(journal))
             return replace(result, status="BLOCKED", diagnosis=reason)
+
+        def check_checkout() -> None:
+            changes = []
+            try:
+                if original_state(repo, source=checklist_path) != (branch, base):
+                    changes.append(tr("A branch ou o commit mudou.", "The branch or commit changed."))
+            except DirtyWorktreeError as error:
+                changes.extend(error.changes)
+            except (OSError, RuntimeError, ValueError) as error:
+                changes.append(tr(f"Git não conseguiu verificar o checkout: {error}",
+                                  f"Git could not verify the checkout: {error}"))
+            if checklist and (not checklist.is_file() or checklist.read_bytes() != checklist_contents):
+                changes.append(f" M {checklist_path}")
+            if changes:
+                raise OriginalCheckoutChanged(changes)
+
+        @contextmanager
+        def guard_checkout():
+            check_checkout()
+            try:
+                yield
+            finally:
+                check_checkout()
+
+        def checkout_blocked(error: OriginalCheckoutChanged, result: TaskResult) -> TaskResult:
+            reason = redact(f"{error}\n" + "\n".join(error.changes))
+            result = replace(result, status="BLOCKED", diagnosis=ORIGINAL_CHECKOUT_CHANGED)
+            record("blocked", reason=reason, result=asdict(result),
+                   original_checkout_changes=redact_fields(error.changes), validation_pending=False)
+            publish_status(tr("Bloqueada", "Blocked"), reason,
+                           tr("Revise as alterações no checkout principal antes de executar novamente.",
+                              "Review the original checkout changes before running again."), str(journal))
+            return result
 
         if not self.recovered:
             record("creating_worktree")
+            self._report(self._activity(task.id, tr("Criando a worktree da tarefa", "Creating the task worktree")))
             git(repo, "worktree", "add", "-b", task_branch, str(worktree), base)
         record("executing")
 
@@ -127,6 +246,7 @@ class IsolatedLoop(OrchestratorLoop):
         )
         worker_config = replace(
             self.config, auto_commit=False,
+            rules_files=[relocate(name) for name in self.config.rules_files],
             max_agent_restarts=max(0, self.config.max_agent_restarts - used_agent_restarts),
         )
         used_internal_tasks = sum(
@@ -134,14 +254,15 @@ class IsolatedLoop(OrchestratorLoop):
         )
         worker = OrchestratorLoop(
             worktree, worker_config, progress=self.progress, on_state=record,
-            used_internal_tasks=used_internal_tasks,
+            command_guard=guard_checkout,
+            used_internal_tasks=used_internal_tasks, previous_feedback=previous_feedback,
         )
         worker.learning = self.learning
         tracked = git(worktree, "ls-files", "-z").split("\0")[:-1]
         record(
             "planning",
             inventory={"tracked_files": len(tracked), "context_files": task.context_files},
-            execution_plan=[{
+            execution_plan=state.get("execution_plan") or [{
                 "id": "P01", "objective": task.objective,
                 "obligations": [criterion.id for criterion in task.acceptance_criteria()],
                 "expected_paths": task.allowed_paths or task.context_files,
@@ -153,6 +274,7 @@ class IsolatedLoop(OrchestratorLoop):
             }],
         )
         try:
+            validation_only = bool(self.recovered and state.get("validation_pending"))
             authorized = worker.verifier.allowed_commands
             if self.review and authorized is not None:
                 requested = {
@@ -163,7 +285,7 @@ class IsolatedLoop(OrchestratorLoop):
                 for command in sorted(requested - authorized):
                     question = "Autorizar este comando de aceite para a tarefa atual? " + command
                     record("awaiting_exception", question=question)
-                    publish_status("Pausada", "Comando ausente da allowlist.", "Aprove ou recuse o comando.", command)
+                    publish_status(tr("Pausada", "Paused"), tr("Comando ausente da allowlist.", "Command is missing from the allowlist."), tr("Aprove ou recuse o comando.", "Approve or deny the command."), command)
                     accepted = self.review(redact(question))
                     state.setdefault("decisions", []).append({
                         "command": command, "question": question, "accepted": accepted,
@@ -172,41 +294,88 @@ class IsolatedLoop(OrchestratorLoop):
                     record("exception_reviewed")
                     if accepted:
                         authorized.add(command)
-            result = worker.execute_task(isolated_task)
+            if validation_only:
+                paths = (
+                    worker.verifier.changed_paths(base, worker.verifier.snapshot_tree())
+                    if isolated_task.source_format == "speckit" else None
+                )
+                if isolated_task.auto_acceptance and not isolated_task.acceptance_cmd and not isolated_task.criteria:
+                    isolated_task.acceptance_cmd = worker._discover_acceptance(task.id, paths=paths)
+                isolated_task.criteria = [
+                    replace(criterion, acceptance_cmd=worker._discover_acceptance(f"{task.id}-{criterion.id}", paths=paths))
+                    if not criterion.human_review and not criterion.acceptance_cmd else criterion
+                    for criterion in isolated_task.criteria
+                ]
+                result = TaskResult(task.id, task.title, "PASSED", contract=isolated_task)
+            elif self.implementation_history is not None:
+                result = worker.execute_task(isolated_task, implementation_history=self.implementation_history)
+            else:
+                candidate = None
+                if not self.recovered and self.config.reuse_candidate:
+                    candidate = restore_candidate(worker, isolated_task, journal, state)
+                if candidate:
+                    isolated_task = candidate.task
+                    worker.reused_from = candidate.execution_id
+                    worker.previous_feedback = {}
+                    save_execution_plan()
+                    worker.reused_commands = candidate.commands
+                    if task.id in candidate.commands:
+                        isolated_task.acceptance_cmd = candidate.commands[task.id]
+                    self._report(self._activity(task.id, tr(
+                        f"Revalidando candidata da execução {candidate.execution_id}",
+                        f"Revalidating candidate from run {candidate.execution_id}",
+                    )))
+                    if candidate.plan is not None:
+                        state["decomposition"] = candidate.plan
+                        state["plan_sha256"] = sha256(json.dumps(candidate.plan, sort_keys=True).encode()).hexdigest()
+                    record("revalidating", reused_from=candidate.execution_id, checkpoint=candidate.tree,
+                           reused_tests=candidate.tests)
+                result = worker.execute_task(isolated_task)
+                if candidate:
+                    result.reused_from = candidate.execution_id
+            check_checkout()
         except KeyboardInterrupt:
             result = self._interrupted_task(task)
+        except OriginalCheckoutChanged as error:
+            return checkout_blocked(error, TaskResult(task.id, task.title, "BLOCKED", error.attempts, contract=task))
         except (OSError, ValueError, RuntimeError) as error:
             return blocked(TaskResult(task.id, task.title, "BLOCKED", contract=task), str(error))
         if result.status == "INTERRUPTED":
             result = replace(result, contract=task)
             record("interrupted", reason=result.diagnosis, result=asdict(result))
-            publish_status("Interrompida", result.diagnosis, "Inspecione a árvore da tarefa preservada.", str(journal))
+            publish_status(tr("Interrompida", "Interrupted"), result.diagnosis, tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree."), str(journal))
             return result
         record("validating", result=asdict(result))
         if result.status != "PASSED":
             reason = result.diagnosis or "As verificações da tarefa ficaram pendentes."
             if git(worktree, "status", "--porcelain"):
                 result = replace(result, status="PARTIAL", diagnosis=reason)
-                record("partial", reason=reason, result=asdict(result), checkpoint=worker.verifier.snapshot_tree())
-                publish_status("Parcial", reason, "Inspecione o trabalho preservado.", str(journal))
+                pending = reason == "VALIDATION_TIMEOUT"
+                record("partial", reason=reason, result=asdict(result),
+                       checkpoint=worker.verifier.snapshot_tree(), validation_pending=pending)
+                action = tr(f"Repita o aceite com evoharness run --resume {execution_id}.",
+                            f"Retry acceptance with evoharness run --resume {execution_id}.") if pending else (
+                    tr("Inspecione o trabalho preservado.", "Inspect the preserved work.")
+                )
+                publish_status(tr("Parcial", "Partial"), reason, action, str(journal))
                 return result
             record("discarding_empty_worktree", reason=reason)
             git(repo, "worktree", "remove", str(worktree))
             git(repo, "branch", "-d", task_branch)
             record("blocked", reason=reason)
-            publish_status("Bloqueada", reason, "Resolva a pendência registrada e execute novamente.", str(journal))
+            publish_status(tr("Bloqueada", "Blocked"), reason, tr("Resolva a pendência registrada e execute novamente.", "Resolve the reported issue and run again."), str(journal))
             return replace(result, status="BLOCKED", diagnosis=reason)
 
         try:
             if git(worktree, "rev-parse", "HEAD").strip() != base:
-                raise ValueError("O agente alterou o commit base da tarefa.")
+                raise ValueError(tr("O agente alterou o commit base da tarefa.", "The agent changed the task base commit."))
             expected_tree = worker.verifier.snapshot_tree()
             paths = sorted(worker.verifier.changed_paths(base, expected_tree))
             if any(
                 any(part.casefold() in (*PROTECTED_DIRECTORIES, ".harness") for part in Path(path).parts)
                 for path in paths
             ):
-                raise ValueError("O diff altera documentos ou estado reservado.")
+                raise ValueError(tr("O diff altera documentos ou estado reservado.", "The diff changes protected documents or state."))
             if task.allowed_paths:
                 outside = [
                     path for path in paths
@@ -215,14 +384,31 @@ class IsolatedLoop(OrchestratorLoop):
                 if outside:
                     raise ValueError(f"Arquivos fora do escopo autorizado: {', '.join(outside)}.")
             verification = worker._run_validation_stages(isolated_task)
-            if not verification.passed or worker.verifier.snapshot_tree() != expected_tree:
+            unchanged = worker.verifier.snapshot_tree() == expected_tree
+            if unchanged and verification.timed_out:
+                result = replace(result, status="PARTIAL", diagnosis="VALIDATION_TIMEOUT",
+                                 criteria_results=verification.criteria)
+                record("partial", reason=verification.error, result=asdict(result),
+                       checkpoint=expected_tree, validation_pending=True)
+                publish_status(tr("Parcial", "Partial"), verification.error,
+                               tr(f"Repita o aceite com evoharness run --resume {execution_id}.",
+                                  f"Retry acceptance with evoharness run --resume {execution_id}."), str(journal))
+                return result
+            if unchanged and validation_only and not verification.passed:
+                result = replace(result, status="PARTIAL", diagnosis="VALIDATION_FAILED",
+                                 criteria_results=verification.criteria)
+                record("partial", reason=verification.error, result=asdict(result),
+                       checkpoint=expected_tree, validation_pending=False)
+                publish_status(tr("Parcial", "Partial"), verification.error, tr("Revise a falha antes de retomar a implementação.", "Review the failure before resuming implementation."), str(journal))
+                return result
+            if not verification.passed or not unchanged:
                 raise ValueError(verification.error or "A validação modificou a árvore candidata.")
             for criterion in isolated_task.criteria:
                 if not criterion.human_review:
                     continue
                 question = f"[{criterion.id}] {criterion.description}"
                 record("awaiting_review", tree=expected_tree, question=question)
-                publish_status("Pausada", question, "Revise a árvore candidata e registre a decisão.", expected_tree)
+                publish_status(tr("Pausada", "Paused"), question, tr("Revise a árvore candidata e registre a decisão.", "Review the candidate and record your decision."), expected_tree)
                 accepted = self.review(redact(question)) if self.review else False
                 decision = {
                     "criterion": criterion.id, "question": question, "accepted": accepted,
@@ -231,7 +417,7 @@ class IsolatedLoop(OrchestratorLoop):
                 state.setdefault("decisions", []).append(decision)
                 record("reviewed")
                 if not accepted and criterion.required:
-                    raise ValueError(f"Revisão humana não aprovada para {criterion.id}.")
+                    raise ValueError(tr(f"Revisão humana não aprovada para {criterion.id}.", f"Human review did not approve {criterion.id}."))
                 verification.criteria = [
                     CriterionEvidence(
                         evidence.criterion_id, "PASSED" if accepted else "FAILED",
@@ -240,29 +426,38 @@ class IsolatedLoop(OrchestratorLoop):
                     for evidence in verification.criteria
                 ]
             if worker.verifier.snapshot_tree() != expected_tree:
-                raise ValueError("A árvore candidata mudou durante a revisão.")
+                raise ValueError(tr("A árvore candidata mudou durante a revisão.", "The candidate tree changed during review."))
+            check_checkout()
+            publication = self.prepare_source(task) if self.prepare_source else None
+            if publication and checklist:
+                git(worktree, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", checklist_path)
+                SpecKitProgress.prepare_commit(worktree / checklist_path, task.id, checklist_contents, publication)
+                git(worktree, "--literal-pathspecs", "add", "--", checklist_path)
+                marked_tree = git(worktree, "write-tree").strip()
+                if worker.verifier.changed_paths(expected_tree, marked_tree) != {checklist_path}:
+                    raise ValueError("O commit deve acrescentar somente a marcação da tarefa aprovada.")
+                expected_tree = marked_tree
+                paths = sorted([*paths, checklist_path])
             if paths:
                 record("committing", files=paths)
+                self._report(self._activity(task.id, tr("Criando commit da tarefa", "Creating the task commit")))
                 git(worktree, "commit", "-m", f"feat(harness): [{task.id}] {task.title}")
                 if git(worktree, "rev-parse", "HEAD^{tree}").strip() != expected_tree:
-                    raise ValueError("O commit divergiu da árvore verificada.")
+                    raise ValueError(tr("O commit divergiu da árvore verificada.", "The commit differs from the verified tree."))
             candidate = git(worktree, "rev-parse", "HEAD").strip()
-            source = Path(task.protected_files[0]).relative_to(repo).as_posix() if self.prepare_source else ""
-            actual_branch, original_head = original_state(repo, source=source)
-            if actual_branch != branch:
-                raise ValueError("A branch original mudou durante a execução.")
-            if original_head != base:
-                raise ValueError("O commit da branch original mudou durante a execução.")
-            publication = self.prepare_source(task) if self.prepare_source else None
+            check_checkout()
             if source_digest and (
                 not task_source.is_file() or sha256(task_source.read_bytes()).hexdigest() != source_digest
             ):
-                raise ValueError("A fonte da tarefa mudou durante a execução.")
+                raise ValueError(tr("A fonte da tarefa mudou durante a execução.", "The task source changed during execution."))
             record("integrating", candidate=candidate, files=paths, publication=publication)
             if candidate != base:
+                self._report(self._activity(task.id, tr("Integrando no checkout principal", "Integrating into the original checkout")))
                 git(repo, "merge", "--ff-only", candidate)
             self.expected_head = candidate
             record("updating_source")
+            if self.publish_source or self.on_task_passed:
+                self._report(self._activity(task.id, tr("Atualizando a fonte de tarefas", "Updating the task source")))
             if self.publish_source:
                 self.publish_source(task, publication)
             elif self.on_task_passed:
@@ -272,6 +467,7 @@ class IsolatedLoop(OrchestratorLoop):
                 contract=replace(task, criteria=isolated_task.criteria, acceptance_cmd=isolated_task.acceptance_cmd),
             )
             record("cleaning", result=asdict(result))
+            self._report(self._activity(task.id, tr("Removendo a worktree concluída", "Removing the completed worktree")))
             git(repo, "worktree", "remove", str(worktree))
             git(repo, "branch", "-d", task_branch)
         except KeyboardInterrupt:
@@ -281,34 +477,47 @@ class IsolatedLoop(OrchestratorLoop):
             action = (
                 f"Execute evoharness run --resume {execution_id} para concluir a publicação."
                 if transition in {"integrating", "updating_source", "cleaning"}
-                else "Inspecione a árvore da tarefa preservada."
+                else tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree.")
             )
-            publish_status("Interrompida", interrupted.diagnosis, action, str(journal))
+            publish_status(tr("Interrompida", "Interrupted"), interrupted.diagnosis, action, str(journal))
             return interrupted
+        except OriginalCheckoutChanged as error:
+            return checkout_blocked(error, result)
         except (ValueError, RuntimeError) as error:
             return blocked(result, str(error))
 
         record("completed")
-        publish_status("Concluída", f"Commit {candidate} integrado.", "Nenhuma", str(journal))
+        publish_status(
+            tr("Concluída", "Completed"), tr(f"Commit {candidate} integrado.", f"Integrated commit {candidate}."),
+            tr("Nenhuma", "None"), str(journal),
+        )
         return result
 
 
-def resume_execution(repo: Path, execution_id: str) -> int:
-    """Reconcilia uma publicação verificada ou um rollback iniciado."""
-    from adapters.speckit_batch import SpecKitProgress
+def resume_execution(
+    repo: Path, execution_id: str, *, validation_timeout: int | None = None,
+    continue_implementation: bool = False,
+) -> int:
+    """Retoma uma validação, publicação verificada ou rollback iniciado."""
 
     if not re.fullmatch(r"[0-9a-f]{32}", execution_id):
-        raise ValueError("Informe o identificador de 32 caracteres do registro de execução.")
+        raise ValueError(tr("Informe o identificador de 32 caracteres do registro de execução.", "Provide the 32-character execution record ID."))
     journal = repo / ".harness" / "state" / f"{execution_id}.json"
     if journal.resolve() != journal:
-        raise ValueError("O registro deve estar dentro de .harness/state.")
+        raise ValueError(tr("O registro deve estar dentro de .harness/state.", "The execution record must be inside .harness/state."))
     state = json.loads(journal.read_text(encoding="utf-8"))
     if state["schema_version"] != 1:
-        raise ValueError("Versão do registro de execução incompatível.")
+        raise ValueError(tr("Versão do registro de execução incompatível.", "Incompatible execution record version."))
+    if continue_implementation:
+        if state["transition"] not in {"blocked", "partial", "interrupted"} or state.get("phase") != "implementation":
+            raise ValueError("O registro não contém uma implementação por critério que possa continuar.")
+        return _resume_partial(
+            repo, execution_id, state, validation_timeout=validation_timeout, continue_implementation=True,
+        )
     if state["transition"] == "completed":
         return 0
     if state["transition"] == "partial":
-        return _resume_partial(repo, execution_id, state)
+        return _resume_partial(repo, execution_id, state, validation_timeout=validation_timeout)
     if state["transition"] == "restoring_step":
         worktree = repo / ".harness" / "worktrees" / execution_id
         branch = f"evoharness/{execution_id}"
@@ -330,17 +539,17 @@ def resume_execution(repo: Path, execution_id: str) -> int:
         verifier.restore_tree(checkpoint)
         state.update(transition="partial", blocked=False)
         write_snapshot(journal, json.dumps(state, ensure_ascii=False, indent=2))
-        print(
-            f"Estado: Parcial\nCausa / Resumo: Rollback do passo recuperado.\n"
-            f"Branch / Arquivos: {state['original_branch']}; tarefa {branch}; {worktree}\n"
-            f"Evidências / Pendências: {journal}\nPróxima ação: Revise o checkpoint preservado."
-        )
+        print(execution_status(
+            tr("Parcial", "Partial"), tr("Rollback do passo recuperado.", "Step rollback recovered."),
+            f"{state['original_branch']}; {branch}; {worktree}", str(journal),
+            tr("Revise o checkpoint preservado.", "Review the preserved checkpoint."),
+        ))
         return 1
     if state["transition"] not in {"integrating", "updating_source", "cleaning"}:
-        raise ValueError(f"A execução parou em {state['transition']}. Inspecione a worktree registrada em {journal}.")
+        raise ValueError(tr(f"A execução parou em {state['transition']}. Inspecione a worktree registrada em {journal}.", f"The run stopped in {state['transition']}. Inspect the worktree recorded in {journal}."))
     base, candidate = state["base"], state["candidate"]
     if not all(re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", item) for item in (base, candidate)):
-        raise ValueError("O registro contém referências Git inválidas.")
+        raise ValueError(tr("O registro contém referências Git inválidas.", "The execution record contains invalid Git references."))
     worktree = repo / ".harness" / "worktrees" / execution_id
     branch = f"evoharness/{execution_id}"
     publication = state["publication"]
@@ -363,15 +572,17 @@ def resume_execution(repo: Path, execution_id: str) -> int:
         git(repo, "branch", "-d", branch)
     state.update(transition="completed", blocked=False)
     write_snapshot(journal, json.dumps(state, ensure_ascii=False, indent=2))
-    print(
-        f"Estado: Concluída\nCausa / Resumo: Commit {candidate} integrado.\n"
-        f"Branch / Arquivos: {actual_branch}\nEvidências / Pendências: {journal}\nPróxima ação: Nenhuma"
-    )
+    print(execution_status(
+        tr("Concluída", "Completed"), tr(f"Commit {candidate} integrado.", f"Integrated commit {candidate}."),
+        actual_branch, str(journal), tr("Nenhuma", "None"),
+    ))
     return 0
 
 
-def _resume_partial(repo: Path, execution_id: str, state: dict) -> int:
-    from adapters.speckit_batch import SpecKitProgress
+def _resume_partial(
+    repo: Path, execution_id: str, state: dict, *, validation_timeout: int | None = None,
+    continue_implementation: bool = False,
+) -> int:
 
     for key in ("task", "config"):
         saved = json.dumps(state[key], sort_keys=True).encode()
@@ -390,6 +601,17 @@ def _resume_partial(repo: Path, execution_id: str, state: dict) -> int:
     legacy_agent_restart = config_values.pop("agent_restart_once", False)
     config_values.setdefault("agent_restart", legacy_agent_restart)
     config = RunConfig(**config_values)
+    if config.decompose:
+        plan = state.get("decomposition")
+        if sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest() != state.get("plan_sha256"):
+            raise ValueError("O plano de execução divergiu do registro original.")
+        task.criteria = planned_criteria(task, plan)
+        if task.criteria:
+            task.auto_acceptance = True
+    if validation_timeout is not None:
+        if validation_timeout <= 0:
+            raise ValueError(tr("O timeout de validação deve ser positivo.", "The validation timeout must be positive."))
+        config = replace(config, validation_timeout_sec=validation_timeout)
     options = {}
     if sys.stdin.isatty():
         options["review"] = lambda question: input(f"{question}\nAprovar? [s/N] ").strip().lower() == "s"
@@ -414,7 +636,30 @@ def _resume_partial(repo: Path, execution_id: str, state: dict) -> int:
         raise ValueError("A worktree da tarefa divergiu do checkpoint registrado.")
     if git(worktree, "symbolic-ref", "--short", "HEAD").strip() != f"evoharness/{execution_id}":
         raise ValueError("A branch da tarefa divergiu do checkpoint registrado.")
-    if Verifier(worktree).snapshot_tree() != state["checkpoint"]:
+    checkpoint = state["checkpoint"]
+    if continue_implementation:
+        current = state.get("attempts", [])[-1:]
+        current_id = current[0].get("task_id") if current else None
+        candidates = [
+            attempt for attempt in state["attempts"]
+            if attempt.get("task_id") == current_id and attempt.get("phase") == "implementation"
+            and attempt.get("stage_failed") in {"acceptance", "verify_suite"} and attempt.get("tree")
+        ] if current_id else []
+        if (
+            not config.isolated or not task.auto_acceptance or not task.criteria
+            or (not config.decompose and (task.acceptance_cmd or task.source_format != "speckit")) or not candidates
+        ):
+            raise ValueError("Falta uma candidata com falha de validação registrada para continuar a implementação.")
+        checkpoint = candidates[-1]["tree"]
+        history = [
+            AttemptRecord(**{
+                **attempt, "criteria_results": [CriterionEvidence(**item) for item in attempt.get("criteria_results", [])],
+            })
+            for attempt in state["attempts"]
+        ]
+        options["implementation_history"] = history
+        state = {**state, "validation_pending": False}
+    if Verifier(worktree).snapshot_tree() != checkpoint:
         raise ValueError("Os arquivos da tarefa divergiram do checkpoint registrado.")
     loop = IsolatedLoop(
         repo, config, source=source, recovered=(execution_id, state), progress=print, **options,

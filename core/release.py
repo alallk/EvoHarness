@@ -32,14 +32,30 @@ def source_revision(root: Path) -> dict:
     return {"commit": None, "dirty": None}
 
 
+def package_version() -> str:
+    """Return the version of this checkout or the installed distribution."""
+    project = PACKAGE_ROOT.parent / "pyproject.toml"
+    if project.is_file():
+        return tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
+    return version("evoharness")
+
+
+def cli_capabilities() -> dict:
+    """Describe the current CLI contract independently of any target repository."""
+    return {
+        "contract_version": 1,
+        "product": "evoharness",
+        "version": package_version(),
+        "capabilities": ["init-repo:1", "reset-repo:1"],
+    }
+
+
 def release_info() -> dict:
     root = PACKAGE_ROOT.parent
     project = root / "pyproject.toml"
     if project.is_file():
-        release = tomllib.loads(project.read_text(encoding="utf-8"))["project"]["version"]
         revision = source_revision(root)
     else:
-        release = version("evoharness")
         info = PACKAGE_ROOT / BUILD_INFO
         revision = json.loads(info.read_text(encoding="utf-8")) if info.is_file() else {"commit": None, "dirty": None}
-    return {"version": release, **revision}
+    return {"version": package_version(), **revision}

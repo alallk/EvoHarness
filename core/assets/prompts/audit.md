@@ -1,21 +1,13 @@
-<!--
-<summary>
-Template de prompt utilizado pelo Auditor para analisar telemetria de execuções
-(.harness/run_log.json) e propor melhorias concretas nas regras do projeto,
-no template do worker ou na granularidade das tarefas.
-</summary>
--->
+# Role
+Analyze the execution telemetry. Propose specific changes to project rules, worker instructions, check commands, or task size that could improve the first-attempt pass rate (first_try_passed). Ground each recommendation in the evidence.
 
-# Papel
-Você é um Engenheiro de Harness e Confiabilidade de Sistemas Agênticos.
-Sua função é analisar os dados empíricos de execução abaixo e propor ajustes cirúrgicos no ambiente (regras do projeto, prompt do worker, comandos de verificação ou granularidade das tarefas) para aumentar a taxa de aprovação na primeira tentativa (`first_try_passed`).
-
-# Dados da Execução (Telemetria)
+# Execution telemetry
 {telemetry_summary}
 
-# Tarefas com Atrito ou Falha
+# Tasks with failures or retries
 {failed_details}
 
-# Prompt Atual do Worker (`prompts/worker.md`)
+# Current worker prompt
 ```markdown
 {worker_prompt}
+```

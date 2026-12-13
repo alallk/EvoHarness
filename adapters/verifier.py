@@ -13,10 +13,12 @@ import time
 from dataclasses import dataclass
 from hashlib import file_digest
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from adapters.process import run_shell
 from adapters.protected_paths import PROTECTED_DIRECTORIES, WRITABLE_PATHSPEC, ProtectedPathError, preserve_specifications
 from adapters.sandbox import sandbox_command
+from adapters.task_acceptance import node_test_target_is_missing, python_test_execution_failed
 from core.redaction import redact
 
 
@@ -39,6 +41,12 @@ class CheckResult:
     exit_code: int
     output: str
     duration_sec: float
+    missing_test_target: bool = False
+    test_execution_error: bool = False
+
+    @property
+    def functional_failure(self) -> bool:
+        return self.exit_code == 1 and not self.missing_test_target
 
 
 class Verifier:
@@ -121,6 +129,8 @@ class Verifier:
                 exit_code=exit_code,
                 output=self.sanitize_output(proc.stdout),
                 duration_sec=elapsed,
+                missing_test_target=exit_code == 1 and node_test_target_is_missing(cmd, proc.stdout),
+                test_execution_error=exit_code == 1 and python_test_execution_failed(cmd, proc.stdout),
             )
         except ProtectedPathError as exc:
             return CheckResult(False, 2, str(exc), round(time.perf_counter() - start, 3))
@@ -133,6 +143,27 @@ class Verifier:
                 output=self.sanitize_output(f"{message}\n{exc.output or ''}"),
                 duration_sec=elapsed,
             )
+
+    def run_command_in_tree(self, cmd: str, tree: str, *, control: tuple[str, bytes] | None = None) -> CheckResult:
+        """Execute validation with only the files recorded in a Git tree."""
+        with TemporaryDirectory(prefix="evoharness-acceptance-") as directory:
+            root = Path(directory)
+            checkout = root / "checkout"
+            checkout.mkdir()
+            index = root / "index"
+            self.git_output("read-tree", tree, index=index)
+            self.git_output("checkout-index", "--all", f"--prefix={checkout.as_posix()}/", index=index)
+            if control is not None:
+                name, contents = control
+                target = checkout / name
+                if target.resolve() != target or not target.is_relative_to(checkout) or not target.is_file():
+                    return CheckResult(False, 2, "Invalid control target", 0, test_execution_error=True)
+                target.write_bytes(contents)
+            verifier = Verifier(
+                checkout, self.max_log_lines, self.timeout_sec,
+                allowed_commands=self.allowed_commands, sandbox=self.sandbox,
+            )
+            return verifier.run_command(cmd)
 
     def has_changes(self) -> bool:
         """
@@ -188,16 +219,21 @@ class Verifier:
             relative = path.relative_to(self.repo_path)
             if relative.parts[0] in {"tests", ".harness"}:
                 continue
-            if path.is_symlink():
-                snapshot[relative.as_posix()] = "link:" + os.readlink(path)
-            elif path.is_file():
-                with path.open("rb") as stream:
-                    snapshot[relative.as_posix()] = file_digest(stream, "sha256").hexdigest()
+            try:
+                if path.is_symlink():
+                    snapshot[relative.as_posix()] = "link:" + os.readlink(path)
+                elif path.is_file():
+                    with path.open("rb") as stream:
+                        snapshot[relative.as_posix()] = file_digest(stream, "sha256").hexdigest()
+            except FileNotFoundError:
+                continue
         return snapshot
 
-    def git_output(self, *args: str) -> str:
+    def git_output(self, *args: str, index: Path | None = None, path_input: str | None = None) -> str:
         result = subprocess.run(
             ["git", *args], cwd=self.repo_path, capture_output=True, encoding="utf-8", errors="replace",
+            env={**os.environ, "GIT_INDEX_FILE": str(index)} if index is not None else None,
+            input=path_input,
         )
         if result.returncode:
             raise RuntimeError(result.stderr.strip() or f"Falha em git {args[0]}.")
@@ -266,7 +302,31 @@ class Verifier:
             )
         return commit_res.returncode == 0
 
-    def rollback(self) -> bool:
+    def capture_rollback_point(self) -> tuple[str, str] | None:
+        exists = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"], cwd=self.repo_path, capture_output=True,
+        )
+        if exists.returncode:
+            return None
+        index_tree = self.git_output("write-tree").strip()
+        with TemporaryDirectory(prefix="evoharness-index-") as directory:
+            index = Path(directory) / "index"
+            self.git_output("read-tree", index_tree, index=index)
+            self._stage_writable(index)
+            return index_tree, self.git_output("write-tree", index=index).strip()
+
+    def _stage_writable(self, index: Path) -> None:
+        listed = self.git_output(
+            "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *_GIT_PATHS, index=index,
+        )
+        paths = [f":(literal){path}" for path in listed.split("\0") if path]
+        if paths:
+            self.git_output(
+                "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul",
+                index=index, path_input="\0".join(paths) + "\0",
+            )
+
+    def rollback(self, point: tuple[str, str] | None = None) -> bool:
         """
         <summary>
         Reverte os caminhos graváveis até o último checkpoint e remove
@@ -274,6 +334,24 @@ class Verifier:
         </summary>
         <returns>True se o rollback foi concluído com sucesso.</returns>
         """
+        if point is not None:
+            index_tree, working_tree = point
+            try:
+                current = self.git_output("write-tree").strip()
+                with TemporaryDirectory(prefix="evoharness-index-") as directory:
+                    index = Path(directory) / "index"
+                    self.git_output("read-tree", current, index=index)
+                    # Include files created by the task so restore can remove them.
+                    self._stage_writable(index)
+                    self.git_output(
+                        "restore", f"--source={working_tree}", "--worktree", "--", *_GIT_PATHS, index=index,
+                    )
+                if current != index_tree:
+                    self.git_output("restore", f"--source={index_tree}", "--staged", "--", *_GIT_PATHS)
+                return True
+            except RuntimeError:
+                return False
+
         reset_res = subprocess.run(
             ["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", *_GIT_PATHS],
             cwd=self.repo_path,

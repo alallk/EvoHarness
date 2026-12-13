@@ -14,6 +14,13 @@ from threading import Thread
 from adapters.windows_job import process_job
 
 
+class ProcessScopeChanged(Exception):
+    def __init__(self, paths: tuple[str, ...]):
+        super().__init__(", ".join(paths))
+        self.paths = paths
+        self.output = ""
+
+
 def _terminate_tree(process: subprocess.Popen) -> None:
     if os.name == "nt":
         try:
@@ -36,11 +43,13 @@ def _terminate_tree(process: subprocess.Popen) -> None:
 
 def run_shell(
     command: str | list[str], cwd: Path, timeout: float, on_line: Callable[[str], None] | None = None,
+    *, env: dict[str, str] | None = None, before_cancel: Callable[[], None] | None = None,
+    check_scope: Callable[[], tuple[str, ...]] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Lê a saída em memória e mantém o timeout independente de pipes herdados."""
     process = subprocess.Popen(
         command, cwd=cwd, shell=isinstance(command, str), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, start_new_session=os.name != "nt",
+        stderr=subprocess.STDOUT, start_new_session=os.name != "nt", env=env,
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
     )
     output = SimpleQueue()
@@ -72,6 +81,7 @@ def run_shell(
 
     reader = Thread(target=read_pipe, daemon=True)
     deadline = time.monotonic() + timeout
+    next_scope_check = time.monotonic() + 1
     job = process_job(process) if os.name == "nt" else nullcontext()
     expired = None
     with job as terminate:
@@ -82,13 +92,22 @@ def run_shell(
                 if remaining <= 0:
                     raise subprocess.TimeoutExpired(command, timeout)
                 collect()
+                if check_scope and time.monotonic() >= next_scope_check:
+                    paths = check_scope()
+                    if paths:
+                        raise ProcessScopeChanged(paths)
+                    next_scope_check = time.monotonic() + 1
                 time.sleep(min(0.05, remaining))
         except BaseException as error:
-            if terminate and terminate():
-                process.wait(timeout=5)
-            else:
-                _terminate_tree(process)
-            if not isinstance(error, subprocess.TimeoutExpired):
+            try:
+                if before_cancel and isinstance(error, (KeyboardInterrupt, subprocess.TimeoutExpired, ProcessScopeChanged)):
+                    before_cancel()
+            finally:
+                if terminate and terminate():
+                    process.wait(timeout=5)
+                else:
+                    _terminate_tree(process)
+            if not isinstance(error, (subprocess.TimeoutExpired, ProcessScopeChanged)):
                 raise
             expired = error
         else:

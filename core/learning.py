@@ -13,6 +13,8 @@ from core.harness_files import write_snapshot
 class Rule:
     title: str
     instruction: str
+    english_title: str
+    english_instruction: str
     phase: str | None = None
 
 
@@ -21,11 +23,15 @@ RULES = {
         "Erros recorrentes de sintaxe no Windows PowerShell",
         "No Windows PowerShell, use Get-ChildItem e Get-Content para inspecionar o projeto. "
         "Execute um comando por vez e evite opções do Bash como ls -la, bem como encadeamento com &&.",
+        "Recurring PowerShell syntax errors",
+        "Use Get-ChildItem and Get-Content in PowerShell. Run one command at a time; avoid Bash options like ls -la and the && operator.",
     ),
     "test-first-scope": Rule(
         "O agente tentou implementar antes de confirmar a falha do teste",
         "Antes de encerrar a etapa de teste, confira os arquivos que você alterou. Desfaça apenas as suas "
         "próprias edições fora de tests/ e deixe o checklist a cargo do EvoHarness.",
+        "The agent tried to implement before confirming the test failure",
+        "Before ending the test phase, check the files you changed. Undo only your own edits outside tests/ and let EvoHarness manage the checklist.",
         phase="test_first",
     ),
 }
@@ -58,7 +64,7 @@ class ProjectLearning:
 
     def active(self, phase: str) -> dict[str, str]:
         return {
-            rule_id: rule.instruction
+            rule_id: rule.english_instruction
             for rule_id, rule in RULES.items()
             if self.is_approved(rule_id)
             and (rule.phase is None or rule.phase == phase)

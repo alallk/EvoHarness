@@ -133,6 +133,34 @@ def test_successful_acceptance_cannot_publish_files_outside_scope(workspace):
     assert candidate_diff.stdout.splitlines() == ["result.txt"]
 
 
+def test_format_retry_does_not_preserve_changes_outside_scope(workspace):
+    repo, config, command, _ = workspace
+    config.max_retries = 1
+    config.allowed_commands.append(command)
+    (repo / "agent.py").write_text(
+        "from pathlib import Path\n"
+        "Path('result.txt').write_text('new')\n"
+        "print('resposta sem envelope')\n",
+        encoding="utf-8",
+    )
+    git(repo, "add", "agent.py")
+    git(repo, "commit", "-m", "Configura resposta malformada")
+    base = git(repo, "rev-parse", "HEAD")
+
+    result = IsolatedLoop(repo, config).execute_task(
+        Task("T03", "Restringir arquivos", "Trocar old por new",
+             acceptance_cmd=command, allowed_paths=["other.txt"]),
+    )
+
+    assert result.status == "BLOCKED"
+    attempt, = result.attempts
+    assert attempt.stage_failed == "agent_scope"
+    assert "result.txt" in attempt.error_output
+    assert git(repo, "rev-parse", "HEAD") == base
+    assert not git(repo, "branch", "--list", "evoharness/*").strip()
+    assert (repo / "result.txt").read_text(encoding="utf-8") == "old"
+
+
 def test_sandbox_backend_fails_closed_without_bubblewrap(monkeypatch):
     monkeypatch.setattr(sandbox.sys, "platform", "linux")
     monkeypatch.setattr(sandbox.shutil, "which", lambda executable: None)

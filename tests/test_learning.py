@@ -30,11 +30,11 @@ def test_learning_requires_distinct_runs_and_applies_approved_guidance_only_to_t
     assert len(json.loads(approved.read_text(encoding="utf-8"))["test-first-scope"]["evidence"]) == 2
 
     script = tmp_path / "agent.py"
-    guidance = RULES["test-first-scope"].instruction
+    guidance = RULES["test-first-scope"].english_instruction
     script.write_text(
         "from pathlib import Path\nimport sys\n"
         "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
-        "if 'Etapa de teste primeiro' in prompt:\n"
+        "if 'Test-first phase' in prompt:\n"
         f"    assert {guidance!r} in prompt\n"
         "    path = Path('tests/acceptance/T01.py')\n"
         "    path.parent.mkdir(parents=True)\n"

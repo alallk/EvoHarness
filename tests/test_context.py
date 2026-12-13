@@ -9,6 +9,7 @@ máximo de caracteres e injeção limpa de feedback de erro de tentativas anteri
 import os
 from pathlib import Path
 from core.context import ContextBuilder
+from core.locale import user_locale
 from core.models import RunConfig, Task
 
 
@@ -42,7 +43,7 @@ def test_context_builder_injects_rules_files_and_error(tmp_path: Path) -> None:
     assert "Sempre usar tipagem estrita." in prompt
     assert "[T05] Adicionar subtração" in prompt
     assert "def soma(a: int, b: int) -> int:" in prompt
-    assert "[Arquivo ainda não existe — será criado se necessário]" in prompt
+    assert "[File does not exist. Create it if required.]" in prompt
     assert "Não alterar a função soma" in prompt
     assert "AssertionError: subtrai não encontrada" in prompt
 
@@ -69,7 +70,7 @@ def test_context_builder_respects_budget_truncation(tmp_path: Path) -> None:
     builder = ContextBuilder(tmp_path)
     prompt = builder.build(task, config)
 
-    assert "[conteúdo truncado pelo orçamento de contexto]" in prompt
+    assert "[truncated to fit the context budget]" in prompt
     assert len(prompt) < 3500
 
 
@@ -95,3 +96,21 @@ def test_context_includes_shell_guidance(tmp_path):
     if os.name == "nt":
         assert "Get-Content -Encoding utf8" in prompt
         assert "New-Item -ItemType Directory -Force" in prompt
+
+
+def test_agent_instructions_are_english_with_portuguese_user_messages(tmp_path):
+    token = user_locale.set("pt-BR")
+    try:
+        prompt = ContextBuilder(tmp_path).build(
+            Task("T01", "Exemplo", "Manter o texto original."),
+            RunConfig(isolated=True),
+            previous_error="mensagem original do runner",
+            test_first=True,
+        )
+    finally:
+        user_locale.reset(token)
+    assert "Test-first phase" in prompt
+    assert "Write user-facing explanations in Brazilian Portuguese." in prompt
+    assert "Manter o texto original." in prompt
+    assert "mensagem original do runner" in prompt
+    assert "status_proposto" in prompt

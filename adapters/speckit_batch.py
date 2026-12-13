@@ -14,11 +14,13 @@ from core.models import AcceptanceCriterion, SourceReference, Task
 _ID = r"T-?\d+"
 _HEADING = re.compile(rf"^\s*#{{1,6}}\s+({_ID})\s*:\s*(.+)$")
 _CHECKBOX = re.compile(r"^\s*-\s*\[([ xX])\]\s+(.+)$")
+_MARKER_LEGEND = re.compile(r"^\s*[-*+]\s+\[(?:P|Story|US\d+)\](?=\s|$)", re.IGNORECASE)
 _FLAT_TASK = re.compile(rf"^(?:\*\*)?({_ID})(?:\*\*)?:?\s+(.+)$")
 _DEPENDENCY = re.compile(rf"^\s*({_ID}[^→\n]*?)\s*(?:→|->)\s*({_ID}[^\n]*)$")
 _REFERENCE = re.compile(rf"({_ID})(?:\s*(?:\.{{2,3}}|…)\s*({_ID}))?")
 _FILE = re.compile(r"`([^`]+\.[a-zA-Z0-9]+)`")
 _CRITERION = re.compile(r"^\s*-\s*Aceite\s+\[([A-Za-z0-9_-]+)\]\s*:\s*(\S.*)$", re.IGNORECASE)
+_READINESS = re.compile(r"^\s*-\s*(Interface|Observável)\s+\[([A-Za-z0-9_-]+)\]\s*:\s*(\S.*)$", re.IGNORECASE)
 
 
 @dataclass
@@ -27,6 +29,7 @@ class _Entry:
     line: int
     checks: list[tuple[bool, str, int]] = field(default_factory=list)
     criteria: list[tuple[str, str, int]] = field(default_factory=list)
+    readiness: dict[str, dict[str, tuple[str, int]]] = field(default_factory=dict)
 
 
 def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry]:
@@ -50,9 +53,19 @@ def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry
                 raise ValueError(f"Linha {number}: critério de aceite duplicado: {criterion_id}.")
             current.criteria.append((criterion_id, description.strip(), number))
             continue
+        if readiness := _READINESS.match(line):
+            if current is None:
+                raise ValueError(f"Linha {number}: prontidão sem tarefa associada.")
+            label, criterion_id, description = readiness.groups()
+            field_name = "interface" if label.casefold() == "interface" else "observable"
+            fields = current.readiness.setdefault(criterion_id.casefold(), {})
+            if field_name in fields:
+                raise ValueError(f"Linha {number}: prontidão duplicada para {label} [{criterion_id}].")
+            fields[field_name] = (description.strip(), number)
+            continue
         checkbox = _CHECKBOX.match(line)
         if not checkbox:
-            if strict and re.match(r"^\s*[-*+]\s*\[", line):
+            if strict and re.match(r"^\s*[-*+]\s*\[", line) and not _MARKER_LEGEND.match(line):
                 raise ValueError(f"Linha {number}: checkbox fora do formato de tarefas suportado.")
             continue
         mark, description = checkbox.groups()
@@ -114,6 +127,7 @@ class SpecKitProgress:
             task_id: (
                 lines[entry.line - 1],
                 tuple(lines[number - 1] for _, _, number in entry.checks + entry.criteria),
+                tuple(lines[number - 1] for fields in entry.readiness.values() for _, number in fields.values()),
                 tuple(sorted(dependencies[task_id])),
             )
             for task_id, entry in entries.items()
@@ -132,6 +146,18 @@ class SpecKitProgress:
         encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
         return "".join(lines).encode(encoding)
 
+    @classmethod
+    def prepare_commit(cls, path: Path, task_id: str, original: bytes, publication: dict) -> None:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("O checklist precisa ser um arquivo rastreado na worktree.")
+        contents = path.read_bytes()
+        if (contents.replace(b"\r\n", b"\n") != original.replace(b"\r\n", b"\n")
+                or hashlib.sha256(original).hexdigest() != publication["before"]):
+            raise ValueError("O checklist divergiu antes do commit da tarefa.")
+        updated = cls._mark(contents, {task_id})
+        publication["after"] = hashlib.sha256(updated).hexdigest()
+        write_snapshot(path, updated)
+
     def publication(self, task_id: str) -> dict:
         original = self.checklist.read_bytes()
         self.validate({task_id}, allow_other_edits=True, contents=original)
@@ -147,6 +173,9 @@ class SpecKitProgress:
         digest = hashlib.sha256(contents).hexdigest()
         if self._context != publication["context"] or digest not in (publication["before"], publication["after"]):
             raise ValueError("A fonte mudou após o preparo. Reconcilie o checklist antes de retomar.")
+        if digest == publication["after"]:
+            self.revision = self._revision()
+            self._task_lines[task_id] = self._signatures(contents)[task_id]
         self.complete({task_id}, allow_other_edits=True, expected=contents)
 
     def complete(
@@ -217,6 +246,7 @@ def _read_dependencies(lines: list[str], entries: dict[str, _Entry]) -> dict[str
 
 def plan_speckit_batch(
     path: Path, size: int | None, verify_cmd: str = "", *, completed: set[str] | None = None, strict: bool = False,
+    infer_criteria: bool = False,
 ) -> list[Task]:
     """Seleciona até size tarefas, usando a ordem do documento para desempates."""
     if size is not None and size < 1:
@@ -248,6 +278,12 @@ def plan_speckit_batch(
         objective = entry.title
         if remaining != [entry.title]:
             objective += "\n" + "\n".join(f"- {description}" for description in remaining)
+        criteria = entry.criteria
+        if infer_criteria and not verify_cmd and not criteria and len(entry.checks) > 1:
+            criteria = [
+                (f"C{index:02d}", description, number)
+                for index, (done, description, number) in enumerate(entry.checks, 1) if not done
+            ]
         tasks.append(Task(
             id=task_id,
             title=entry.title[:60],
@@ -259,12 +295,14 @@ def plan_speckit_batch(
             source_format="speckit",
             original_text="\n".join(dict.fromkeys([
                 lines[entry.line - 1], *(lines[number - 1] for _, _, number in entry.checks + entry.criteria),
+                *(lines[number - 1] for fields in entry.readiness.values() for _, number in fields.values()),
             ])),
             criteria=[
                 AcceptanceCriterion(
                     criterion_id, description, origin=SourceReference(str(path), task_id, number, lines[number - 1]),
+                    **{name: value for name, (value, _) in entry.readiness.get(criterion_id.casefold(), {}).items()},
                 )
-                for criterion_id, description, number in entry.criteria
+                for criterion_id, description, number in criteria
             ],
         ))
     return tasks

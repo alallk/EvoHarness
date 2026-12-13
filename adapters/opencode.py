@@ -1,0 +1,139 @@
+"""Manage an authenticated, private OpenCode v2 server for a single CLI call."""
+
+import base64
+import http.client
+import json
+import os
+import re
+import secrets
+import subprocess
+from contextlib import contextmanager, nullcontext
+from pathlib import Path
+from queue import Empty, Queue
+from threading import Thread
+from time import monotonic, sleep
+from urllib.parse import quote, urlsplit
+
+from adapters.process import _terminate_tree
+from adapters.windows_job import process_job
+
+
+_STANDALONE = re.compile(
+    r'^(?P<exe>"[^"]*[/\\]opencode(?:\.exe|\.cmd|\.bat)?"|opencode(?:\.exe|\.cmd|\.bat)?)'
+    r'\s+run\s+--standalone(?=\s|$)', re.I,
+)
+_EXPLICIT_SESSION = re.compile(r'(?:^|\s)(?:--(?:server|session|continue|fork|worktree)|-[scw])(?=[=\s]|$)')
+_SERVER_ERRORS = (OSError, ValueError, KeyError, TypeError, Empty, http.client.HTTPException)
+
+
+def manages_session(template: str) -> bool:
+    return bool(_STANDALONE.match(template.lstrip()) and not _EXPLICIT_SESSION.search(template))
+
+
+class OpenCodeSession:
+    def __init__(self, url: str, password: str):
+        endpoint = urlsplit(url)
+        if endpoint.scheme != "http" or endpoint.hostname != "127.0.0.1" or not endpoint.port:
+            raise ValueError("Invalid OpenCode loopback endpoint")
+        self.server = f"http://127.0.0.1:{endpoint.port}"
+        self.port = endpoint.port
+        self.authorization = "Basic " + base64.b64encode(f"opencode:{password}".encode()).decode()
+        self.id = ""
+
+    def request(self, path: str, timeout: float, data: dict | None = None):
+        connection = http.client.HTTPConnection("127.0.0.1", self.port, timeout=timeout)
+        try:
+            connection.request(
+                "GET" if data is None else "POST", path,
+                body=None if data is None else json.dumps(data),
+                headers={"Authorization": self.authorization, "Content-Type": "application/json"},
+            )
+            response = connection.getresponse()
+            if response.status != 200:
+                raise ValueError("OpenCode session request failed")
+            return json.loads(response.read(65536))
+        finally:
+            connection.close()
+
+    def cancel(self) -> str:
+        deadline = monotonic() + 3
+        try:
+            self.request(f"/api/session/{quote(self.id, safe='')}/interrupt", 1, {})
+            while (remaining := deadline - monotonic()) > 0:
+                active = self.request("/api/session/active", min(1, remaining))["data"]
+                if not isinstance(active, dict):
+                    break
+                if self.id not in active:
+                    return "confirmed"
+                sleep(0.05)
+        except _SERVER_ERRORS:
+            pass
+        return "unconfirmed"
+
+
+@contextmanager
+def managed_opencode(template: str, command: str, cwd: Path, startup_timeout: float):
+    """Prepare a v2 session while preserving CLI flags and output handling."""
+    match = _STANDALONE.match(template.lstrip())
+    password = secrets.token_urlsafe(32)
+    env = {**os.environ, "OPENCODE_PASSWORD": password, "OPENCODE_SERVER_PASSWORD": password,
+           "OPENCODE_SERVER_USERNAME": "opencode"}
+    executable = match["exe"]
+    server_args = [executable.strip('"'), "serve", "--hostname", "127.0.0.1", "--port", "0", "--stdio"]
+    deadline = monotonic() + startup_timeout
+    try:
+        server = subprocess.Popen(
+            subprocess.list2cmdline(server_args) if os.name == "nt" else server_args,
+            cwd=cwd, env=env, shell=os.name == "nt", stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, start_new_session=os.name != "nt",
+            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
+        )
+    except OSError:
+        yield command, None, None
+        return
+
+    session = None
+    messages = Queue()
+
+    def read_handshake():
+        messages.put(server.stdout.readline(4096))
+
+    reader = Thread(target=read_handshake, daemon=True)
+    job = process_job(server) if os.name == "nt" else nullcontext()
+    with job:
+        try:
+            reader.start()
+            handshake = json.loads(messages.get(timeout=max(0, deadline - monotonic())))
+            session = OpenCodeSession(handshake["url"], password)
+            created = session.request(
+                "/api/session", max(0.01, deadline - monotonic()), {"directory": str(cwd.resolve())},
+            )
+            session.id = created["data"]["id"]
+            if not re.fullmatch(r"[\w-]+", session.id):
+                raise ValueError("Invalid OpenCode session ID")
+            connection = f'{executable} run --server "{session.server}" --session "{session.id}"'
+            invocation = _STANDALONE.sub(lambda _: connection, command.lstrip(), count=1)
+        except _SERVER_ERRORS:
+            session = None
+        finally:
+            if session is None:
+                _close_server(server, reader)
+        if session is not None:
+            try:
+                yield invocation, env, session
+            finally:
+                _close_server(server, reader)
+            return
+    yield command, None, None
+
+
+def _close_server(server, reader: Thread) -> None:
+    try:
+        server.stdin.close()
+        server.wait(timeout=1)
+    except (OSError, subprocess.TimeoutExpired):
+        _terminate_tree(server)
+    finally:
+        reader.join(timeout=0.5)
+        if not reader.is_alive():
+            server.stdout.close()

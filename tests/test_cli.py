@@ -99,6 +99,29 @@ def _setup_repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
+@pytest.mark.parametrize("desktop_run_id", [
+    "527b855c-1b3b-43da-86a8-a6f3cc0a697a",
+    "invalid-round-id",
+])
+def test_desktop_round_id_is_validated_and_consumed(tmp_path, monkeypatch, desktop_run_id):
+    variable = "EVOHARNESS_DESKTOP_RUN_ID"
+    monkeypatch.setenv(variable, desktop_run_id)
+    check = tmp_path / "verify_sim.py"
+    check.write_text(f"import os\nassert {variable!r} not in os.environ\n", encoding="utf-8")
+
+    assert main([
+        "run", "--repo", str(tmp_path), "--task", "Verify Desktop correlation",
+        "--verify", f'"{sys.executable}" "{check}"', "--no-tdd", "--no-isolated", "--no-commit",
+        "--agent-cmd", f'"{sys.executable}" "{check}"',
+    ]) == 0
+    report = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))
+    assert report["summary"]["passed_tasks"] == 1
+    if desktop_run_id == "invalid-round-id":
+        assert "desktop_run_id" not in report
+    else:
+        assert report["desktop_run_id"] == desktop_run_id
+
+
 def test_cli_run_and_audit_end_to_end(tmp_path: Path, capsys) -> None:
     """
     <summary>
@@ -317,6 +340,22 @@ def test_extend_timeout_rejects_negative_seconds(tmp_path):
         _build_run_config(args, tmp_path, {"agent_cmd": "agent"})
 
 
+@pytest.mark.parametrize("limit", [0, -1, True, "500", None])
+def test_envelope_limit_rejects_values_that_are_not_positive_integers(tmp_path, limit):
+    args = build_parser().parse_args(["run", "--task", "Exemplo"])
+    with pytest.raises(ValueError, match="max_envelope_text_chars"):
+        _build_run_config(args, tmp_path, {"agent_cmd": "agent", "max_envelope_text_chars": limit})
+
+
+def test_run_rejects_an_unsupported_locale_before_creating_execution(tmp_path, capsys):
+    config = tmp_path / "evo.yaml"
+    config.write_text("locale: fr\n", encoding="utf-8")
+
+    assert main(["run", "--repo", str(tmp_path), "--config", str(config), "--task", "Exemplo"]) == 1
+    assert "locale must be pt-BR or en" in capsys.readouterr().err
+    assert not (tmp_path / ".harness").exists()
+
+
 def test_run_uses_yaml_defaults_and_cli_overrides_without_rewriting_yaml(tmp_path, capsys):
     tasks = tmp_path / "tasks.md"
     tasks.write_text("- [ ] T001 Primeira\n- [ ] T002 Segunda\n", encoding="utf-8")
@@ -422,7 +461,7 @@ def test_internal_prerequisites_restart_parent_and_share_limit(tmp_path, limit, 
         "                   criterion_id='objetivo', acceptance_cmd=f'\"{sys.executable}\" check.py {dependency}')\n"
         "    print('EVOHARNESS_INTERNAL_TASK ' + json.dumps(payload))\n"
         f"elif step != 'leaf' or not {leaf_fails!r}:\n"
-        "    if dependency: assert 'Atividade interna' in prompt and 'Aceite executado' in prompt\n"
+        "    if dependency: assert 'Internal task' in prompt and 'Acceptance command' in prompt\n"
         "    Path(step).touch()\n",
         encoding="utf-8",
     )
@@ -644,7 +683,7 @@ def test_discovers_acceptance_and_uses_failure_to_retry_with_or_without_speckit(
         "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
         f"assert ('Regra exclusiva da integração.' in prompt) is {spec_kit!r}\n"
         "output = Path('calc.js')\n"
-        "if 'Etapa de teste primeiro' in prompt:\n"
+        "if 'Test-first phase' in prompt:\n"
         "    assert not output.exists()\n"
         f"    assert {test_path!r} in prompt\n"
         "    Path('tests').mkdir()\n"
@@ -728,7 +767,7 @@ def test_speckit_does_not_start_implementation_without_functional_failure(tmp_pa
         "from pathlib import Path\n"
         "import sys\n"
         "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
-        "assert 'Etapa de teste primeiro' in prompt\n"
+        "assert 'Test-first phase' in prompt\n"
         "test = Path('tests/acceptance/T001.py')\n"
         "test.parent.mkdir(parents=True)\n"
         f"test.write_text('raise SystemExit({check_exit})')\n"
@@ -876,3 +915,33 @@ def test_run_rejects_second_process_and_releases_lock(tmp_path):
         assert b"ativa em" in second.stderr
         assert not (tmp_path / ".harness/run_log.json").exists()
     assert subprocess.run(command, capture_output=True, timeout=10).returncode == 0
+
+def test_rollback_preserves_existing_index_worktree_and_untracked_files(tmp_path):
+    repo = _setup_repo(tmp_path)
+    path = repo / "README.md"
+    path.write_text("staged", encoding="utf-8")
+    subprocess.run(["git", "add", "README.md"], cwd=repo, check=True)
+    path.write_text("unstaged", encoding="utf-8")
+    (repo / "local.txt").write_text("local", encoding="utf-8")
+    (repo / "agent_sim.py").write_text(
+        "from pathlib import Path\nimport subprocess\n"
+        "Path('.harness/agent-ran').touch()\n"
+        "Path('README.md').write_text('agent')\n"
+        "Path('local.txt').unlink()\n"
+        "Path('new.txt').touch()\n"
+        "subprocess.run(['git', 'add', 'README.md', 'new.txt'], check=True)\n",
+        encoding="utf-8",
+    )
+    (repo / "verify_sim.py").write_text("raise SystemExit(1)\n", encoding="utf-8")
+    assert main([
+        "run", "--repo", str(repo), "--task", "Edicao reprovada", "--no-isolated",
+        "--no-commit", "--rollback", "--max-retries", "1", "--max-restarts", "0",
+        "--agent-cmd", f'"{sys.executable}" agent_sim.py "{{prompt_file}}"',
+        "--verify", f'"{sys.executable}" verify_sim.py',
+    ]) == 1
+    assert (repo / ".harness/agent-ran").exists()
+    assert path.read_text() == "unstaged"
+    assert subprocess.check_output(["git", "show", ":README.md"], cwd=repo, text=True) == "staged"
+    assert (repo / "local.txt").read_text() == "local"
+    assert not (repo / "new.txt").exists()
+    assert subprocess.check_output(["git", "diff", "--cached", "--name-only"], cwd=repo, text=True).splitlines() == ["README.md"]
