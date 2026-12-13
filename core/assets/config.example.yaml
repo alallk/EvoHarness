@@ -25,6 +25,7 @@ agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 
 # Opcional. Comando usado só para criar ou corrigir o teste na fase anterior à implementação.
 # Use um perfil com escrita restrita a tests/ quando o agente oferecer esse controle.
+# O perfil de teste precisa escrever em tests/. O EvoHarness executa o runner.
 test_agent_cmd: null
 
 # Verificação rápida de sintaxe/compilação antes de rodar testes completos.
@@ -56,16 +57,20 @@ plan_only: false
 # O Spec Kit isolado entrega os trechos à criação do teste. --investigate-acceptance inclui uma etapa experimental de investigação.
 # Valor nulo ativa descoberta e criação de aceite apenas no Spec Kit.
 # No Spec Kit isolado, use --verify para vincular um aceite existente à tarefa.
+# O TDD isolado confere entradas textuais explícitas em cópias temporárias.
 # No Spec Kit isolado sem --verify, tarefas agrupadas com vários itens seguem um critério por vez.
 tdd: null
 # Planejar cada tarefa no TDD isolado, inclusive as tarefas curtas.
 decompose: true
+# Na execução isolada, conferir uma candidata preservada antes de planejar.
+reuse_candidate: true
 # Contexto padrão para tarefas avulsas.
 context_files: []
 
 # Execução em branch e worktree Git por tarefa, com integração em fast-forward.
 # Mudanças detectadas no checkout principal durante comandos isolados bloqueiam o lote.
 # Se a árvore Git estiver suja, a CLI lista os caminhos que bloqueiam a execução isolada.
+# Em modo isolado com Spec Kit, o commit inclui a marcação da tarefa aprovada.
 isolated: true
 non_interactive: false
 max_changed_files: 20

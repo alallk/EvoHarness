@@ -26,7 +26,7 @@ def _git(repo, *args):
 
 
 @pytest.mark.parametrize("failure", [
-    "none", "publication", "merge_conflict", "rollback", "interrupt", "agent_restart", "internal_task", "format",
+    "none", "prevalidated", "publication", "merge_conflict", "rollback", "interrupt", "agent_restart", "internal_task", "format",
     "format_exhausted",
 ])
 def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, monkeypatch, failure):
@@ -36,7 +36,8 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
     _git(repo, "config", "user.email", "test@example.com")
     _git(repo, "config", "user.name", "Evo Test")
     (repo / "tasks.md").write_text("- [ ] T01 Atualizar resultado\n", encoding="utf-8")
-    (repo / "result.txt").write_text("old", encoding="utf-8")
+    (repo / ".gitignore").write_text(".harness/\n", encoding="utf-8")
+    (repo / "result.txt").write_text("new" if failure == "prevalidated" else "old", encoding="utf-8")
     (repo / "verify.py").write_text(
         "from pathlib import Path\nraise SystemExit(Path('result.txt').read_text() != 'new')\n",
         encoding="utf-8",
@@ -186,7 +187,8 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
 
         monkeypatch.setattr(SpecKitProgress, "recover_publication", fail_publication)
         assert main(args) == 1
-        assert (repo / "tasks.md").read_text(encoding="utf-8").startswith("- [ ]")
+        assert _git(repo, "show", "HEAD:tasks.md").startswith("- [x]")
+        assert _git(repo, "status", "--porcelain") == ""
         assert _git(repo, "show", "HEAD:result.txt") == "new"
         state_path, = (repo / ".harness/state").glob("*.json")
         monkeypatch.setattr(SpecKitProgress, "recover_publication", recover)
@@ -197,11 +199,15 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
     assert _git(repo, "rev-parse", "HEAD") != base
     assert _git(repo, "show", "HEAD:result.txt") == "new"
     assert (repo / "tasks.md").read_text(encoding="utf-8").startswith("- [x]")
-    assert _git(repo, "show", "HEAD:tasks.md").startswith("- [ ]")
+    assert _git(repo, "show", "HEAD:tasks.md").startswith("- [x]")
+    assert _git(repo, "status", "--porcelain") == ""
     state_path, = (repo / ".harness/state").glob("*.json")
     state = json.loads(state_path.read_text(encoding="utf-8"))
     assert state["evoharness_version"] == package_version()
     assert state["transition"] == "completed"
+    if failure == "prevalidated":
+        assert _git(repo, "diff", "--name-only", base, "HEAD") == "tasks.md"
+        assert state["result"]["attempts"] == []
     if failure == "format":
         assert [attempt["stage_failed"] for attempt in state["attempts"]] == ["agent_format", ""]
     if failure == "agent_restart":
@@ -972,7 +978,7 @@ def test_native_acceptance_evidence_and_live_scope(tmp_path, capsys, mode):
             assert "Missing project contract" in attempt["error_output"]
 
 
-@pytest.mark.parametrize("change_base", [False, True])
+@pytest.mark.parametrize("change_base", [False, True, "disabled"])
 def test_new_isolated_round_recovers_feedback_only_for_matching_base(tmp_path, change_base):
     repo = tmp_path / "project"
     repo.mkdir()
@@ -1006,6 +1012,9 @@ def test_new_isolated_round_recovers_feedback_only_for_matching_base(tmp_path, c
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]
     assert main(args) == 1
+    if change_base == "disabled":
+        args.append("--no-reuse-candidate")
+        change_base = False
     if change_base:
         _git(repo, "commit", "--allow-empty", "-m", "nova base")
     assert main(args) == 1
@@ -1141,7 +1150,7 @@ def test_speckit_repairs_acceptance_without_evidence_of_behavior(tmp_path, initi
     output = capsys.readouterr().out
     milestones = [
         "Atividade [T01-C01] | Criando aceite | Executando agente",
-        "Atividade [T01-C01] | Confirmando a falha do teste antes da implementação",
+        "Atividade [T01-C01] | Verificando o teste de aceite antes da implementação",
         "Atividade [T01-C01] | Revisando aceite preservado | Executando agente",
     ]
     if initial_test != "undefined_contract":

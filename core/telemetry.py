@@ -48,6 +48,8 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
         return "INCONCLUSIVE_ACCEPTANCE"
     if last_fail.stage_failed == "agent_scope" and last_fail.agent_exit_code == 125:
         return "ACCEPTANCE_SCOPE_CHANGED"
+    if last_fail.stage_failed == "agent_scope":
+        return "AGENT_SCOPE_ERROR"
     if last_fail.stage_failed == "agent_timeout" or "timeout:" in err:
         return "TIMEOUT_EXCEEDED"
 

@@ -211,6 +211,8 @@ class ContextBuilder:
             if os.name == "nt"
             else "Use the available shell's syntax to run commands."
         )
+        if test_first:
+            environment = "Use native file tools only. Save the requested test under tests/ and stop."
         template = template.replace("{execution_environment}", environment)
         rules_text = self._collect_rules(config.rules_files)
         if learned_rules:
@@ -262,17 +264,23 @@ class ContextBuilder:
                 )
             if scope_recovery:
                 instructions = (
-                    "Test-first phase. Scope recovery. EvoHarness restored the previous edits. "
+                    "Test-first phase. Scope recovery. Check the current test before editing. "
                     "Write only the requested test file. Treat production files as read-only. "
                     "Start with one minimal scenario. Save the test and stop so EvoHarness can run it. "
                 )
             instructions += (
+                "The task describes the expected result, not an instruction to implement it now. "
+                "Only write tests/. Production files and task documents are read-only. "
+                "Do not run commands or retry denied edits. EvoHarness runs the tests. "
                 "\nWrite black-box unit tests for each eligible operation in scope. Use Arrange, Act, Assert "
                 "and descriptive behavior names. Assert public inputs, outputs, observable effects or errors. "
                 "Set up only the initial conditions. Call the public operation and never assign the expected result yourself. "
                 "Keep internals and private state out of assertions. Mock only necessary external dependencies. "
                 "Cover documented happy paths, edge cases and invalid inputs where applicable. "
-                "Skip static configuration, bootstrap, trivial accessors, declarations and bare infrastructure. "
+                "Skip unrelated static configuration, bootstrap, trivial accessors, declarations and bare infrastructure. "
+                "If the requirement itself concerns configuration or documentation, test the real artifact. "
+                "Use native assertions for each required entry, even if already present. Do not copy the whole file "
+                "as the expected result or force a failure. For integrations, assert the observable boundary. "
                 "Briefly justify skipped units in the summary. Use the requirement or examples for expectations. "
                 'If an essential decision is missing, return "informacao_insuficiente" and name it in hipotese_ou_duvida. '
                 + test_authoring_instructions(self.repo_path, task.id)
@@ -332,7 +340,7 @@ class ContextBuilder:
         rendered = (
             template.replace("{rules}", rules_text)
             .replace("{task_id}", task.id)
-            .replace("{title}", task.title)
+            .replace("{title}", "Acceptance test" if test_first and task.title == task.objective else task.title)
             .replace("{objective}", task.objective)
             .replace("{constraints}", constraints_text)
             .replace("{context}", context_text)

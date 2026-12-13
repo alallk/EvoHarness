@@ -29,7 +29,7 @@ def test_capabilities_describes_invoked_cli_without_writing_to_project(tmp_path)
         "contract_version": 1,
         "product": "evoharness",
         "version": release["version"],
-        "capabilities": ["init-repo:1"],
+        "capabilities": ["init-repo:1", "reset-repo:1"],
     }
     assert {path.relative_to(tmp_path): path.read_bytes()
             for path in tmp_path.rglob("*") if path.is_file()} == before

@@ -9,7 +9,11 @@ Execute atomic software engineering tasks with deterministic validation, bounded
 
 EvoHarness is independent of agent CLI, task source, and implementation technology. Select the CLI through `agent_cmd` and keep Spec Kit, task files, and direct tasks at the input boundary. Put conventional discovery in adapters and run the target project's own acceptance command. Use a failing existing test or reproduce an uncovered behavior with a regression test; do not treat a broken test environment as a functional failure.
 
-In isolated TDD runs, EvoHarness plans every task before authoring tests. Review the numbered units in the log and the saved decomposition in the execution journal. Use `--no-decompose` only to compare the previous flow. `--plan-only` previews batch selection without invoking the agent.
+During test authoring, use file tools to write only under tests/. Leave command execution to EvoHarness. If an edit is denied, check the requested path and preserve product and specification files. For Node tests, use the exact task ID followed by a colon or a numeric case suffix and a colon, with native assertions.
+
+For text configuration or documentation tasks, test the requested entries with native assertions. An isolated test that already passes can qualify if it tolerates an extra blank line and detects every required entry removed separately. Never force a failure.
+
+In fresh isolated runs, EvoHarness first checks for a compatible checkpoint and revalidates it in a new worktree. Use `--no-reuse-candidate` for a clean comparison. Without a compatible candidate, isolated TDD runs plan each task before authoring tests. Review the numbered units in the log and the saved decomposition in the execution journal. Use `--no-decompose` only to compare the previous flow. `--plan-only` previews batch selection without invoking the agent.
 
 ## When to Use
 
@@ -18,6 +22,7 @@ In isolated TDD runs, EvoHarness plans every task before authoring tests. Review
 - Executing a single isolated task with an explicit verification command (`--task` + `--verify`) or automatic test-first verification (`--task` + `--tdd`).
 - Auditing past agent runs (`.harness/run_log.json`) to generate `.harness/improvements.md` and refine `AGENTS.md`, `CLAUDE.md`, or `constitution.md`.
 - Reviewing cleanup with `evoharness clean` and applying it with `evoharness clean --apply`. The `keep_runs` setting limits the archived reports.
+- Previewing a fresh project installation with `evoharness reset`. Only use `reset --apply` when the user explicitly requests discarding all local harness data, including custom YAML and unmerged worktrees. Integrated commits and task checkboxes remain intact.
 - Reviewing recurrent failure patterns with `evoharness learn`. Apply guidance with `learn --approve` only when the user explicitly approves it.
 - Configuring a target repository with `.harness/config.yaml` and `AGENTS.md` governance rules for OpenCode, Claude Code, or Codex CLI.
 
@@ -99,7 +104,7 @@ During `evoharness run`, enforce the following lifecycle for every task:
 - **CLI interruption:** Ctrl+C stops the active command tree and the batch, preserves unfinished work for inspection, and records an interrupted task in the run log. Treat exit code 130 as user cancellation.
 - **Timeout recovery:** When a known acceptance applies, verify the candidate after an agent timeout. If validation of a changed isolated candidate times out, use `evoharness run --resume ID --validation-timeout SECONDS` to repeat validation on the preserved tree.
 - **Checkpoint on Pass:** Automatically stage and commit approved implementation changes when configured (`feat(harness): [ID] Title`).
-- **Spec Kit handoff:** Agents and validation commands must preserve `specs/`, `.specs/`, and `.specify/`. Only EvoHarness marks approved checkboxes in the selected checklist. The user's regular agent handles the other Spec Kit steps.
+- **Spec Kit handoff:** Agents and validation commands must preserve `specs/`, `.specs/`, and `.specify/`. Only EvoHarness marks approved checkboxes in the selected checklist. Isolated runs include that change in the task commit before integration. The user's regular agent handles the other Spec Kit steps.
 - **Rollback on Exhausted Retries:** Restore writable paths and the Git index to their state at task start in non-isolated mode. Keep specification directories and EvoHarness state out of rollback.
 
 ### 3. Audit & Evolve Rules (`evoharness audit`)

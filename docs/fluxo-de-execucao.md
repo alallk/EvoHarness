@@ -14,7 +14,7 @@ Durante a leitura do checklist, itens de legenda como `- [P]`, `- [Story]` e `- 
 
 Use `evoharness --version` para ver a versão da CLI que você está executando. O Desktop e outras integrações usam `evoharness capabilities --json` para saber quais operações essa CLI aceita.
 
-No JSON, `product` identifica o aplicativo e `contract_version` indica a versão do formato da resposta. A lista `capabilities` inclui `init-repo:1`. Esse identificador informa que a CLI aceita `evoharness init --repo <caminho>`, o comando que inicializa o EvoHarness no projeto indicado. O sufixo `:1` identifica a versão dessa capacidade.
+No JSON, `product` identifica o aplicativo e `contract_version` indica a versão do formato da resposta. A lista `capabilities` inclui `reset-repo:1` para a reinicialização local e `init-repo:1`. Este último identificador informa que a CLI aceita `evoharness init --repo <caminho>`, o comando que inicializa o EvoHarness no projeto indicado. O sufixo `:1` identifica a versão dessa capacidade.
 
 As duas consultas podem ser executadas em qualquer diretório. A inicialização do projeto acontece quando alguém executa `init`.
 
@@ -38,6 +38,8 @@ Ao montar o prompt da execução isolada, o EvoHarness usa a cópia da worktree 
 
 Antes e depois de cada comando do agente ou de validação, o EvoHarness confere a branch, o commit e as alterações que o Git reporta no checkout principal. Durante uma tarefa Spec Kit, também confere o conteúdo do checklist original, inclusive quando uma tarefa anterior do mesmo lote já marcou um item. Há uma nova conferência antes da integração.
 
+Com `--isolated --speckit`, o EvoHarness confere o checklist rastreado na worktree depois de validar a entrega. Só então marca os checkboxes da tarefa aprovada no arquivo selecionado. Confere que o único caminho acrescentado à árvore validada é o checklist e cria um commit com a entrega e a marcação, mesmo quando só a marcação mudou. A integração traz os dois para a branch principal. Se o registro de progresso falhar após a integração, `--resume` pode concluí-lo sem criar outro commit.
+
 ```mermaid
 flowchart TD
     A["Conferir o checkout principal"] --> B{"Checkout esperado?"}
@@ -56,7 +58,11 @@ O diário registra os caminhos em `original_checkout_changes`. Quando o agente e
 ```mermaid
 flowchart TD
     A["Selecionar tarefa"] -->|"Execução isolada"| Q{"Árvore de trabalho do Git limpa?"}
-    Q -->|"Sim"| PLAN{"TDD isolado com decomposição?"}
+    Q -->|"Sim"| REUSE{"Reuso ativo e candidata compatível?"}
+    REUSE -->|"Sim"| COPY["Restaurar em nova worktree e conferir os testes preservados"]
+    COPY -->|"Confirmados ou aceite configurado"| MODE
+    COPY -->|"Teste incompatível"| PLAN
+    REUSE -->|"Não"| PLAN{"TDD isolado com decomposição?"}
     PLAN -->|"Sim"| PROPOSE["Pedir um plano para a tarefa"]
     PROPOSE --> VERIFY{"Plano válido?"}
     VERIFY -->|"Erro corrigível e há tentativas"| PROPOSE
@@ -67,7 +73,12 @@ flowchart TD
     MODE -->|"Não"| B{"Há aceite obrigatório configurado?"}
     A -->|"Execução não isolada"| B
     MODE -->|"Sim"| GA["Selecionar o próximo critério"]
-    GA --> GP{"Investigação de aceite habilitada?"}
+    GA --> RC{"Aceite recuperado para este critério?"}
+    RC -->|"Sim"| RV["Revalidar o critério e os anteriores"]
+    RV -->|"Aprovado"| GV
+    RV -->|"Falha funcional"| GC
+    RV -->|"Inconclusivo"| J
+    RC -->|"Não"| GP{"Investigação de aceite habilitada?"}
     GP -->|"Sim"| GQ["Selecionar trechos reais, investigar o ponto de entrada e conferir as referências"]
     GQ -->|"Referências conferidas e contrato definido"| GB["Usar o critério para orientar o teste no runner do projeto"]
     GQ -->|"Resposta inválida, com nova tentativa disponível"| GQ
@@ -85,6 +96,9 @@ flowchart TD
     GB -->|"Mesmos caminhos fora de tests/ na tentativa seguinte"| GS["Registrar REPEATED_ACCEPTANCE_SCOPE"]
     GS --> J
     GB -->|"Aceite de caixa-preta encontrado dentro do escopo"| GT["Confirmar a falha em uma cópia temporária da árvore Git"]
+    GT -->|"Entradas existentes comprovadas em cópias"| NEXT{"Há outro critério pendente?"}
+    NEXT -->|"Sim"| GA
+    NEXT -->|"Não"| C
     GT -->|"Falha funcional confirmada"| GC["Implementar e validar a unidade e os aceites anteriores do plano"]
     GT -->|"Aceite inconclusivo com tentativa disponível"| GB
     GT -->|"Tentativas esgotadas"| J
@@ -109,8 +123,9 @@ flowchart TD
     V -->|"Há tentativa na implementação"| G
     V -->|"Limite esgotado"| W["Registrar AGENT_FORMAT_ERROR e preservar a worktree"]
     D -->|"Agente pede reinício disponível"| A
+    E -->|"Entradas existentes comprovadas em cópias"| PUB
     E -->|"Sim"| G["Executar implementação com o agente"]
-    E -->|"Erro de teste e diff dentro do escopo, com tentativas disponíveis"| D
+    E -->|"Erro de teste ou declaração divergente com diff autorizado e tentativas disponíveis"| D
     E -->|"Evidência obrigatória ausente"| J
     E -->|"Tentativas de criação esgotadas"| M
     C -->|"Passou"| K["Aceites e verificações aprovados"]
@@ -155,8 +170,12 @@ flowchart TD
     RV -->|"Aceites aprovados"| PUB
     RV -->|"Timeout ou falha"| RP["Manter a execução parcial"]
     L -->|"Falha com tentativas esgotadas"| M["Registrar reprovação"]
-    K -->|"Execução isolada"| PUB["Revalidar a candidata, coletar revisão humana quando exigida e integrar"]
-    PUB -->|"Integração concluída"| N["Atualizar checklist aprovado no Spec Kit"]
+    K -->|"Execução isolada"| PUB["Revalidar a candidata e coletar revisão humana quando exigida"]
+    PUB -->|"Aprovada com Spec Kit"| MARK["Marcar somente a tarefa aprovada na worktree"]
+    MARK --> INTEGRATE["Criar commit das mudanças e integrar por fast-forward"]
+    PUB -->|"Aprovada sem Spec Kit"| INTEGRATE
+    INTEGRATE -->|"Integração concluída"| N["Registrar progresso da tarefa"]
+    INTEGRATE -->|"Falha"| J
     PUB -->|"Timeout ao revalidar"| CP
     PUB -->|"Publicação bloqueada"| J
     K -->|"Spec Kit em execução direta"| N
@@ -206,6 +225,17 @@ O agente usa a soma de `timeout_sec` e `extend_timeout_sec`. Por padrão, cada c
 
 Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata pelos aceites conhecidos após conferir o escopo aplicável. Na implementação isolada, um aceite reprovado com evidência permite reaproveitar a candidata na mesma rodada. A chamada seguinte recebe os caminhos preservados e a primeira falha. Uma alteração posterior que viola o escopo é revertida para a candidata preservada. Se o aceite voltar a falhar sobre uma árvore já verificada, o Evo encerra a etapa. A publicação continua sujeita às verificações finais. Se a verificação da candidata isolada expirar, `run --resume ID` repete a validação sobre o checkpoint registrado. `--validation-timeout` também pode ser informado na retomada. Em execução não isolada, o rollback restaura o índice e os arquivos graváveis ao estado do início da tarefa.
 
+### Aceite de entradas textuais existentes
+
+No TDD isolado, o EvoHarness pode preservar um teste de aceite novo que já passa. O adaptador procura no objetivo da tarefa ou do critério um caminho entre crases, seguido de uma a oito entradas distintas entre crases. Cada entrada deve ocupar uma linha inteira, descontados os espaços nas pontas. Por exemplo, “Incluir em `rules.txt` as entradas `alpha` e `beta`”. O adaptador aceita arquivos UTF-8 de até 1 MiB com nome terminado em `ignore` ou extensão `.txt`, `.list`, `.md`, `.conf` ou `.ini`. O arquivo precisa existir dentro do projeto, fora das áreas reservadas e dos testes.
+
+1. O agente entrega o teste com asserções nativas do runner. Na criação do teste, se a resposta indicar `alteracao_aplicada` e o diff contiver somente arquivos novos em `tests/`, o EvoHarness aceita a ausência de `hipotese_ou_duvida` como `null`. A declaração de arquivos ainda precisa coincidir com o Git.
+2. Se o teste reproduz uma falha funcional, o agente recebe a falha para implementar a correção. Se passar e tiver uma asserção reconhecida, o EvoHarness executa o mesmo comando em cópias temporárias independentes.
+3. O teste precisa passar com uma linha em branco adicional e falhar por asserção quando o EvoHarness remove cada entrada separadamente. Erros de execução, ausência de controle aplicável ou teste insensível à remoção pedem revisão do teste dentro do limite de tentativas.
+4. Com essas provas, o diário registra `existing_behavior: true` na tentativa e as durações `positive_control` e `negative_control_N` em `validation_durations_sec`. A implementação dessa unidade é dispensada. A publicação continua exigindo os aceites, a regressão configurada e as revisões obrigatórias.
+
+A verificação demonstra sensibilidade às entradas citadas. Ela não determina o significado de texto livre, a cobertura de outras regras ou o comportamento completo de uma integração. Para esses requisitos, use critérios e comandos de aceite específicos. As cópias temporárias separam os arquivos da árvore Git, mas não isolam serviços externos.
+
 ### Criação e diagnóstico do aceite
 
 Por padrão, no Spec Kit isolado com TDD, o EvoHarness envia o recorte direto à chamada que escreve o teste e grava os trechos enviados em `attempts[].acceptance_context`. A primeira chamada ao modelo já pode criar o aceite.
@@ -237,10 +267,19 @@ flowchart TD
     D -->|"Sim"| F{"Resposta e teste permitem execução?"}
     F -->|"Envelope válido ou ausente com teste descoberto e saída zero"| G["Executar aceite usando o runner do projeto"]
     F -->|"Bloqueio explícito ou decisão pendente"| J
+    F -->|"Declaração divergente e diff autorizado do teste"| DECL["Preservar teste e informar caminhos reais do Git"]
+    DECL -->|"Erro distinto e há tentativas"| B
+    DECL -->|"Mesma falha na mesma árvore ou limite atingido"| J
+    F -->|"Teste não localizado"| PATHS["Informar caminhos observados e convenção do adaptador"]
+    PATHS --> K
     F -->|"Formato inválido ou teste ausente"| K["Registrar causa da tentativa"]
     G -->|"Falha explícita e incondicional no fim do cenário"| K
     G -->|"Asserção funcional reprovada com cenário apto a passar"| I["Liberar implementação"]
-    G -->|"Teste passa antes da implementação"| P["Indicar o teste e pedir que verifique o efeito da operação real"]
+    G -->|"Teste passa antes da implementação"| CTRL{"Arquivo textual, entradas explícitas e asserção reconhecida?"}
+    CTRL -->|"Sim"| PROBE["Preservar as entradas com uma linha em branco e depois retirar uma por cópia"]
+    PROBE -->|"Passou com linha extra e detectou cada ausência"| EXIST["Dispensar implementação e exigir verificações finais"]
+    PROBE -->|"Falha de execução ou evidência insuficiente"| K
+    CTRL -->|"Não"| P["Indicar o teste e pedir que verifique o efeito da operação real"]
     P -->|"Há tentativa"| B
     P -->|"Limite atingido"| J
     G -->|"Erro antes de verificar o comportamento"| K
@@ -299,7 +338,15 @@ flowchart TD
 
 O diário isolado armazena etapa, número da tentativa e resultado em `agent_cancellations`. Se a preparação da API falhar, o adaptador usa o comando original e mantém o encerramento local. O cancelamento confirmado descreve a sessão no OpenCode. A liberação da vaga no provedor depende do serviço que recebeu a requisição.
 
-**Implementado.** Numa nova rodada isolada, o EvoHarness consulta os registros em `.harness/state/` e exige correspondência do contrato, da fonte, da branch e do commit base. Se houver decomposição, o plano também deve coincidir. A primeira chamada de cada etapa recebe o diagnóstico da última tentativa registrada naquela etapa se ela falhou. O prompt indica a origem do diagnóstico e que a nova worktree parte do commit base. A aprovação continua sujeita aos aceites da rodada atual.
+### Reaproveitamento entre execuções
+
+Na raiz do projeto, repita o comando isolado após uma interrupção ou entrega parcial. Com `reuse_candidate: true` (padrão), o EvoHarness procura nos diários locais, do mais recente ao mais antigo, uma candidata para a mesma tarefa, fonte, publicação de entrada, branch e commit base. Uma rodada vazia não apaga o trabalho anterior. A retomada explícita com `--resume` segue seu próprio fluxo.
+
+O EvoHarness confere o plano, o checkpoint (árvore Git salva), o índice e os arquivos da worktree anterior, os caminhos permitidos e os limites atuais. Copia a árvore para uma nova worktree e mantém a anterior intacta. Para cada teste criado pelo agente, redescobre o comando e repete a prova na árvore original do teste, inclusive os controles de entradas textuais quando aplicáveis. Se faltar evidência válida, busca outra candidata ou volta ao planejamento a partir da base.
+
+O diário registra a origem em `reused_from`. A validação inicial usa os comandos atuais. Quando tudo passa, o EvoHarness pode concluir sem chamar o agente. Uma falha funcional orienta a correção. No fluxo guiado, a fase `revalidation` registra o resultado por critério e os critérios pendentes seguem o fluxo normal. A regressão configurada continua obrigatória. Para comparar com uma rodada a partir da base, acrescente `--no-reuse-candidate`. A opção `--reuse-candidate` prevalece sobre o YAML.
+
+**Histórico sem candidata.** Numa nova rodada isolada, o EvoHarness consulta os registros em `.harness/state/` e exige correspondência do contrato, da fonte, da branch e do commit base. Se houver decomposição, o plano também deve coincidir. A primeira chamada de cada etapa recebe o diagnóstico da última tentativa registrada naquela etapa se ela falhou. O prompt indica a origem do diagnóstico e que a nova worktree parte do commit base. A aprovação continua sujeita aos aceites da rodada atual.
 
 Com `agent_restart: true`, o agente pode pedir reinícios nas etapas que oferecem essa opção, até o limite de `max_agent_restarts` por tarefa. O padrão do limite é `1`. O EvoHarness registra cada decisão aceita como `agent_restart`, volta ao início da tarefa e revalida o estado atual dos arquivos. As chamadas focadas em um critério do fluxo guiado seguem o ciclo daquele critério até a aprovação ou o bloqueio.
 
@@ -310,6 +357,20 @@ A proposta interna identifica o critério obrigatório que ela destrava, o objet
 Quando o filho passa no aceite, o EvoHarness recomeça a atividade pai pela validação inicial no estado atual dos arquivos. Caso precise chamar o agente, usa um novo prompt com a evidência obtida. Se uma dependência falhar ou a cota impedir sua criação, a atividade original fica pendente. O log mantém os vínculos entre pais e filhos e as respectivas evidências. A aprovação e a publicação pertencem à tarefa original.
 
 ### Diagnóstico do aceite
+
+Em `tests/*.test.js`, o adaptador Node aceita o identificador completo da tarefa ou do critério seguido de dois-pontos. Também aceita um hífen e um número de cenário antes dos dois-pontos. Por exemplo, `T004:` e `T004-01:` pertencem à tarefa `T004`. Os títulos `T0040:` e `T004-C02:` ficam de fora. A descoberta, o filtro do Node e a leitura do relatório TAP usam essa convenção. Uma exceção genérica não equivale à falha de uma asserção nativa. O agente deve usar `node:assert/strict` para que o adaptador reconheça `ERR_ASSERTION`.
+
+Quando o adaptador não encontra o teste entregue, o EvoHarness informa os caminhos observados pelo Git e o formato esperado. Se o agente declarar arquivos diferentes dos observados em uma entrega de teste dentro do escopo, o EvoHarness preserva a edição para reparo e informa os caminhos reais. Ele só aceita a entrega após validar a resposta e o teste. Uma divergência de escopo ao fim das tentativas pode gerar `AGENT_SCOPE_ERROR`. Edições reais fora de `tests/` continuam sujeitas à restauração e ao bloqueio por reincidência.
+
+A mesma árvore com um erro diferente permite outra tentativa dentro de `max_retries`. Uma falha repetida na mesma árvore pode encerrar a etapa. Erros de formato seguem o orçamento próprio da etapa.
+
+#### Recusas de edição no agente de testes
+
+O campo `attempts[].permission_denials` conta ocorrências de `Permission denied: edit` na saída recebida durante a criação do teste. O contador não consulta o banco do agente. Zero indica que o EvoHarness não viu essa mensagem na saída. O perfil pode negar tentativas internas sem expor cada uma à CLI.
+
+Quando detecta uma recusa, o EvoHarness exibe a contagem e concentra o próximo pedido no arquivo de teste se ainda houver tentativa. O agente usa ferramentas de arquivo e o EvoHarness executa a validação. Se a recusa atingir o próprio teste, confira o caminho solicitado e se o perfil permite editar esse caminho em `tests/`. Mantenha protegidos os arquivos de produto e da especificação.
+
+#### Descoberta no Spec Kit
 
 No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste.
 
@@ -429,7 +490,7 @@ Usar a calculadora CLI para exercitar o ciclo com uma implementação incompleta
 
 ## Planejamento de cada tarefa
 
-No TDD isolado, o EvoHarness chama o agente configurado em `agent_cmd` uma vez por tarefa para decidir a divisão. Isso vale para `--task`, `--tasks-file` e `--speckit`. Com `--no-decompose` ou `decompose: false`, o EvoHarness mantém o fluxo anterior. A seleção do lote com `--plan-only` ocorre antes do planejamento e dispensa o agente.
+No TDD isolado sem candidata reaproveitada, o EvoHarness chama o agente configurado em `agent_cmd` uma vez por tarefa para decidir a divisão. Isso vale para `--task`, `--tasks-file` e `--speckit`. Com `--no-decompose` ou `decompose: false`, o EvoHarness mantém o fluxo anterior. A seleção do lote com `--plan-only` ocorre antes do planejamento e dispensa o agente.
 
 O EvoHarness numera trechos do objetivo ou de cada critério. O agente pode responder `{"atomic":true}` para manter o contrato ou agrupar os números em ordem de execução. Por exemplo, em “Entregar resultados: publicar alfa, publicar beta”, `{"shared":[1],"units":[[2],[3]]}` mantém a introdução nas duas unidades. O agente escolhe a ordem. O EvoHarness recupera os textos da fonte e confere a estrutura do plano. Essa checagem não comprova que a divisão faz sentido para o negócio.
 
@@ -456,3 +517,30 @@ flowchart TD
     H -->|"Etapa aprovada e há outra pendente"| C
     H -->|"Última etapa aprovada"| I["Revalidar todos os critérios da tarefa original"]
 ```
+
+## Reinicialização do projeto
+
+Use `evoharness reset` para visualizar a limpeza na raiz do projeto. O EvoHarness lista os itens de primeiro nível de `.harness/`, as worktrees, as branches temporárias reconhecidas e as skills gerenciadas que serão removidas. A prévia funciona mesmo com um YAML inválido e dispensa uma chamada ao agente.
+
+Após salvar o que quiser manter fora de `.harness/`, execute `evoharness reset --apply`. O EvoHarness refaz a inspeção sob o bloqueio de execução do projeto. O comando descarta as alterações locais das worktrees de execução e remove as branches correspondentes. Uma branch órfã precisa de um diário que a vincule ao caminho da execução. O EvoHarness limpa a pasta local, preserva o arquivo de controle `run.lock` e usa o instalador para recriar o YAML, o registro de versão e as skills padrão. As skills personalizadas permanecem. A opção `--agent` aceita os mesmos agentes de `init`.
+
+A limpeza é destrutiva e não oferece desfazer. Se o sistema operacional ou o Git impedir uma remoção durante a aplicação, revise a mensagem, resolva a pendência e confira uma nova prévia. Para manter a configuração, use `clean` em vez de reinicializar.
+
+```mermaid
+flowchart TD
+    A["Selecionar a raiz com reset"] --> B{"Recebeu --apply?"}
+    B -->|"Não"| C["Inspecionar e mostrar prévia sem gravar"]
+    B -->|"Sim"| D{"Conseguiu bloquear o projeto?"}
+    D -->|"Não"| E["Aguardar o fim da execução ativa"]
+    D -->|"Sim"| F{"Caminhos e worktrees seguros?"}
+    F -->|"Não"| G["Informar o impedimento antes de excluir"]
+    F -->|"Sim"| H["Remover worktrees e branches identificadas"]
+    H --> I["Limpar dados e reinstalar a configuração padrão"]
+```
+
+| Bloqueio | Ação possível |
+| --- | --- |
+| Outra execução mantém o bloqueio do projeto | Aguarde o fim da execução ou interrompa-a pelo terminal de origem. |
+| Há arquivos versionados em `.harness/` | Confira `git ls-files -- .harness` e revise os arquivos que devem permanecer no Git. |
+| O caminho aponta para outro local ou existe um repositório aninhado | Confira o caminho informado e mova o conteúdo independente para fora da área de limpeza. |
+| Worktree bloqueada ou de outra origem dentro da pasta | Consulte `git worktree list --porcelain` e resolva a pendência antes de repetir a prévia. |

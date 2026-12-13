@@ -141,6 +141,7 @@ def test_init_generates_defaults_when_example_config_is_absent(tmp_path, monkeyp
         "context_files": [],
         "tdd": None,
         "decompose": True,
+        "reuse_candidate": True,
         "batch_size": None,
         "batch_policy": None,
         "plan_only": False,

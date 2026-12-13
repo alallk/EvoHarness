@@ -15,8 +15,10 @@ from uuid import uuid4
 
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
+from core.candidates import previous_runs, restore_candidate
 from core.decomposition import planned_criteria
 from core.harness_files import write_snapshot
+from adapters.speckit_batch import SpecKitProgress
 from core.loop import ORIGINAL_CHECKOUT_CHANGED, OriginalCheckoutChanged, OrchestratorLoop
 from core.locale import execution_status, tr
 from core.models import AcceptanceCriterion, AttemptRecord, CriterionEvidence, RunConfig, SourceReference, Task, TaskResult
@@ -59,20 +61,7 @@ def original_state(repo: Path, *, source: str = "") -> tuple[str, str]:
 
 
 def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, str], str]:
-    candidates = sorted(
-        (path for path in journal.parent.glob("*.json") if path != journal and not path.is_symlink()),
-        key=lambda path: (path.stat().st_mtime_ns, path.name), reverse=True,
-    )
-    identity = ("task_sha256", "original_branch", "base", "source_sha256", "input_publication")
-    for path in candidates:
-        try:
-            previous = json.loads(path.read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        if not isinstance(previous, dict) or previous.get("schema_version") != 1:
-            continue
-        if any(previous.get(key) != current[key] for key in identity):
-            continue
+    for execution_id, previous in previous_runs(journal, current):
         if previous.get("decomposition") != current.get("decomposition"):
             continue
         if previous.get("transition") == "completed":
@@ -102,7 +91,7 @@ def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, 
                         "Start with the smallest runnable scenario that fails on the required behavior."
                     )
                 feedback[key] = (
-                    f"Evidence from the previous isolated run ({path.stem}). "
+                    f"Evidence from the previous isolated run ({execution_id}). "
                     "The new worktree starts at the base commit without the previous diff. "
                     "Use the diagnostic below to address the cause before retrying.\n"
                     f"{redact(error).strip()[:1600]}"
@@ -128,7 +117,6 @@ class IsolatedLoop(OrchestratorLoop):
 
     def execute_task(self, task: Task) -> TaskResult:
         repo = self.repo_path
-        # Checkboxes atualizados pelo próprio lote podem sujar apenas sua fonte.
         branch = git(repo, "symbolic-ref", "--short", "HEAD").strip()
         base = git(repo, "rev-parse", "HEAD").strip()
         if (branch, base) != (self.original_branch, self.expected_head):
@@ -160,6 +148,15 @@ class IsolatedLoop(OrchestratorLoop):
             state["task_sha256"] = sha256(json.dumps(state["task"], sort_keys=True).encode()).hexdigest()
         previous_feedback = {} if self.recovered or self.config.decompose else _previous_attempt_feedback(journal, state)
 
+        def save_execution_plan():
+            state["execution_plan"] = [
+                {"id": f"P{i:02}", "objective": redact(c.description), "obligations": [c.id],
+                 "expected_paths": task.allowed_paths or task.context_files,
+                 "verification": [{"id": c.id, "command": c.acceptance_cmd,
+                                   "mechanism": "human" if c.human_review else "executable"}]}
+                for i, c in enumerate(isolated_task.acceptance_criteria(), 1)
+            ]
+
         def record(transition: str, **fields) -> None:
             attempt = fields.pop("attempt", None)
             if attempt is not None:
@@ -168,13 +165,7 @@ class IsolatedLoop(OrchestratorLoop):
                     state["decomposition"] = attempt.decomposition
                     state["plan_sha256"] = sha256(json.dumps(attempt.decomposition, sort_keys=True).encode()).hexdigest()
                     worker.previous_feedback = _previous_attempt_feedback(journal, state)
-                    state["execution_plan"] = [
-                        {"id": f"P{i:02}", "objective": redact(c.description), "obligations": [c.id],
-                         "expected_paths": task.allowed_paths or task.context_files,
-                         "verification": [{"id": c.id, "command": c.acceptance_cmd,
-                                           "mechanism": "human" if c.human_review else "executable"}]}
-                        for i, c in enumerate(isolated_task.acceptance_criteria(), 1)
-                    ]
+                    save_execution_plan()
             cancellation = fields.pop("agent_cancellation", None)
             if cancellation is not None:
                 state.setdefault("agent_cancellations", []).append({
@@ -319,7 +310,29 @@ class IsolatedLoop(OrchestratorLoop):
             elif self.implementation_history is not None:
                 result = worker.execute_task(isolated_task, implementation_history=self.implementation_history)
             else:
+                candidate = None
+                if not self.recovered and self.config.reuse_candidate:
+                    candidate = restore_candidate(worker, isolated_task, journal, state)
+                if candidate:
+                    isolated_task = candidate.task
+                    worker.reused_from = candidate.execution_id
+                    worker.previous_feedback = {}
+                    save_execution_plan()
+                    worker.reused_commands = candidate.commands
+                    if task.id in candidate.commands:
+                        isolated_task.acceptance_cmd = candidate.commands[task.id]
+                    self._report(self._activity(task.id, tr(
+                        f"Revalidando candidata da execução {candidate.execution_id}",
+                        f"Revalidating candidate from run {candidate.execution_id}",
+                    )))
+                    if candidate.plan is not None:
+                        state["decomposition"] = candidate.plan
+                        state["plan_sha256"] = sha256(json.dumps(candidate.plan, sort_keys=True).encode()).hexdigest()
+                    record("revalidating", reused_from=candidate.execution_id, checkpoint=candidate.tree,
+                           reused_tests=candidate.tests)
                 result = worker.execute_task(isolated_task)
+                if candidate:
+                    result.reused_from = candidate.execution_id
             check_checkout()
         except KeyboardInterrupt:
             result = self._interrupted_task(task)
@@ -414,6 +427,17 @@ class IsolatedLoop(OrchestratorLoop):
                 ]
             if worker.verifier.snapshot_tree() != expected_tree:
                 raise ValueError(tr("A árvore candidata mudou durante a revisão.", "The candidate tree changed during review."))
+            check_checkout()
+            publication = self.prepare_source(task) if self.prepare_source else None
+            if publication and checklist:
+                git(worktree, "--literal-pathspecs", "ls-files", "--error-unmatch", "--", checklist_path)
+                SpecKitProgress.prepare_commit(worktree / checklist_path, task.id, checklist_contents, publication)
+                git(worktree, "--literal-pathspecs", "add", "--", checklist_path)
+                marked_tree = git(worktree, "write-tree").strip()
+                if worker.verifier.changed_paths(expected_tree, marked_tree) != {checklist_path}:
+                    raise ValueError("O commit deve acrescentar somente a marcação da tarefa aprovada.")
+                expected_tree = marked_tree
+                paths = sorted([*paths, checklist_path])
             if paths:
                 record("committing", files=paths)
                 self._report(self._activity(task.id, tr("Criando commit da tarefa", "Creating the task commit")))
@@ -422,7 +446,6 @@ class IsolatedLoop(OrchestratorLoop):
                     raise ValueError(tr("O commit divergiu da árvore verificada.", "The commit differs from the verified tree."))
             candidate = git(worktree, "rev-parse", "HEAD").strip()
             check_checkout()
-            publication = self.prepare_source(task) if self.prepare_source else None
             if source_digest and (
                 not task_source.is_file() or sha256(task_source.read_bytes()).hexdigest() != source_digest
             ):
@@ -476,7 +499,6 @@ def resume_execution(
     continue_implementation: bool = False,
 ) -> int:
     """Retoma uma validação, publicação verificada ou rollback iniciado."""
-    from adapters.speckit_batch import SpecKitProgress
 
     if not re.fullmatch(r"[0-9a-f]{32}", execution_id):
         raise ValueError(tr("Informe o identificador de 32 caracteres do registro de execução.", "Provide the 32-character execution record ID."))
@@ -561,7 +583,6 @@ def _resume_partial(
     repo: Path, execution_id: str, state: dict, *, validation_timeout: int | None = None,
     continue_implementation: bool = False,
 ) -> int:
-    from adapters.speckit_batch import SpecKitProgress
 
     for key in ("task", "config"):
         saved = json.dumps(state[key], sort_keys=True).encode()

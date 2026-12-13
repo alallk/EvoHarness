@@ -2,7 +2,10 @@
 
 import ast
 import re
+
 from pathlib import Path
+
+from adapters.tap_acceptance import case_pattern
 
 
 _JS_NON_CODE = re.compile(
@@ -58,7 +61,7 @@ def _python_terminal_failure_lines(source: str) -> list[int]:
 
 def terminal_acceptance_failures(repo: Path, paths: set[str], task_id: str) -> list[str]:
     findings = []
-    label = re.compile(r"""['"\x60]""" + re.escape(task_id) + ":")
+    label = re.compile(r"""['"\x60]""" + case_pattern(task_id))
     python_paths = {f"tests/acceptance/{task_id}.py", f"tests/test_{task_id.lower().replace('-', '_')}.py"}
     for name in sorted(paths):
         path = repo / name

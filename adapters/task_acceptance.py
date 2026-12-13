@@ -5,6 +5,7 @@ import sys
 from collections import Counter
 from pathlib import Path
 
+from adapters.tap_acceptance import case_pattern
 from adapters.python_acceptance import python_assertion_lines
 from core.validation_defaults import _quote
 
@@ -49,7 +50,7 @@ def detect_task_acceptance(
             return f"{_quote(sys.executable)} {_quote(str(runner))} {_quote(independent.relative_to(repo).as_posix())}"
         return f"{_quote(sys.executable)} {_quote(independent.relative_to(repo).as_posix())}"
 
-    label = re.compile(r"['\"`]" + re.escape(task_id) + r":")
+    label = re.compile(r"['\"`]" + case_pattern(task_id))
     node_tests = [
         path for path in sorted(tests.rglob("*.test.js"))
         if (paths is None or path.relative_to(repo).as_posix() in paths)
@@ -58,7 +59,10 @@ def detect_task_acceptance(
     if node_tests:
         runner = Path(__file__).with_name("tap_acceptance.py")
         files = " ".join(_quote(path.relative_to(repo).as_posix()) for path in node_tests)
-        pattern = _quote(f"--test-name-pattern=^{task_id}:")
+        numbered = re.compile(r"""['"`]""" + re.escape(task_id) + r"-[0-9]+:")
+        has_numbers = any(numbered.search(p.read_text(encoding="utf8", errors="replace")) for p in node_tests)
+        selector = case_pattern(task_id) if has_numbers else task_id + ":"
+        pattern = _quote(f"--test-name-pattern=^{selector}")
         return (
             f"{_quote(sys.executable)} {_quote(str(runner))} --prefix {task_id}: --assertion-code ERR_ASSERTION "
             f"-- node --test --test-reporter=tap {pattern} {files}"
@@ -69,6 +73,17 @@ def detect_task_acceptance(
     if test_file.is_file() and (paths is None or test_file.relative_to(repo).as_posix() in paths):
         return f"{_quote(sys.executable)} -m pytest -q {_quote(test_file.relative_to(repo).as_posix())}"
     return ""
+
+
+def discovery_hint(repo: Path, task_id: str, paths: set[str]) -> str:
+    actual = ", ".join(sorted(paths)[:10])
+    key = task_id.lower().replace("-", "_")
+    if (repo / "package.json").is_file() or any(p.endswith(".js") for p in paths):
+        expected = (f'tests/{task_id}.test.js — node:test, "{task_id}: ..." / "{task_id}-01: ...", '
+                    'node:assert/strict (ERR_ASSERTION)')
+    else:
+        expected = f"tests/acceptance/{task_id}.py / tests/test_{key}.py"
+    return f"Git: {actual} | {expected}"
 
 
 def node_reference_test(repo: Path, task_id: str) -> Path | None:
@@ -116,7 +131,7 @@ def test_authoring_instructions(repo: Path, task_id: str) -> str:
             f'Use node:test in tests/{task_id}.test.js and start the title with "{task_id}: ". '
             f'EvoHarness will run node --test --test-reporter=tap --test-name-pattern "^{task_id}:" '
             f"tests/{task_id}.test.js. "
-            "Use relative paths inside the project and a native assertion inside the named test."
+            "Use relative paths and node:assert/strict inside each named test. Do not use throw new Error as an assertion."
             + local_style
         )
     if any((repo / manifest).is_file() for manifest in ("pyproject.toml", "pytest.ini", "setup.cfg")):
@@ -165,7 +180,7 @@ def new_test_has_assertion(repo: Path, paths: set[str], task_id: str = "") -> bo
             if (not task_id or name in {f"tests/acceptance/{task_id}.py", conventional}) and python_assertion_lines(content):
                 return True
         elif path.suffix == ".js":
-            if task_id and (not name.endswith(".test.js") or not re.search(r"['\"`]" + re.escape(task_id) + r":", content)):
+            if task_id and (not name.endswith(".test.js") or not re.search(r"['\"`]" + case_pattern(task_id), content)):
                 continue
             assertions = re.finditer(
                 r"^(?P<indent>[ \t]*)assert(?:\.[A-Za-z]+)?[ \t]*\("

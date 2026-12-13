@@ -75,6 +75,7 @@ def _resolve_run_options(args: argparse.Namespace, config: dict) -> argparse.Nam
         "batch_policy": config.get("batch_policy"),
         "context": config.get("context_files", []),
         "non_interactive": config.get("non_interactive", False),
+        "reuse_candidate": config.get("reuse_candidate", True),
         "decompose": config.get("decompose", True),
         "tdd": config.get("tdd"),
         "verify": config.get("verify", ""),
@@ -369,6 +370,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     use_speckit_plan = args.speckit is not None
     use_tdd = args.tdd if args.tdd is not None else use_speckit_plan
     isolated = _isolated_requested(args, file_cfg)
+    if type(args.reuse_candidate) is not bool:
+        raise ValueError(tr("reuse_candidate deve ser booleano.", "reuse_candidate must be a boolean."))
     if type(args.decompose) is not bool:
         raise ValueError(tr("decompose deve ser booleano.", "decompose must be a boolean."))
     if args.investigate_acceptance and not (use_speckit_plan and isolated and use_tdd):
@@ -424,6 +427,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
         return 0
 
     config = _build_run_config(args, repo, file_cfg)
+    config.reuse_candidate = args.reuse_candidate
     if config.isolated:
         if not config.auto_commit:
             raise ValueError(tr("A execução isolada exige commits para integrar a tarefa.", "Isolated runs require commits to integrate the task."))
@@ -632,6 +636,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--plan-only", action=argparse.BooleanOptionalAction, help="Exibe a seleção do lote sem executar agentes.")
     run_parser.add_argument("--require-readiness", action="store_true", help=argparse.SUPPRESS)
     run_parser.add_argument(
+        "--reuse-candidate", action=argparse.BooleanOptionalAction,
+        help="Revalida a candidata isolada compatível antes de chamar o agente (padrão ativo).",
+    )
+    run_parser.add_argument(
         "--decompose", action=argparse.BooleanOptionalAction,
         help="Planeja cada tarefa em TDD isolado antes de executar suas unidades (padrão ativo).",
     )
@@ -688,6 +696,11 @@ def build_parser() -> argparse.ArgumentParser:
         "--benchmark", nargs=3, metavar=("BASE", "CANDIDATO", "CAOS"),
         help="Compara duas rodadas JSON e um relatório JUnit de caos.",
     )
+
+    reset_parser = subparsers.add_parser("reset", allow_abbrev=False, help="Mostra o que será descartado ao reinicializar o EvoHarness.")
+    reset_parser.add_argument("--repo", type=Path, default=Path("."), help="Raiz do projeto.")
+    reset_parser.add_argument("--agent", choices=["auto", "opencode", "claude", "codex", "all"], default="auto")
+    reset_parser.add_argument("--apply", action="store_true", help="Descarta .harness/ e recria a instalação padrão.")
 
     clean_parser = subparsers.add_parser("clean", help="Mostra os arquivos antigos que podem ser limpos de .harness/.")
     clean_parser.add_argument("--repo", type=Path, default=Path("."), help="Caminho do repositório alvo.")
@@ -749,6 +762,11 @@ def main(argv: list[str] | None = None) -> int:
             return _run_with_interrupt_handler(args)
         if args.command == "audit":
             return _cmd_audit(args)
+        if args.command == "reset":
+            from core.reset import reset_repository
+
+            reset_repository(args.repo, apply=args.apply, agent=args.agent)
+            return 0
         if args.command == "clean":
             return _cmd_clean(args)
         if args.command == "learn":

@@ -26,11 +26,13 @@ Set-Location "C:\Speckit\bomber-remake"
 evoharness init --agent opencode
 ```
 
-Para conferir a versão instalada, use `evoharness --version`. Para integrações, use `evoharness capabilities --json`. A saída contém `contract_version`, `product`, `version` e `capabilities`. A capacidade `init-repo:1` indica suporte a `init --repo <caminho>`.
+Para conferir a versão instalada, use `evoharness --version`. Para integrações, use `evoharness capabilities --json`. A saída contém `contract_version`, `product`, `version` e `capabilities`. A capacidade `init-repo:1` indica suporte a `init --repo <caminho>`. A capacidade `reset-repo:1` identifica a reinicialização local.
 
 O `init` cria `.harness/config.yaml` e instala um guia para o agente. Se você omitir `--agent`, o EvoHarness tenta detectar qual agente está disponível. Para usar outro comando, ajuste `agent_cmd` no arquivo de configuração ou passe `--agent-cmd` ao rodar.
 
 Defina `test_agent_cmd` no YAML para usar um perfil específico durante a criação e retentativa do teste de aceite. Com `null`, o EvoHarness usa `agent_cmd` nas duas fases. [Como configurar o perfil de teste](docs/fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
+
+Se aparecer `Permission denied: edit`, confira o alvo da escrita. O perfil de testes pode bloquear corretamente alterações no produto. O EvoHarness registra as recusas visíveis em `permission_denials` e aceita cenários Node numerados como `T004-01:`. Consulte o [diagnóstico do aceite](docs/fluxo-de-execucao.md#diagnóstico-do-aceite).
 
 Todos os comandos usam a pasta atual por padrão. Se estiver em outra pasta, passe `--repo "C:\caminho\do\projeto"`.
 
@@ -76,7 +78,7 @@ Use `--speckit` quando quiser delegar a implementação das tarefas ao EvoHarnes
 
 Na descoberta automática, o EvoHarness confere se o `tasks.md` fica na pasta da feature indicada pelo Spec Kit. Quando uma tarefa passa na validação, o EvoHarness troca seus checkboxes de `[ ]` para `[x]` e preserva o restante do arquivo. Tarefas reprovadas ou bloqueadas ficam pendentes. Na próxima execução, aprovações já registradas em `.harness/speckit-progress.json` são refletidas no checklist se os documentos ainda forem da mesma revisão. A prévia com `--plan-only` só lê os arquivos.
 
-As pastas `specs/`, `.specs/` e `.specify/` ficam fora dos commits automáticos e do rollback do EvoHarness. A marcação no `tasks.md` da feature fica disponível para o Spec Kit na pasta de trabalho.
+O EvoHarness protege `specs/`, `.specs/` e `.specify/` durante a execução e o rollback. Em `--isolated --speckit`, somente o EvoHarness inclui a marcação da tarefa aprovada no mesmo commit da entrega. Os demais documentos continuam protegidos.
 
 O leitor de tarefas ignora legendas de marcadores como `- [P]` e `- [Story]`, inclusive em execução não interativa.
 
@@ -147,7 +149,7 @@ evoharness run --isolated --speckit --batch-size 1
 evoharness run --resume ID_DA_EXECUCAO
 ```
 
-`--isolated` exige um repositório Git com commit inicial, branch ativa e árvore limpa. Cada tarefa usa uma branch e uma worktree próprias. O agente encerra com um envelope JSON contendo `status_proposto`, `arquivos_alterados`, `resumo_alteracao` e `hipotese_ou_duvida`; o EvoHarness extrai o último objeto JSON da resposta, tolerando a transcrição que a CLI do agente imprime antes do envelope. O EvoHarness confere os caminhos com o Git, aplica os limites do diff, executa novamente os aceites sobre a árvore candidata e integra via fast-forward. No Spec Kit, atualiza o checklist depois da integração e mantém a marcação como alteração local.
+`--isolated` exige um repositório Git com commit inicial, branch ativa e árvore limpa. Cada tarefa usa uma branch e uma worktree próprias. O agente encerra com um envelope JSON contendo `status_proposto`, `arquivos_alterados`, `resumo_alteracao` e `hipotese_ou_duvida`; o EvoHarness extrai o último objeto JSON da resposta, tolerando a transcrição que a CLI do agente imprime antes do envelope. O EvoHarness confere os caminhos com o Git, aplica os limites do diff, executa novamente os aceites sobre a árvore candidata e integra via fast-forward. Com `--speckit`, o EvoHarness marca a tarefa na worktree antes do commit. Se o código já passar na validação inicial, o commit contém apenas a marcação. O próximo lote pode começar com a árvore limpa.
 
 `--non-interactive` também ativa a execução isolada e exige um caminho de validação executável, incluindo descoberta e criação de aceites com `--tdd` ou Spec Kit. Use `{prompt_file}` no comando do agente. O orçamento de contexto é medido em caracteres. Em caso de conflito, consulte o registro em `.harness/state/` e a worktree indicada no relatório. `--resume` recupera a publicação de um candidato já validado, incluindo o checklist e a limpeza da branch.
 
@@ -239,6 +241,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `locale` | Idioma das mensagens do EvoHarness e das explicações solicitadas ao agente para o usuário. Aceita `pt-BR` (padrão) ou `en`. |
 | `max_log_lines` | Quantas linhas da saída de cada erro são mantidas. |
 | `fast_check` | Uma checagem rápida, como compilação ou lint. |
+| `reuse_candidate` | `true` por padrão. Em nova execução isolada, procura trabalho preservado antes de planejar e revalida com os comandos atuais. Use `--no-reuse-candidate` para partir da base ou `--reuse-candidate` para ativar. Consulte o [fluxo](docs/fluxo-de-execucao.md#reaproveitamento-entre-execuções). |
 | `decompose` | `true` por padrão. Ativa o planejamento por tarefa no TDD isolado. As opções `--decompose` e `--no-decompose` prevalecem sobre o YAML. |
 | `verify_suite` | A suíte geral de testes do projeto. No TDD isolado guiado por critérios do Spec Kit, roda após cada aceite aprovado e volta a rodar antes da integração. |
 | `auto_commit` | Se o EvoHarness cria um commit ao aprovar uma tarefa. |
@@ -309,6 +312,14 @@ evoharness learn --revoke test-first-scope
 
 Use o ID mostrado por `learn` para aprovar ou desativar uma orientação. Só as orientações aprovadas entram nos prompts. Quando houver resultados comparáveis para a mesma tarefa, modelo e testes, o comando mostra as aprovações, as chamadas ao agente e o tempo antes e depois.
 
+## Reinicializar o EvoHarness em um projeto
+
+Na raiz do projeto, execute `evoharness reset` para ver a prévia. Copie para fora de `.harness/` qualquer configuração ou trabalho parcial que queira guardar. Para descartar os dados listados e reinstalar a configuração padrão, execute `evoharness reset --apply`.
+
+**A confirmação apaga todo o conteúdo de `.harness/`, inclusive arquivos pessoais, o YAML, a memória, os logs e as implementações ainda não integradas.** A operação remove também as branches temporárias identificadas e reinstala as skills gerenciadas. O arquivo de controle `run.lock` permanece. O histórico de commits integrados, o código do projeto e os checkboxes em `tasks.md` continuam como estavam.
+
+Use `--repo` para indicar outra raiz e `--agent` para escolher o agente da instalação. O padrão é a detecção automática. [Veja as verificações e os bloqueios do reset](docs/fluxo-de-execucao.md#reinicialização-do-projeto).
+
 ## Limpar a pasta .harness
 
 ```powershell
@@ -373,7 +384,7 @@ Se o agente editar código de produção ao criar um aceite isolado, o EvoHarnes
 
 Se a chamada terminar com sucesso e sem entregar nenhum arquivo, o EvoHarness registra `acceptance_not_delivered` na tentativa e pede um cenário mínimo em `tests/` na próxima chamada. Sem entrega ao fim das tentativas, o diagnóstico da tarefa é `INCONCLUSIVE_ACCEPTANCE`.
 
-Na criação isolada do aceite, o EvoHarness confirma a falha funcional em um diretório temporário com os arquivos da candidata registrados pelo Git. [Etapas de aceite](docs/fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
+Na criação isolada do aceite, o EvoHarness verifica a falha funcional em uma cópia temporária. Para [entradas textuais existentes](docs/fluxo-de-execucao.md#aceite-de-entradas-textuais-existentes), um teste novo que passa pode dispensar a implementação se detectar cada remoção e tolerar uma linha em branco. A regressão continua obrigatória quando configurada. [Etapas de aceite](docs/fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
 
 ## Gerar o EvoHarness Desktop no Windows
 
@@ -452,6 +463,8 @@ Use `--fast-check` para lint ou compilação rápida e `--verify-suite` para acr
 | `evoharness learn` | Mostra sugestões baseadas em problemas que se repetiram no histórico. |
 | `evoharness learn --approve test-first-scope` | Aprova a orientação indicada para as próximas rodadas. Use `--revoke test-first-scope` para desativá-la. |
 | `evoharness clean` | Mostra quais arquivos antigos do EvoHarness podem ser removidos. |
+| `evoharness reset` | Mostra os dados e as branches que serão descartados. |
+| `evoharness reset --apply` | Descarta o estado local do EvoHarness e recria a instalação padrão no projeto. |
 | `evoharness clean --apply` | Remove os arquivos listados pela limpeza, como logs antigos e temporários. |
 | `evoharness clean --keep-runs 0 --apply` | Remove os logs arquivados e preserva o último log. |
 | `evoharness --help` | Lista os subcomandos. Use `evoharness run --help` ou a opção `--help` no subcomando desejado para ver seus parâmetros. |

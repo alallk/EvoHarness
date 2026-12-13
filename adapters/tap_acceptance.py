@@ -15,6 +15,11 @@ class _Subtest:
     selected: list[str] = field(default_factory=list)
 
 
+def case_pattern(task_id: str) -> str:
+    """Aceita somente o ID exato ou um número de cenário após o ID."""
+    return re.escape(task_id) + r"(-[0-9]+)?:"
+
+
 def classify_tap(output: str, returncode: int, prefix: str, assertion_code: str) -> int:
     if re.search(r"^[ \t]*Bail out!", output, re.MULTILINE):
         return 2
@@ -25,6 +30,7 @@ def classify_tap(output: str, returncode: int, prefix: str, assertion_code: str)
     assertion_pattern = re.compile(
         rf"^[ \t]*code:[ \t]*(['\"]?){re.escape(assertion_code)}\1[ \t]*$", re.MULTILINE,
     )
+    title = re.compile(case_pattern(prefix[:-1]) if prefix.endswith(":") else re.escape(prefix))
     outcomes = []
     pending: list[_Subtest] = []
     for match in records.finditer(output):
@@ -60,7 +66,7 @@ def classify_tap(output: str, returncode: int, prefix: str, assertion_code: str)
                     selected.append(leaf)
         elif not suite and not leaves:
             leaves.append("passed")
-        if name.startswith(prefix):
+        if title.match(name):
             selected = leaves
         if pending:
             pending[-1].leaves.extend(leaves)

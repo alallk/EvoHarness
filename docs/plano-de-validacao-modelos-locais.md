@@ -96,3 +96,24 @@ Na leitura da T012 do projeto de referência, o EvoHarness identificou sete trec
 Para comparar, use duas cópias limpas do mesmo commit com o mesmo YAML e modelo. Em uma, execute `evoharness run --speckit --isolated --tdd --batch-size 1 --no-decompose`. Na outra, execute `evoharness run --speckit --isolated --tdd --batch-size 1 --decompose`. Compare a ordem em `execution_plan`, o resultado do aceite e da regressão, chamadas, tempo, falhas por fase e tokens quando disponíveis. Inclua o custo de planejamento. Mantenha o resultado inconclusivo se o modelo, a tarefa ou a base divergirem.
 
 **Validação de 13/12/2026.** A regressão da CLI passou nos 261 testes em sete grupos. O benchmark simulado contou a fase de planejamento nos quatro cenários. Os oito diagramas do guia de execução passaram no analisador Mermaid. A regressão detectou que o prompt de teste tinha perdido a orientação de preparar só as condições iniciais. O EvoHarness voltou a exigir que a operação pública produza o resultado, inclusive após recuperação de escopo. A telemetria também passou a distinguir unidades aprovadas de primeira de novas tentativas da mesma unidade.
+
+
+## Comparar reaproveitamento de candidatas na versão `0.20.0`
+
+A T003 deixou uma candidata parcial com 35 arquivos. A consulta local confirmou que a árvore atende aos limites atuais. A suíte sintética demonstrou que uma entrega pronta dispensa chamadas ao agente e uma parcial pode seguir para correção. Em 13/12/2026, a execução `2d47d2a8abb244e095f2356de5d109a0` reutilizou a candidata sem chamadas ao agente. Os nove testes de aceite passaram em 0,279 s e a regressão em 0,534 s. A árvore publicada em `cecb16d` coincide com a preservada. O commit `bc31d6b` regularizou a T003. A versão `0.20.1` inclui a marcação no commit da entrega. Na próxima tarefa, confira `git status --short` e `git show --stat HEAD` conforme o [histórico](historico-de-problemas.md).
+
+Na raiz do projeto com execução isolada habilitada no YAML, use `evoharness run --speckit --batch-size 1`. Confira `reused_from` no diário, os aceites, a regressão, as chamadas e a publicação. Para o controle, use uma cópia independente na mesma base com `--no-reuse-candidate`. Compare chamadas, tempo e tokens por tarefa aprovada. Preserve os diários de ambas as rodadas.
+
+## T004 · Verificar a MEL-18 com a versão `0.21.0`
+
+A execução `dbd7546099424e589c846cc4cc408a5f` terminou sem aceite conclusivo. Repita na raiz do projeto com `evoharness run --speckit --batch-size 1`. Mantenha o modelo e o YAML da rodada anterior. Confira no diário se houve um teste com asserções nativas, quais entradas ele verifica, as durações dos controles e o resultado da regressão. Se a validação dispensar a implementação, confira que o arquivo de configuração não mudou. Compare as chamadas com as cinco tentativas de criação anteriores. A prova automática das duas entradas explícitas não resolve sozinha quais artefatos temporários são necessários.
+
+Em 13/12/2026, um ensaio em repositório temporário usou o objetivo e o `.gitignore` da T004 com um agente simulado e o runner Node. A chamada entregou um teste com asserções nativas para as duas entradas e omitiu `hipotese_ou_duvida`. A execução concluiu sem alterar o arquivo e deixou o Git limpo. Esse ensaio isolou o fluxo de validação. A rodada com o modelo local continua pendente.
+
+A rodada real de 13/12/2026 com `qwen3.5-dev` e `0.21.0` bloqueou na descoberta do teste antes de executar os controles. A [ocorrência da T004](historico-de-problemas.md#13122026--nova-ocorrência-na-t004-com-a-versão-0210) registra o teste recuperado e o resultado manual. Próxima validação proposta: verificar se o adaptador identifica e explica a divergência dos títulos e se o agente corrige o teste preservado antes de qualquer implementação.
+
+### T004 · Recuperação do aceite com a versão `0.21.1`
+
+Em 13/12/2026, o adaptador reconheceu os quatro títulos numerados da candidata anterior em uma pasta temporária. As três exceções comuns produziram o código 2. Os testes sintéticos demonstraram que o agente pode corrigir erros diferentes no mesmo arquivo e manter o escopo.
+
+Na próxima rodada local, use `evoharness run --speckit --batch-size 1` na raiz do projeto. Compare a descoberta dos títulos, as recusas visíveis em `permission_denials`, os arquivos entregues e as chamadas por fase. As oito recusas da execução anterior vieram do histórico do OpenCode. Compare contagens somente quando a fonte for a mesma. Confirme os controles, a regressão e a árvore limpa antes de concluir a validação.

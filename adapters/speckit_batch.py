@@ -146,6 +146,18 @@ class SpecKitProgress:
         encoding = "utf-8-sig" if original.startswith(b"\xef\xbb\xbf") else "utf-8"
         return "".join(lines).encode(encoding)
 
+    @classmethod
+    def prepare_commit(cls, path: Path, task_id: str, original: bytes, publication: dict) -> None:
+        if path.is_symlink() or not path.is_file():
+            raise ValueError("O checklist precisa ser um arquivo rastreado na worktree.")
+        contents = path.read_bytes()
+        if (contents.replace(b"\r\n", b"\n") != original.replace(b"\r\n", b"\n")
+                or hashlib.sha256(original).hexdigest() != publication["before"]):
+            raise ValueError("O checklist divergiu antes do commit da tarefa.")
+        updated = cls._mark(contents, {task_id})
+        publication["after"] = hashlib.sha256(updated).hexdigest()
+        write_snapshot(path, updated)
+
     def publication(self, task_id: str) -> dict:
         original = self.checklist.read_bytes()
         self.validate({task_id}, allow_other_edits=True, contents=original)
@@ -161,6 +173,9 @@ class SpecKitProgress:
         digest = hashlib.sha256(contents).hexdigest()
         if self._context != publication["context"] or digest not in (publication["before"], publication["after"]):
             raise ValueError("A fonte mudou após o preparo. Reconcilie o checklist antes de retomar.")
+        if digest == publication["after"]:
+            self.revision = self._revision()
+            self._task_lines[task_id] = self._signatures(contents)[task_id]
         self.complete({task_id}, allow_other_edits=True, expected=contents)
 
     def complete(

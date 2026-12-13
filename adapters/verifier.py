@@ -144,7 +144,7 @@ class Verifier:
                 duration_sec=elapsed,
             )
 
-    def run_command_in_tree(self, cmd: str, tree: str) -> CheckResult:
+    def run_command_in_tree(self, cmd: str, tree: str, *, control: tuple[str, bytes] | None = None) -> CheckResult:
         """Execute validation with only the files recorded in a Git tree."""
         with TemporaryDirectory(prefix="evoharness-acceptance-") as directory:
             root = Path(directory)
@@ -153,6 +153,12 @@ class Verifier:
             index = root / "index"
             self.git_output("read-tree", tree, index=index)
             self.git_output("checkout-index", "--all", f"--prefix={checkout.as_posix()}/", index=index)
+            if control is not None:
+                name, contents = control
+                target = checkout / name
+                if target.resolve() != target or not target.is_relative_to(checkout) or not target.is_file():
+                    return CheckResult(False, 2, "Invalid control target", 0, test_execution_error=True)
+                target.write_bytes(contents)
             verifier = Verifier(
                 checkout, self.max_log_lines, self.timeout_sec,
                 allowed_commands=self.allowed_commands, sandbox=self.sandbox,

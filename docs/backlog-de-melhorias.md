@@ -25,6 +25,10 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-13 | Atingir 100% de cobertura de código e dos fluxos da CLI Python | Em andamento | Usa a suíte Python e as evidências de aceite da CLI. |
 | MEL-14 | Avaliar e adaptar mecanismos portáveis do ECC | Parcialmente implementada | MEL-01, MEL-02, MEL-04, MEL-09, MEL-10 e MEL-11. |
 | MEL-15 | Orientar a recuperação de execuções no Desktop sem LLM | Proposta | MEL-03.4 para acompanhamento. Usar estados e capacidades da CLI instalada, além da evidência local do Git e do diário. |
+| MEL-16 | Revalidar candidatas entre execuções isoladas | **Implementada** | Evidência local da tarefa e do Git. |
+| MEL-17 | Avaliar decomposição semântica pelo agente | **A avaliar** | Comparar com a divisão atual por trechos. |
+| MEL-18 | Avaliar validação por tipo de tarefa | **Parcialmente implementada** | Preservar aceites obrigatórios. |
+| MEL-19 | Avaliar recuperação progressiva de falhas repetidas | **A avaliar** | Comparar com retentativas atuais e com MEL-16. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -457,3 +461,22 @@ Ao reabrir uma execução interrompida ou parcial, o Desktop deve explicar o que
 - Preservar alterações locais. Qualquer commit ou descarte exige uma ação explícita do usuário.
 
 **Critério de conclusão.** Um teste do Desktop reproduz o caso observado na 0.17.1. T-001, T-002 e T-010 têm commits integrados e checkboxes locais. T-011 está em `interrupted` durante `test_first`, com alterações preservadas. Sem acesso a um LLM, o Desktop explica por que `--resume` está indisponível, mostra a evidência e orienta uma nova execução sem perder trabalho. Outro caso cobre uma retomada válida antes de qualquer commit manual no checklist.
+
+
+## MEL-16 · Revalidar candidatas entre execuções isoladas
+
+Uma execução nova podia repetir o planejamento e perder o benefício do trabalho já produzido. A versão `0.20.0` [revalida a candidata](fluxo-de-execucao.md#reaproveitamento-entre-execuções) antes de chamar o agente. A suíte `tests/test_candidate_reuse.py` cobre conclusão sem chamadas, correção parcial, avanço de critério e rejeição de candidatas incompatíveis. A MEL-19 poderá usar essa origem para comparar estratégias de recuperação.
+
+## MEL-17 · Avaliar decomposição semântica pelo agente
+
+Experimentar permitir que o agente formule unidades menores com objetivos observáveis e dependências, além de agrupar trechos numerados. Exigir vínculo com os critérios originais e rejeitar omissões ou requisitos inventados. Comparar chamadas, tokens e tarefas aprovadas na mesma base antes de decidir.
+
+## MEL-18 · Avaliar validação por tipo de tarefa
+
+A versão `0.21.0` acrescenta [controles para entradas textuais](fluxo-de-execucao.md#aceite-de-entradas-textuais-existentes) de configuração e documentação. A T004 mostrou que pedir para ignorar configurações estáticas podia excluir o próprio objeto da tarefa. O prompt agora distingue o artefato solicitado e a interface de integração. Os casos de `tests/test_declarative_acceptance.py` verificam a decisão por meio da CLI e do Git. Ainda faltam controles específicos para integrações, formatos estruturados e medição de falsos resultados com modelos locais.
+
+Avaliar como selecionar evidências adequadas para configuração, documentação, integração e comportamento executável. Preservar os critérios explícitos, usar os adaptadores e bloquear quando a evidência for insuficiente. Medir aprovações indevidas e bloqueios incorretos com casos conhecidos de cada tipo.
+
+## MEL-19 · Avaliar recuperação progressiva de falhas repetidas
+
+Experimentar uma sequência de correções quando o mesmo erro persistir. Primeiro destacar a falha, depois reduzir o escopo e por fim rever o plano se houver orçamento. Preservar aceites aprovados e candidatas válidas da MEL-16. Comparar taxa de recuperação e custo por tarefa concluída com o fluxo atual, respeitando o limite de tentativas.

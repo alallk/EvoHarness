@@ -20,10 +20,11 @@ from hashlib import sha256
 from pathlib import Path
 from threading import Event, Thread
 from adapters.acceptance_terminal_failure import terminal_acceptance_failures
+from adapters.entry_controls import entry_controls
 from adapters.runner import AgentResult, AgentRunner
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.task_acceptance import (
-    detect_task_acceptance, new_test_has_assertion, sibling_acceptance_paths,
+    detect_task_acceptance, discovery_hint, new_test_has_assertion, sibling_acceptance_paths,
 )
 from adapters.verifier import CheckResult, Verifier
 from core.acceptance_investigation import parse_investigation
@@ -207,6 +208,8 @@ class OrchestratorLoop:
         self.command_guard = command_guard
         self.used_internal_tasks = used_internal_tasks
         self.previous_feedback = previous_feedback or {}
+        self.reused_from = ""
+        self.reused_commands: dict[str, str] = {}
         self.learning = ProjectLearning(self.repo_path.resolve())
 
     def _report(self, message: str) -> None:
@@ -376,7 +379,7 @@ class OrchestratorLoop:
         approved = {
             evidence.criterion_id: evidence
             for attempt in attempts
-            if attempt.phase == "implementation" and attempt.passed
+            if attempt.phase in ("implementation", "revalidation") and attempt.passed
             for evidence in attempt.criteria_results
             if evidence.status == "PASSED" and attempt.task_id == f"{task.id}-{evidence.criterion_id}"
         }
@@ -520,7 +523,7 @@ class OrchestratorLoop:
     ) -> TaskResult:
         attempts = list(implementation_history or ())
         try:
-            if self.config.isolated and self.config.decompose and implementation_history is None:
+            if self.config.isolated and self.config.decompose and implementation_history is None and not self.reused_from:
                 if not self._plan_task(task, attempts):
                     return TaskResult(task.id, task.title, "BLOCKED", attempts, attempts[-1].stage_failed.upper(), contract=task)
                 if task.criteria:
@@ -583,14 +586,16 @@ class OrchestratorLoop:
         )
         baseline = next((
             attempt.tree for attempt in reversed(attempts)
-            if attempt.task_id == current_id and attempt.phase == "test_first" and attempt.passed and attempt.tree
+            if attempt.task_id == current_id and attempt.tree and (
+                (attempt.phase == "test_first" and attempt.passed) or attempt.phase == "revalidation"
+            )
         ), "")
         if not baseline:
             raise ValueError("Falta a árvore validada do teste de aceite para continuar o critério.")
         historical = {
             evidence.criterion_id: evidence
             for attempt in attempts
-            if attempt.phase == "implementation" and (attempt.passed or attempt is checkpoint)
+            if attempt.phase in ("implementation", "revalidation") and (attempt.passed or attempt is checkpoint)
             for evidence in attempt.criteria_results
             if attempt.task_id == f"{task.id}-{evidence.criterion_id}"
         }
@@ -692,6 +697,40 @@ class OrchestratorLoop:
                             title=criterion.id if planned else task.title,
                             constraints=[*task.constraints, *constraints],
                         )
+                        if command := self.reused_commands.get(authoring_task.id):
+                            criterion = replace(criterion, acceptance_cmd=command)
+                            step = replace(authoring_task, auto_acceptance=False, criteria=[criterion],
+                                           acceptance_cmd=command)
+                            before = self.verifier.snapshot_tree()
+                            approved_test_paths.update(
+                                p for p in self.verifier.changed_paths("HEAD", before) if p.startswith("tests/")
+                            )
+                            validation = self._run_validation_stages(
+                                replace(step, criteria=[criterion, *criteria]), preflight=True,
+                            )
+                            if self.verifier.snapshot_tree() != before:
+                                self.verifier.restore_tree(before)
+                                return TaskResult(task.id, task.title, "BLOCKED", attempts,
+                                                  "VALIDATION_CHANGED_WORKSPACE", contract=task)
+                            evidence = AttemptRecord(
+                                len(attempts) + 1, validation.passed, validation.failed_stage, validation.error,
+                                phase="revalidation", task_id=step.id, tree=before, agent_called=False,
+                                criteria_results=validation.criteria, validation_durations_sec=validation.durations,
+                            )
+                            attempts.append(evidence)
+                            if self.on_state:
+                                self.on_state("recording_evidence", attempt=evidence)
+                            if validation.inconclusive or validation.timed_out:
+                                return TaskResult(task.id, task.title, "BLOCKED", attempts,
+                                                  "INCONCLUSIVE_ACCEPTANCE", contract=task,
+                                                  criteria_results=validation.criteria)
+                            if not validation.passed and not self._attempt_round(
+                                step, attempts, 0, validation.error, depth=1, guided_step=True, approved_units=criteria,
+                            ):
+                                return TaskResult(task.id, task.title, "BLOCKED", attempts, classify_failure(attempts),
+                                                  contract=task, criteria_results=attempts[-1].criteria_results)
+                            criteria.append(criterion)
+                            continue
                         excerpts = None
                         if guided_steps:
                             authoring_task.context_files = [
@@ -753,6 +792,9 @@ class OrchestratorLoop:
                                 authoring_task, auto_acceptance=False, criteria=[criterion],
                                 acceptance_cmd=criterion.acceptance_cmd,
                             )
+                            if attempts[-1].existing_behavior:
+                                criteria.append(criterion)
+                                continue
                             self._report(tr(f"[{task.id}] Implementando o critério [{criterion.id}].", f"[{task.id}] Implementing criterion [{criterion.id}]."))
                             if not self._attempt_round(
                                 step, attempts, 0, attempts[-1].error_output, depth=1, guided_step=True,
@@ -843,6 +885,10 @@ class OrchestratorLoop:
             if task.auto_acceptance and not task.criteria and not task.acceptance_cmd:
                 ready_to_implement = self._attempt_round(task, attempts, restart, feedback, test_first=True)
                 feedback = attempts[-1].error_output
+                if ready_to_implement and attempts[-1].existing_behavior:
+                    # A publicação isolada ainda reexecuta o aceite e a regressão obrigatória.
+                    return TaskResult(task.id, task.title, "PASSED", attempts, contract=task,
+                                      acceptance_cmd=task.acceptance_cmd)
             if preflight_passed or (
                 ready_to_implement and self._attempt_round(
                     task, attempts, restart, feedback, internal=internal, prior_criteria=preflight.criteria,
@@ -975,7 +1021,9 @@ class OrchestratorLoop:
             prompt_options = dict(
                 test_first=test_first, learned_rules=learned_rules, diagnostic=diagnostic,
                 can_restart=can_restart, internal_tasks_left=internal_tasks_left, guided_step=guided_step,
-                scope_recovery=bool(previous_scope_paths),
+                scope_recovery=bool(previous_scope_paths) or bool(
+                    test_first and attempt_num > 1 and attempts and attempts[-1].permission_denials
+                ),
                 implementation_repair=bool(preserved_implementation),
             )
             try:
@@ -1055,6 +1103,12 @@ class OrchestratorLoop:
                         restored.append(path.name)
             if agent_res.reported_model:
                 self._report(tr(f"Modelo reportado pelo agente: {agent_res.reported_model}", f"Model reported by the agent: {agent_res.reported_model}"))
+            denials = len(re.findall(r"permission denied:\s*edit\b", agent_res.output, re.I)) if test_first else 0
+            if denials:
+                self._report(self._activity(task.id, tr(
+                    f"O agente informou {denials} recusa(s) de edição. Nesta etapa, escreva somente em tests/.",
+                    f"Agent reported {denials} edit denial(s). Only tests/ is writable during this phase.",
+                )))
             diff_snapshot = self.verifier.get_diff()
 
             timed_out = not agent_res.success and agent_res.exit_code == 124
@@ -1095,8 +1149,18 @@ class OrchestratorLoop:
                             "Edit only the current criterion's acceptance. Files for other criteria: ",
                         ) + ", ".join(sibling_tests))
                 if proposal is None and not agent_stage and not timed_out:
+                    response = agent_res.output
+                    if test_first and agent_res.success and changed:
+                        envelope = extract_envelope(response) or {}
+                        if (envelope.get("status_proposto") == "alteracao_aplicada"
+                                and "hipotese_ou_duvida" not in envelope
+                                and all(path.startswith("tests/") for path in changed)
+                                and not changed.intersection(self.verifier.git_output(
+                                    "ls-tree", "-r", "--name-only", "-z", tree, "--", "tests/",
+                                ).split("\0"))):
+                            response = json.dumps(dict(envelope, hipotese_ou_duvida=None))
                     agent_stage, agent_error = _agent_envelope(
-                        agent_res.output, changed, can_restart=can_restart and agent_res.success,
+                        response, changed, can_restart=can_restart and agent_res.success,
                         max_text_chars=self.config.max_envelope_text_chars,
                         report_summary=lambda summary: self._report(
                             tr(f"Resumo do agente: {redact(summary)}", f"Agent summary: {redact(summary)}")
@@ -1293,6 +1357,8 @@ class OrchestratorLoop:
                     internal_task=metadata,
                     acceptance_context=included_excerpts,
                     validated_without_envelope=missing_implementation_envelope and not scope_errors,
+                    existing_behavior=passed and acceptance_repair == "existing_behavior",
+                    permission_denials=denials,
                 )
             )
             if self.on_state:
@@ -1308,6 +1374,22 @@ class OrchestratorLoop:
                 return True
             if failed_stage == "validation_timeout":
                 return False
+            if (tree and test_first and agent_stage == "agent_scope" and not scope_errors
+                    and candidate != tree and not outside and not reserved
+                    and (extract_envelope(agent_res.output) or {}).get("status_proposto") == "alteracao_aplicada"):
+                signature = (agent_res.exit_code, failed_stage, error_out)
+                if prior_failure == (signature, candidate):
+                    return False
+                prior_failure = (signature, candidate)
+                repair_checkpoint = tree
+                previous_error = (
+                    "The declared files differ from Git. The test was preserved. "
+                    "Declare every changed path exactly as listed: " + json.dumps(sorted(changed)) +
+                    ". If the test needs repair, edit only tests/ and declare the resulting diff.\n" + previous_error[:1000]
+                )
+                self._report(tr("Declaração divergente. Teste preservado para correção.",
+                                "File declaration mismatch. Test preserved for repair."))
+                continue
             if tree and not diagnostic and failed_stage == "agent_format" and candidate != tree:
                 repair_checkpoint = tree
                 self._report(tr(
@@ -1326,7 +1408,17 @@ class OrchestratorLoop:
                     return False
                 prior_failure = (error_out, candidate)
                 paths = ", ".join(sorted(candidate_paths or ()))
-                if acceptance_repair == "already_passed":
+                if acceptance_repair == "weak_control":
+                    previous_error = (
+                        f"{error_out}\nRepair only the preserved test in {paths}. Assert each required entry "
+                        "independently using native assertions. Do not change the artifact or force a failure."
+                    )
+                elif acceptance_repair == "already_passed" and entry_controls(self.repo_path, task.objective or task.title):
+                    previous_error = (
+                        f"The test in {paths} passed but lacks a recognized native assertion. "
+                        "Use native assertions for each required entry. Do not force a failure or edit production files."
+                    )
+                elif acceptance_repair == "already_passed":
                     previous_error = (
                         f"The preserved test passed before implementation. Edit the existing test in "
                         f"these preserved paths: {paths}. Remove direct assignments to the expected result "
@@ -1344,7 +1436,7 @@ class OrchestratorLoop:
                     )
                 elif acceptance_repair == "execution_error":
                     previous_error = (
-                        f"Fix the error below in the preserved test and rerun it. Edit only these preserved "
+                        f"Fix the error below in the preserved test. EvoHarness will rerun it. Edit only these preserved "
                         f"test paths: {paths}. If an operation or symbol is missing, inspect the current "
                         "project source. Use an existing project entry point to trigger the behavior and "
                         "assert its observable result. Do not require a newly invented API, accept the "
@@ -1355,7 +1447,7 @@ class OrchestratorLoop:
                     )
                 else:
                     previous_error = (
-                        "Fix the error below in the preserved test and rerun it. Preserve the requirement and "
+                        "Fix the error below in the preserved test. EvoHarness will rerun it. Preserve the requirement and "
                         "leave the implementation intact. Declare all paths in the existing diff.\n" + error_out
                     )
                 continue
@@ -1413,7 +1505,7 @@ class OrchestratorLoop:
                     return self._subdivide(task, attempts, restart, depth, "diff_limit", error_out, test_first)
                 signature = (agent_res.exit_code, failed_stage, re.sub(r"\s+", " ", error_out).strip())
                 repeated = prior_failure and (
-                    prior_failure[0] == signature or (candidate != tree and prior_failure[1] == candidate)
+                    prior_failure[0] == signature and prior_failure[1] == candidate
                 )
                 prior_failure = (signature, candidate)
                 if (repeated and failed_stage != "agent_format") or failed_stage == "agent_blocked":
@@ -1434,6 +1526,8 @@ class OrchestratorLoop:
                     "the real project operation and reaches a native assertion of the missing behavior. "
                     "Leave production files unchanged and return control to EvoHarness for validation."
                 )
+            if denials:
+                previous_error = "Permission denied: edit. Write only the requested test under tests/. " + previous_error
             previous_scope_paths = scope_paths if tree and test_first else ()
 
         return False
@@ -1524,9 +1618,13 @@ class OrchestratorLoop:
         candidate_tree: str = "",
     ) -> tuple[bool, str, dict[str, float], str]:
         if not task.acceptance_cmd:
-            return False, f"Nenhum teste de aceite encontrado para {task.id}.", {}, ""
+            hint = discovery_hint(self.repo_path, task.id, changed_paths) if changed_paths else ""
+            return False, tr(
+                f"Nenhum teste de aceite encontrado para {task.id}. Confira o caminho e o título. ",
+                f"No acceptance test discovered for {task.id}. Check the path and title. ",
+            ) + hint, {}, "discovery"
         activity = self._activity(task.id, tr(
-            "Confirmando a falha do teste antes da implementação", "Confirming the test fails before implementation",
+            "Verificando o teste de aceite antes da implementação", "Checking acceptance before implementation",
         ))
         with self.command_guard(), self._report_stage(activity):
             check = (
@@ -1546,10 +1644,43 @@ class OrchestratorLoop:
             self._report(tr("Teste reproduziu uma falha funcional. Iniciando a implementação.", "The test reproduced a functional failure. Starting implementation."))
             return True, check.output, durations, ""
         if check.passed:
+            if candidate_tree and has_test_assertion and self.config.isolated:
+                controls = entry_controls(self.repo_path, task.objective or task.title)
+                if controls:
+                    for index, control in enumerate(controls):
+                        with self.command_guard():
+                            probe = self.verifier.run_command_in_tree(
+                                task.acceptance_cmd, candidate_tree, control=control,
+                            )
+                        if index == 0:
+                            durations["positive_control"] = probe.duration_sec
+                            if not probe.passed:
+                                return False, tr(
+                                    "O teste falhou com as entradas preservadas e uma linha em branco adicional.",
+                                    "The test failed with all entries preserved and one additional blank line.",
+                                ) + "\n" + probe.output, durations, "weak_control"
+                            continue
+                        durations[f"negative_control_{index}"] = probe.duration_sec
+                        if not probe.functional_failure or probe.test_execution_error:
+                            return False, tr(
+                                f"O teste não comprovou a entrada {index} de {control[0]} em cópia temporária.",
+                                f"The test did not prove entry {index} of {control[0]} in a temporary copy.",
+                            ) + "\n" + probe.output, durations, "weak_control"
+                    self._report(tr(
+                        "O teste detectou cada entrada removida. Validando a entrega existente sem chamar o agente.",
+                        "The test detected each removed entry. Validating existing work without calling the agent.",
+                    ))
+                    return True, "", durations, "existing_behavior"
             return False, (
                 "O novo teste já passou. Confirme se ele exercita o requisito descrito. "
                 "Não altere a expectativa apenas para forçar uma falha."
             ), durations, "already_passed"
+        if not has_test_assertion and changed_paths and check.exit_code != 124:
+            hint = discovery_hint(self.repo_path, task.id, changed_paths)
+            return False, tr(
+                "Teste localizado sem asserção nativa reconhecida. ",
+                "Test found without a recognized native assertion. ",
+            ) + hint + "\n" + check.output, durations, "execution_error"
         repair = "" if check.exit_code == 124 else "execution_error"
         return False, f"O teste não conseguiu executar corretamente:\n{check.output}", durations, repair
 

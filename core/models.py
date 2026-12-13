@@ -122,6 +122,7 @@ class RunConfig:
     max_agent_restarts: int = 1
     max_internal_tasks: int = 3
     max_envelope_text_chars: int = 500
+    reuse_candidate: bool = True
     decompose: bool = False
     investigate_acceptance: bool = False
 
@@ -159,6 +160,8 @@ class AttemptRecord:
     tree: str = ""
     agent_called: bool = True
     validated_without_envelope: bool = False
+    existing_behavior: bool = False
+    permission_denials: int = 0
     task_id: str = ""
     internal_task: dict[str, str] | None = None
     decomposition: dict | None = None
@@ -186,6 +189,7 @@ class TaskResult:
     attempts: list[AttemptRecord] = field(default_factory=list)
     diagnosis: str = ""
     restarts: int = 0
+    reused_from: str = ""
     preflight_durations_sec: dict[str, float] = field(default_factory=dict)
     acceptance_cmd: str = ""
     contract: Task | None = None

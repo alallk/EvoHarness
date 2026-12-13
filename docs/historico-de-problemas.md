@@ -2,6 +2,20 @@
 
 Registro das falhas observadas durante o desenvolvimento e o uso do EvoHarness. As propostas com escopo e critérios de conclusão estão no [backlog de melhorias](backlog-de-melhorias.md).
 
+## 13/12/2026 · Reinicialização local do EvoHarness
+
+**Implementado na versão 0.19.0.** Para repetir experimentos em um projeto sem carregar memória, configuração nem candidatas antigas, `reset` mostra uma prévia e `reset --apply` recria a instalação padrão. O comando usa o bloqueio do projeto e o instalador existente. A marcação do Spec Kit e os commits integrados são preservados.
+
+Durante os testes, a primeira implementação aceitou `--app` como confirmação e permitiu apagar arquivos rastreados pelo repositório superior ao indicar um subdiretório. Os testes `test_abbreviated_apply_cannot_discard_data` e `test_reset_refuses_nested_project_with_tracked_data` falharam antes da correção e passaram depois. A CLI agora exige a opção completa e verifica o índice do Git também nos subdiretórios. A suíte `tests/test_reset.py` cobre ainda worktrees com alterações ou ausentes, branches órfãs, bloqueios, personalizações e vínculos externos. O projeto de referência recebeu apenas a prévia.
+
+## 13/12/2026 · T003 parou sem entregar o teste de aceite
+
+Na execução `20261213T074659728870Z-b6531822acf746239916044ecc0b38f5` do EvoHarness `0.18.1`, o diário `47c766a295484c05883453cac23f74aa.json` registrou `BLOCKED / INCONCLUSIVE_ACCEPTANCE`. O planejamento corrigiu uma resposta inválida e manteve a tarefa inteira. O separador de trechos preservou a lista entre parênteses como uma única unidade.
+
+Na tentativa 3, o agente `qwen3.5-dev` criou cinco arquivos `index.ts` com comentários e `export {}` em `tests/`. A declaração de arquivos divergiu do Git. Nas tentativas 4 e 5, a árvore coincidiu com a base e o EvoHarness registrou `acceptance_not_delivered`. A regra de falha repetida em `core/loop.py` encerrou a etapa antes do limite de 15 tentativas. A implementação não começou. O EvoHarness removeu a worktree vazia e preservou a execução parcial anterior.
+
+**Pendente.** Avaliar se o planejador deve expor listas entre parênteses e como orientar outra tentativa quando o agente cria arquivos da própria entrega em vez do teste. A última rodada não permite concluir se a implementação anterior passa nos testes.
+
 ## 13/12/2026 · T003 parou após três respostas sem JSON legível
 
 O EvoHarness `0.17.2` encerrou a T003 de `bomber-remake-reinicio` em `PARTIAL` com `AGENT_FORMAT_ERROR`. O diário `.harness/state/743e0f99de9742039f116afbc9e5c342.json` registra a criação do teste por `muse-ember-1.1-free` e quatro chamadas de implementação a `qwen3.5-dev`. Nas tentativas globais 2, 3 e 5, o EvoHarness não encontrou um objeto JSON legível. Na 4, os arquivos declarados divergiram das mudanças reais.
@@ -96,3 +110,54 @@ Na execução `58b88d205b1f4994b45bb1b667d16a4f`, três respostas inválidas na 
 ## Implementação parcial descartada entre tentativas
 
 Na execução `4ac8f2e631e240d9a7813156240e5d3d`, o agente deixou mudanças antes do timeout, mas o aceite continuou reprovado e o Evo restaurou o estado anterior. A implementação isolada agora preserva a candidata dentro do escopo e concentra a retentativa na primeira falha do aceite. A regressão cobre recuperação com e sem timeout, parada quando a árvore volta a falhar e restauração da candidata preservada após alteração indevida do teste. A rodada `08f24b7e85f54041857ebaaefe49bae3` foi interrompida enquanto o agente ainda escrevia o aceite e preservou o teste para inspeção.
+
+
+## 13/12/2026 · Nova execução repetia trabalho já preservado na T003
+
+**Estado** · [MEL-16](backlog-de-melhorias.md) implementada. Validação da T003 concluída em 13/12/2026.
+
+A execução `743e0f99de9742039f116afbc9e5c342` preservou 35 arquivos e 308 linhas alteradas após `agent_format`. A rodada seguinte partiu da mesma base sem aproveitar a candidata. O histórico transferia o diagnóstico e a nova worktree começava do commit base.
+
+A versão `0.20.0` verifica a compatibilidade e revalida o trabalho antes de planejar. Em `tests/test_candidate_reuse.py`, o caso de entrega pronta falhou antes da correção e passou depois sem chamar o agente. A seleção local reconheceu a árvore da T003 em leitura. A execução `2d47d2a8abb244e095f2356de5d109a0` aprovou a T003 sem chamadas ao agente. O commit `cecb16d` reproduziu a árvore preservada.
+
+
+## 13/12/2026 · Falha ao carregar o diagnóstico sem reaproveitar a candidata
+
+Durante a implementação da MEL-16, uma nova execução na mesma base parou com `name 'path' is not defined` antes de enviar o diagnóstico ao agente. A função de leitura passou a devolver o identificador da execução, mas a montagem da mensagem ainda usava a variável removida `path`.
+
+**Estado** · Corrigido na versão `0.20.0`. A mensagem usa o identificador devolvido pela leitura. O novo caso `test_new_isolated_round_recovers_feedback_only_for_matching_base[disabled]` reproduziu a falha com `--no-reuse-candidate` antes da correção. Os três casos passaram após a correção, incluindo a troca de base, que impede o uso do diagnóstico antigo.
+
+
+## 13/12/2026 · Checkbox da T003 ficou fora do commit
+
+**Estado** · Corrigido na versão `0.20.1`. Após a execução isolada `2d47d2a8abb244e095f2356de5d109a0`, o Git registrou 35 arquivos em `cecb16d`. O único diff local troca `[ ]` por `[x]` na T003 de `tasks.md`. A árvore suja impede a próxima execução isolada. A causa foi confirmada. O EvoHarness marcava o checklist no checkout principal depois de integrar o commit. Um teste também exigia que a tarefa permanecesse aberta em `HEAD`.
+
+O EvoHarness agora marca a tarefa na worktree após a validação e inclui a marcação no commit. O caso `published` de `tests/test_candidate_reuse.py` falhou com `M tasks.md` antes da correção. Depois, confirmou a árvore limpa, o conteúdo de `HEAD` e uma nova execução sem chamadas ao agente. A T003 já integrada recebeu apenas a marcação pendente no commit `bc31d6b`.
+
+Durante a validação, uma importação ausente de `SpecKitProgress` bloqueou a publicação e o repositório temporário de um teste expôs `?? .harness/`. A importação foi corrigida e o teste passou a ignorar os dados locais do EvoHarness como no projeto instalado.
+
+O cenário de validação inicial confirmou que o commit pode conter apenas o checklist. O teste consultava `attempts` na raiz do diário, onde o campo pode estar ausente quando o agente não é chamado. A verificação usa `result.attempts`. Os 291 casos da CLI passaram considerando as reexecuções dos casos corrigidos. A retomada após interrupção do registro de progresso preservou o commit com a marcação.
+
+## 13/12/2026 · T004 bloqueada na criação do teste de aceite
+
+**Estado** · Mitigação parcial na versão `0.21.0`. Na versão `0.20.1`, a execução `dbd7546099424e589c846cc4cc408a5f` com `qwen3.5-dev` terminou em `INCONCLUSIVE_ACCEPTANCE`. Das cinco chamadas de criação do teste, três não entregaram arquivo. Uma omitiu `hipotese_ou_duvida` e outra declarou arquivos divergentes do diff. As duas últimas categorias produziram a mesma árvore `66d364799e247946c9aa50dc4f3fdbab21b4ccda`. A execução não chegou à implementação nem à publicação.
+
+O teste recuperado do Git passou na base `bc31d6b`. Ele exige sete linhas já presentes no arquivo, inclusive nomes locais do OpenCode. O comando `git check-ignore -v --no-index` confirmou as regras para `dist/`, `node_modules/`, `.harness/` e `__pycache__/`. Os exemplos `temp.tmp` e `file.log` ficaram de fora. A tarefa não especifica essas duas extensões. Ainda falta confirmar quais artefatos temporários o projeto exige. O resultado manual não demonstra cobertura completa. Avaliar pela MEL-18 como verificar o comportamento já existente sem exigir uma falha artificial.
+
+A instrução para ignorar configurações estáticas conflitou com o objetivo da T004. O conflito é confirmado, mas sua influência em cada resposta do modelo é uma hipótese. A [MEL-18](backlog-de-melhorias.md) corrige o prompt, permite omitir a dúvida em uma entrega de teste válida e verifica cada entrada em cópias separadas. O caso `present` da suíte `tests/test_declarative_acceptance.py` reproduziu o bloqueio antes da mudança e passou depois.
+
+Em 13/12/2026, o cenário `snapshot` mostrou uma aprovação indevida durante o desenvolvimento. Uma comparação com a cópia integral do arquivo detectava todas as remoções. O controle positivo passou a exigir que o teste tolere uma linha em branco adicional. O teste de regressão do projeto usa `--verify-suite` porque `--verify` fornece um aceite explícito e dispensa a criação do teste. A execução real da T004 com a nova versão continua pendente.
+
+Em 13/12/2026, a regressão `test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error` revelou que a tolerância ao campo ausente também se aplicava a testes rastreados. O EvoHarness agora consulta a árvore de origem e limita essa exceção a arquivos novos em `tests/`. O cenário `format` cobre a entrega nova e o teste anterior continua cobrindo o reparo de um teste existente.
+
+### 13/12/2026 · Nova ocorrência na T004 com a versão `0.21.0`
+
+**Estado** · Correção da CLI na versão `0.21.1`. Validação com o modelo local pendente. Na execução `67f3407edd4d43c4b3b2bda135ef3cc9`, o `qwen3.5-dev` concluiu o planejamento na terceira chamada. A criação do aceite terminou em quatro chamadas com `UNKNOWN_FAILURE`. O teste salvo na árvore `b1932753ad6a8721b607be50848a120048a5f51f` usa títulos `T004-01:` a `T004-04:`. O adaptador Node exige `T004:`. A descoberta falhou antes dos controles da MEL-18. Seguiram-se resposta sem JSON legível e divergência entre arquivos declarados e o Git. A mesma árvore se repetiu nas três últimas chamadas e a condição de parada por candidata repetida encerrou a etapa antes do limite de 15.
+
+A execução manual do teste extraído do Git teve um sucesso e três falhas. Duas expressões com `$` sem modo multilinha procuram entradas apenas no fim do arquivo. A terceira falha exige `*.tsbuildinfo`, `.next/` e `coverage/`, sem referência explícita localizada em `specs/`. O teste usa `throw new Error` em vez de asserções nativas. A árvore principal ficou limpa em `bc31d6b`. A versão `0.21.1` aceita os sufixos numéricos e informa o caminho ou a asserção esperada. A decisão de repetição considera a falha e a árvore. Quando a declaração diverge do Git mas o teste está dentro do escopo, a próxima tentativa recebe os caminhos reais e o teste preservado. Os cenários numerados e a sequência de reparos falharam antes e passaram depois em `tests/test_acceptance_recovery.py`. O adaptador atualizado executou os quatro casos do arquivo original em cópia temporária e devolveu código 2 pelas exceções genéricas, impedindo uma falsa indicação de falha funcional.
+
+### 13/12/2026 · Permissões recusadas na criação do teste da T004
+
+**Estado** · Proteção mantida e orientação corrigida em `0.21.1`. O histórico local das sessões do OpenCode da mesma execução registrou oito recusas de edição do perfil `evo-qa`. Sete atingiram `.gitignore` e uma atingiu `tasks.md`. Três escritas do teste funcionaram. Também houve duas chamadas à ferramenta indisponível `run`. Isso consumiu chamadas de ferramentas sem produzir o reparo. O efeito de cada instrução sobre as decisões do modelo é desconhecido.
+
+O prompt sugeria comandos PowerShell e pedia ao agente para executar novamente o teste, apesar da restrição do perfil. A CLI agora deixa a execução com o EvoHarness, resume recusas visíveis e reduz o contexto da tentativa seguinte. O caso `test_authoring_does_not_request_shell_or_product_edits` detectou a orientação conflitante antes da correção. Os testes de recuperação confirmaram o contador e o próximo pedido. [Guia de diagnóstico](fluxo-de-execucao.md#recusas-de-edição-no-agente-de-testes).
