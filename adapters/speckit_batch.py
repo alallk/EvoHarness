@@ -14,6 +14,7 @@ from core.models import AcceptanceCriterion, SourceReference, Task
 _ID = r"T-?\d+"
 _HEADING = re.compile(rf"^\s*#{{1,6}}\s+({_ID})\s*:\s*(.+)$")
 _CHECKBOX = re.compile(r"^\s*-\s*\[([ xX])\]\s+(.+)$")
+_MARKER_LEGEND = re.compile(r"^\s*[-*+]\s+\[(?:P|Story|US\d+)\](?=\s|$)", re.IGNORECASE)
 _FLAT_TASK = re.compile(rf"^(?:\*\*)?({_ID})(?:\*\*)?:?\s+(.+)$")
 _DEPENDENCY = re.compile(rf"^\s*({_ID}[^→\n]*?)\s*(?:→|->)\s*({_ID}[^\n]*)$")
 _REFERENCE = re.compile(rf"({_ID})(?:\s*(?:\.{{2,3}}|…)\s*({_ID}))?")
@@ -64,7 +65,7 @@ def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry
             continue
         checkbox = _CHECKBOX.match(line)
         if not checkbox:
-            if strict and re.match(r"^\s*[-*+]\s*\[", line):
+            if strict and re.match(r"^\s*[-*+]\s*\[", line) and not _MARKER_LEGEND.match(line):
                 raise ValueError(f"Linha {number}: checkbox fora do formato de tarefas suportado.")
             continue
         mark, description = checkbox.groups()

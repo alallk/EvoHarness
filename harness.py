@@ -75,6 +75,7 @@ def _resolve_run_options(args: argparse.Namespace, config: dict) -> argparse.Nam
         "batch_policy": config.get("batch_policy"),
         "context": config.get("context_files", []),
         "non_interactive": config.get("non_interactive", False),
+        "decompose": config.get("decompose", True),
         "tdd": config.get("tdd"),
         "verify": config.get("verify", ""),
     }
@@ -368,6 +369,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     use_speckit_plan = args.speckit is not None
     use_tdd = args.tdd if args.tdd is not None else use_speckit_plan
     isolated = _isolated_requested(args, file_cfg)
+    if type(args.decompose) is not bool:
+        raise ValueError(tr("decompose deve ser booleano.", "decompose must be a boolean."))
     if args.investigate_acceptance and not (use_speckit_plan and isolated and use_tdd):
         raise ValueError(tr(
             "--investigate-acceptance exige Spec Kit com execução isolada e TDD.",
@@ -455,6 +458,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     if use_speckit_plan:
         config.rules_files.insert(0, ".specify/memory/constitution.md")
     if use_tdd:
+        config.decompose = config.isolated and args.decompose
         for task in tasks:
             task.auto_acceptance = not task.acceptance_cmd.strip() or bool(task.criteria and config.isolated)
         if args.verify_suite is None and not config.verify_suite.strip():
@@ -627,6 +631,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--batch-size", type=int, help="Seleciona até N tarefas do Spec Kit por dependência.")
     run_parser.add_argument("--plan-only", action=argparse.BooleanOptionalAction, help="Exibe a seleção do lote sem executar agentes.")
     run_parser.add_argument("--require-readiness", action="store_true", help=argparse.SUPPRESS)
+    run_parser.add_argument(
+        "--decompose", action=argparse.BooleanOptionalAction,
+        help="Planeja cada tarefa em TDD isolado antes de executar suas unidades (padrão ativo).",
+    )
     run_parser.add_argument(
         "--investigate-acceptance", action="store_true",
         help="Investiga o ponto de entrada e registra evidências antes de criar o teste por critério.",

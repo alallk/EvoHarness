@@ -27,6 +27,8 @@ python scripts/benchmark_qwen.py
 
 O script usa o `opencode.json` da raiz e roda os quatro cenários para cada modelo por padrão. Cada execução grava um JSONL com data e hora em `.harness/benchmarks/` e imprime a comparação ao final. A lista `scenarios` permite repetir só um cenário. Use `--dry-run` para conferir os comandos ou `--config caminho.json` para carregar outra configuração. Os caminhos da configuração são relativos à raiz do EvoHarness. Para usar o modelo local, deixe o Ollama iniciado.
 
+Desde a versão 0.18.0, cada cenário inclui a fase `planning`. Conte as chamadas de planejamento no custo por aprovação, inclusive quando o agente mantém a tarefa inteira. Confira `attempts_by_phase` para separar esse custo do teste e da implementação.
+
 Comece a análise por `acceptance-ready` para medir a implementação com o aceite pronto. Se esse caso passar e `author-acceptance` falhar, abra o log da criação do teste. Compare também `repair-import` para verificar o diagnóstico de testes quebrados. Em `guided-criteria`, o campo `steps` do JSONL mostra a última etapa alcançada em cada critério, inclusive quando o resultado da tarefa inteira fica bloqueado. Para comparar tempos entre revisões, rode ambas com a mesma versão deste benchmark.
 
 ### Evidência com o Qwen local

@@ -204,6 +204,7 @@ def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_su
             "verify_suite: ''\n"
             "context_files: []\n"
             "tdd: null\n"
+            "decompose: true\n"
             "batch_size: null\n"
             "batch_policy: null\n"
             "plan_only: false\n"

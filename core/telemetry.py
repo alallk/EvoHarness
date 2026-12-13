@@ -30,7 +30,7 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
     if not attempts:
         return "NO_ATTEMPTS"
 
-    if len(attempts) == 1 and attempts[0].passed:
+    if all(attempt.passed for attempt in attempts):
         return ""
 
     if attempts[-1].passed:
@@ -69,7 +69,7 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
 def _completion_mode(result: TaskResult) -> str | None:
     if result.status != "PASSED":
         return None
-    if not result.attempts:
+    if not any(a.phase != "planning" for a in result.attempts):
         return "preflight" if result.preflight_durations_sec else None
     if result.attempts[-1].agent_exit_code == 124:
         return "after_timeout"
@@ -112,7 +112,8 @@ class TelemetryStore:
         passed = sum(1 for r in results if r.status == "PASSED")
         first_try = sum(
             1 for r in results
-            if r.status == "PASSED" and sum(attempt.phase == "implementation" for attempt in r.attempts) == 1
+            if r.status == "PASSED" and any(a.phase == "implementation" for a in r.attempts)
+            and all(a.passed for a in r.attempts)
         )
         total_attempts = sum(len(r.attempts) for r in results)
         completed_by = dict.fromkeys(("preflight", "agent", "after_retry", "after_timeout"), 0)

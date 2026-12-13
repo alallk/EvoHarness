@@ -27,10 +27,11 @@ from adapters.task_acceptance import (
 )
 from adapters.verifier import CheckResult, Verifier
 from core.acceptance_investigation import parse_investigation
+from core.decomposition import planned_criteria, planning_prompt
 from core.context import ContextBuilder, ContextBudgetExceeded
 from core.internal_tasks import ENVELOPE_FIELDS, InternalTaskProposal, extract_envelope, parse_proposal
 from core.learning import ProjectLearning, detect_signals
-from core.models import AttemptRecord, CriterionEvidence, RunConfig, Task, TaskResult
+from core.models import AcceptanceCriterion, AttemptRecord, CriterionEvidence, RunConfig, Task, TaskResult
 from core.redaction import redact
 from core.locale import tr
 from core.telemetry import TelemetryStore, classify_failure
@@ -457,11 +458,73 @@ class OrchestratorLoop:
             self.on_state("recording_evidence", attempt=attempt)
         return attempt
 
+    def _plan_task(self, task: Task, attempts: list[AttemptRecord]) -> bool:
+        error = ""
+        limit = max(1, self.config.max_retries)
+        for number in range(1, limit + 1):
+            prompt = planning_prompt(task, error)
+            if len(prompt) > self.config.max_context_chars:
+                raise ValueError(tr("Plano excede o orçamento de contexto.", "Planning exceeds context budget."))
+            before = self.verifier.snapshot_tree()
+            if self.on_state:
+                self.on_state(
+                    "running_agent", phase="planning", attempt_number=number, checkpoint=before,
+                    prompt_hash=sha256(prompt.encode("utf-8")).hexdigest(), context_chars=len(prompt),
+                )
+            activity = self._activity(task.id, tr(
+                f"Planejando a tarefa | tentativa {number}/{limit}",
+                f"Planning task | attempt {number}/{limit}",
+            ))
+            with self.command_guard(), self._report_stage(activity):
+                response = self.runner.run(prompt)
+            plan = None
+            if self.verifier.snapshot_tree() != before:
+                self.verifier.restore_tree(before)
+                stage, error = "planning_scope", "Read only. Do not edit files."
+            elif not response.success:
+                stage, error = "planning_agent", "Agent failed. Return the plan as JSON only."
+            else:
+                try:
+                    proposed = extract_envelope(response.output)
+                    criteria = planned_criteria(task, proposed)
+                except ValueError as exc:
+                    stage, error = "planning_format", str(exc)
+                else:
+                    plan = proposed
+                    task.criteria = criteria
+                    stage, error = "", ""
+            attempt = AttemptRecord(
+                number, not stage, stage, error, response.duration_sec, phase="planning", tree=before,
+                task_id=task.id, agent_duration_sec=response.duration_sec, agent_exit_code=response.exit_code,
+                reported_model=response.reported_model, decomposition=plan,
+            )
+            attempts.append(attempt)
+            if self.on_state:
+                self.on_state("recording_evidence", attempt=attempt)
+            if not stage:
+                for item in task.acceptance_criteria():
+                    self._report(redact(f"[{task.id}] [{item.id}] {item.description}"))
+                return True
+            message = {
+                "planning_scope": tr("O agente alterou arquivos durante o planejamento. Alterações revertidas.", error),
+                "planning_agent": tr(f"O agente falhou no planejamento (código {response.exit_code}).", error),
+                "planning_format": tr("O plano não corresponde aos trechos da tarefa.", error),
+            }[stage]
+            self._report(self._activity(task.id, f"{stage} | {message}"))
+            if stage == "planning_scope":
+                break
+        return False
+
     def execute_task(
         self, task: Task, *, implementation_history: list[AttemptRecord] | None = None,
     ) -> TaskResult:
         attempts = list(implementation_history or ())
         try:
+            if self.config.isolated and self.config.decompose and implementation_history is None:
+                if not self._plan_task(task, attempts):
+                    return TaskResult(task.id, task.title, "BLOCKED", attempts, attempts[-1].stage_failed.upper(), contract=task)
+                if task.criteria:
+                    task.auto_acceptance = True
             return self._execute_with_followups(task, attempts, resume_implementation=implementation_history is not None)
         except OriginalCheckoutChanged as error:
             error.attempts = attempts
@@ -529,6 +592,7 @@ class OrchestratorLoop:
             for attempt in attempts
             if attempt.phase == "implementation" and (attempt.passed or attempt is checkpoint)
             for evidence in attempt.criteria_results
+            if attempt.task_id == f"{task.id}-{evidence.criterion_id}"
         }
         paths = self.verifier.changed_paths("HEAD", checkpoint.tree)
         protected_tests.update(path for path in paths if path.startswith("tests/"))
@@ -539,7 +603,11 @@ class OrchestratorLoop:
             criterion_task = f"{task.id}-{criterion.id}"
             current = criterion_task == current_id
             prior = historical.get(criterion.id)
-            expected = "FAILED" if current and checkpoint.stage_failed == "acceptance" else "PASSED"
+            regression = current and self.config.decompose and prior is not None and prior.status == "PASSED" and any(
+                item.status == "FAILED" and item.criterion_id != criterion.id
+                for item in checkpoint.criteria_results
+            )
+            expected = "FAILED" if current and checkpoint.stage_failed == "acceptance" and not regression else "PASSED"
             if prior is None or prior.status != expected:
                 raise ValueError("Falta evidência de aceite para continuar o critério registrado.")
             command = self._discover_acceptance(criterion_task, paths=paths, trace_assertions=True)
@@ -550,6 +618,7 @@ class OrchestratorLoop:
                 continue
             step = replace(
                 task, id=criterion_task, objective=criterion.description, origin=criterion.origin,
+                title=criterion.id if self.config.decompose else task.title,
                 criteria=[criteria[index]], acceptance_cmd=command, auto_acceptance=False,
                 context_files=[name for name in task.context_files if Path(name).name not in {"spec.md", "plan.md"}],
             )
@@ -557,12 +626,13 @@ class OrchestratorLoop:
             repair = (
                 "Continue from the preserved implementation. Keep the existing acceptance test intact. "
                 "Fix only the failing behavior below.\n"
-                + (checkpoint.error_output if checkpoint.stage_failed == "verify_suite"
+                + (checkpoint.error_output if regression or checkpoint.stage_failed == "verify_suite"
                    else prior.output or checkpoint.error_output)
             )
             if not self._attempt_round(
                 step, attempts, 0, repair, depth=1, guided_step=True,
                 implementation_baseline=baseline, implementation_candidate=checkpoint.tree,
+                approved_units=criteria[:index] if self.config.decompose else None,
             ):
                 return TaskResult(
                     task.id, task.title, "BLOCKED", attempts, classify_failure(attempts),
@@ -588,7 +658,9 @@ class OrchestratorLoop:
         preflight_passed = False
         initial_error = ""
         require_bound_acceptance = self.config.isolated and task.source_format == "speckit" and task.auto_acceptance
-        guided_steps = require_bound_acceptance and not task.acceptance_cmd and bool(task.criteria)
+        planned = self.config.isolated and self.config.decompose and not internal
+        require_bound_acceptance = require_bound_acceptance or (planned and bool(task.criteria))
+        guided_steps = require_bound_acceptance and (planned or not task.acceptance_cmd) and bool(task.criteria)
         if task.criteria:
             task.criteria = [
                 replace(
@@ -617,6 +689,7 @@ class OrchestratorLoop:
                         authoring_task = replace(
                             task, id=f"{task.id}-{criterion.id}", objective=criterion.description,
                             criteria=[], acceptance_cmd="", origin=criterion.origin,
+                            title=criterion.id if planned else task.title,
                             constraints=[*task.constraints, *constraints],
                         )
                         excerpts = None
@@ -683,6 +756,7 @@ class OrchestratorLoop:
                             self._report(tr(f"[{task.id}] Implementando o critério [{criterion.id}].", f"[{task.id}] Implementing criterion [{criterion.id}]."))
                             if not self._attempt_round(
                                 step, attempts, 0, attempts[-1].error_output, depth=1, guided_step=True,
+                                approved_units=criteria if planned else None,
                             ):
                                 return TaskResult(
                                     task.id, task.title, "BLOCKED", attempts, classify_failure(attempts),
@@ -847,7 +921,11 @@ class OrchestratorLoop:
         protected_tests: set[str] | None = None,
         guided_step: bool = False, acceptance_excerpts: list[dict] | None = None,
         implementation_baseline: str = "", implementation_candidate: str = "",
+        approved_units: list[AcceptanceCriterion] | None = None,
     ) -> bool:
+        # O agente recebe apenas a unidade atual. O runner também verifica as anteriores.
+        previous = [unit for unit in approved_units or () if unit.required and not unit.human_review]
+        validation_task = replace(task, criteria=[*task.criteria, *previous]) if previous else task
         max_attempts = 1 if diagnostic and not self.config.isolated else max(1, self.config.max_retries)
         phase = "diagnostic" if diagnostic else "test_first" if test_first else "implementation"
         recovered = self.previous_feedback.pop((task.id, phase), "")
@@ -867,7 +945,6 @@ class OrchestratorLoop:
         learned_rules = self.learning.active(phase)
         prior_failure = None
         previous_scope_paths: tuple[str, ...] = ()
-        format_failures = 0
         repair_checkpoint = implementation_baseline
         preserved_implementation = implementation_candidate
         failed_implementation_trees = {implementation_candidate} if implementation_candidate else set()
@@ -992,6 +1069,7 @@ class OrchestratorLoop:
             diagnosis_conclusive = False
             proposal = None
             missing_test_envelope = False
+            missing_implementation_envelope = False
             child = None
             metadata = None
             scope_paths: tuple[str, ...] = ()
@@ -1024,9 +1102,14 @@ class OrchestratorLoop:
                             tr(f"Resumo do agente: {redact(summary)}", f"Agent summary: {redact(summary)}")
                         ),
                     )
-                    if test_first and agent_res.success and changed and agent_stage == "agent_format":
+                    if agent_res.success and changed and agent_stage == "agent_format":
                         envelope = extract_envelope(agent_res.output) or {}
-                        missing_test_envelope = ENVELOPE_FIELDS.isdisjoint(envelope)
+                        if ENVELOPE_FIELDS.isdisjoint(envelope):
+                            missing_test_envelope = test_first
+                            missing_implementation_envelope = phase == "implementation" and any(
+                                item.required and not item.human_review and item.acceptance_cmd.strip()
+                                for item in task.acceptance_criteria()
+                            )
                 if proposal is not None and changed:
                     scope_errors.append("Proponha a atividade interna antes de alterar arquivos.")
                 check_repair_scope = timed_out or agent_stage == "agent_format" or repair_checkpoint
@@ -1112,7 +1195,7 @@ class OrchestratorLoop:
                     passed, failed_stage, error_out, durations = False, "internal_task_blocked", str(error), {}
                 else:
                     passed, failed_stage, error_out, durations = False, "internal_task_requested", proposal.reason, {}
-            elif agent_stage and not missing_test_envelope:
+            elif agent_stage and not (missing_test_envelope or missing_implementation_envelope):
                 passed, failed_stage, error_out, durations = False, agent_stage, agent_error, {}
                 if agent_stage == "agent_timeout":
                     self._report(tr(f"Tentativa {attempt_num}/{max_attempts}: {agent_error}", f"Attempt {attempt_num}/{max_attempts}: {agent_error}"))
@@ -1144,7 +1227,7 @@ class OrchestratorLoop:
             elif timed_out and (task.criteria or task.acceptance_cmd.strip()):
                 self._report(tr("O agente atingiu o timeout. Verificando o trabalho produzido.", "The agent timed out. Checking the work it produced."))
                 validation = self._run_validation_stages(
-                    task, preflight=not self.config.isolated, step_only=depth > 0 and not guided_step, internal=internal,
+                    validation_task, preflight=not self.config.isolated, step_only=depth > 0 and not guided_step, internal=internal,
                 )
                 passed, failed_stage, error_out, durations = (
                     validation.passed, validation.failed_stage, validation.error, validation.durations,
@@ -1160,8 +1243,13 @@ class OrchestratorLoop:
                     False, "agent", self.verifier.sanitize_output(agent_res.output), {},
                 )
             else:
+                if missing_implementation_envelope:
+                    self._report(tr(
+                        "Implementação sem envelope JSON. Validando o diff do Git com os aceites conhecidos.",
+                        "Implementation without a JSON envelope. Validating the Git diff against known checks.",
+                    ))
                 validation = self._run_validation_stages(
-                    task, step_only=depth > 0 and not guided_step, internal=internal,
+                    validation_task, step_only=depth > 0 and not guided_step, internal=internal,
                 )
                 passed, failed_stage, error_out, durations = (
                     validation.passed, validation.failed_stage, validation.error, validation.durations,
@@ -1204,6 +1292,7 @@ class OrchestratorLoop:
                     task_id=task.id,
                     internal_task=metadata,
                     acceptance_context=included_excerpts,
+                    validated_without_envelope=missing_implementation_envelope and not scope_errors,
                 )
             )
             if self.on_state:
@@ -1221,13 +1310,10 @@ class OrchestratorLoop:
                 return False
             if tree and not diagnostic and failed_stage == "agent_format" and candidate != tree:
                 repair_checkpoint = tree
-                format_failures += 1
                 self._report(tr(
                     f"Tentativa {attempt_num}/{max_attempts}: {error_out} Alterações preservadas.",
                     f"Attempt {attempt_num}/{max_attempts}: {error_out} Changes preserved.",
                 ))
-                if format_failures > 2:
-                    return False
                 previous_error = (
                     f"{error_out}\nThe diff was preserved. Review it and fix only the JSON envelope. "
                     "Declare all paths in the existing diff."
@@ -1278,13 +1364,13 @@ class OrchestratorLoop:
                 and (failed_stage == "acceptance" or (guided_step and failed_stage == "verify_suite"))
                 and candidate != tree and not outside and not reserved
             ):
-                required = self._required_automated_criteria(task)
+                required = self._required_automated_criteria(validation_task)
                 first_failure = next(
                     (item for item in criteria_results if item.criterion_id in required and item.status == "FAILED"),
                     None,
                 )
                 if failed_stage == "verify_suite" or (
-                    first_failure and not self._missing_evidence(task, criteria_results)
+                    first_failure and not self._missing_evidence(validation_task, criteria_results)
                 ):
                     repair_checkpoint = tree
                     preserved_implementation = candidate
@@ -1330,8 +1416,7 @@ class OrchestratorLoop:
                     prior_failure[0] == signature or (candidate != tree and prior_failure[1] == candidate)
                 )
                 prior_failure = (signature, candidate)
-                format_failures += failed_stage == "agent_format"
-                if (repeated and failed_stage != "agent_format") or format_failures > 2 or failed_stage == "agent_blocked":
+                if (repeated and failed_stage != "agent_format") or failed_stage == "agent_blocked":
                     return False
             if failed_stage not in {"agent", "agent_timeout", "agent_format"}:
                 self._report(tr(f"Tentativa {attempt_num}/{max_attempts} falhou na validação ({failed_stage}).", f"Attempt {attempt_num}/{max_attempts} failed validation ({failed_stage})."))

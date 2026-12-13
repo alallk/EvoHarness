@@ -1,6 +1,16 @@
 # Histórico de problemas do EvoHarness
 
-Registro das falhas observadas até 8 de dezembro de 2026 durante o desenvolvimento e o uso do EvoHarness. Os casos de execução usam principalmente o projeto `bomber-remake`, com OpenCode e Qwen 27B, no Windows. As propostas com escopo e critérios de conclusão estão no [backlog de melhorias](backlog-de-melhorias.md).
+Registro das falhas observadas durante o desenvolvimento e o uso do EvoHarness. As propostas com escopo e critérios de conclusão estão no [backlog de melhorias](backlog-de-melhorias.md).
+
+## 13/12/2026 · T003 parou após três respostas sem JSON legível
+
+O EvoHarness `0.17.2` encerrou a T003 de `bomber-remake-reinicio` em `PARTIAL` com `AGENT_FORMAT_ERROR`. O diário `.harness/state/743e0f99de9742039f116afbc9e5c342.json` registra a criação do teste por `muse-ember-1.1-free` e quatro chamadas de implementação a `qwen3.5-dev`. Nas tentativas globais 2, 3 e 5, o EvoHarness não encontrou um objeto JSON legível. Na 4, os arquivos declarados divergiram das mudanças reais.
+
+O contador de erros de formato encerrou a etapa na terceira ocorrência, mesmo com `max_retries: 15`. O erro de escopo intermediário não zerou o contador. A worktree preservou 35 arquivos no índice, cuja árvore coincide com o checkpoint `9d4dcec9be7667b384f993c1d6565c6b55f47387`. A implementação ficou sem aprovação e sem integração. A causa das respostas ilegíveis permanece em aberto.
+
+**Correção na versão 0.18.1.** O EvoHarness removeu o limite fixo de três erros de formato para respeitar o orçamento configurado. Para que uma resposta sem JSON não descarte trabalho verificável, a implementação isolada pode seguir para os aceites conhecidos quando o agente encerra com sucesso e o diff passa nas verificações de escopo. O teste `test_isolated_format_recovery_respects_yaml_and_requires_valid_evidence` reproduziu quatro falhas antes da correção e passou nos sete cenários depois dela. A execução original continua preservada.
+
+Para preservar a evidência mesmo quando a correção ficar pendente, o `AGENTS.md` passou a exigir o registro de cada problema e de cada implementação, incluindo motivo e validação. Esta ocorrência foi conferida no relatório, no diário, no Git e na condição de parada de `core/loop.py`.
 
 ## Retentativas, rollback e memória
 

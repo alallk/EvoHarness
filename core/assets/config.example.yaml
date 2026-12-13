@@ -58,6 +58,8 @@ plan_only: false
 # No Spec Kit isolado, use --verify para vincular um aceite existente à tarefa.
 # No Spec Kit isolado sem --verify, tarefas agrupadas com vários itens seguem um critério por vez.
 tdd: null
+# Planejar cada tarefa no TDD isolado, inclusive as tarefas curtas.
+decompose: true
 # Contexto padrão para tarefas avulsas.
 context_files: []
 
@@ -74,7 +76,7 @@ allowed_commands: []
 # Use sandbox em Linux para agente e testes offline via Bubblewrap.
 execution_profile: host
 
-# Tentativas por rodada (1 tentativa inicial + retentativas com log de erro).
+# Total de tentativas por etapa, incluindo a primeira e as correções de formato.
 max_retries: 9
 # Recomeços adicionais por tarefa, com rollback antes de cada recomeço.
 # Uma nova rodada isolada usa o diagnóstico anterior quando tarefa, fonte, branch e base coincidem.

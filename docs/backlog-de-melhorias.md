@@ -15,15 +15,16 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-04.1 | Fatiar o contexto do agente de forma determinística | Proposta | O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente. |
 | MEL-04.2 | Explicar o bloqueio por limite de contexto | Proposta | Montagem de contexto atual |
 | MEL-05 | Configurar pausa entre tarefas em lote | Proposta | — |
-| MEL-06 | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | Falha reproduzida | Leitor atual do Spec Kit |
+| MEL-06 | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | Parcialmente implementada | Leitor atual do Spec Kit |
 | MEL-07 | Encaminhar dúvidas bloqueantes por hook e responder no Desktop | Proposta | MEL-03.4 e MEL-03.6 para acompanhamento e notificação. MEL-04 para reaproveitar o contexto. |
 | MEL-08 | Mostrar o plano de tarefas ao montar o comando de execução | Proposta | MEL-03.3 para a prévia no Desktop e `run --speckit --plan-only` para a seleção. |
 | MEL-09 | Guiar a implementação por critério no Spec Kit isolado | Implementada | Usa os aceites e o fluxo de publicação existentes. MEL-14 propõe contratos adicionais com exemplos independentes. |
 | MEL-10 | Verificar segurança durante implementação e aceite | Proposta | Usa os critérios independentes e as verificações de publicação existentes. Integração posterior com a orientação por critério da MEL-09. |
-| MEL-11 | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Proposta | Parte do fluxo por critério da MEL-09. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto. |
+| MEL-11 | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Parcialmente implementada | Planejamento no TDD isolado e retomada cobertos por `tests/test_decomposition.py` e `test_planned_units_preserve_source_and_require_all_acceptances`. Faltam comparar formatos, custo e resultados com modelos locais. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto. |
 | MEL-12 | Exibir as alterações feitas na migração da configuração | Proposta | Usa o migrador de YAML existente. Pode alimentar o diagnóstico de atualização da MEL-03.8. |
 | MEL-13 | Atingir 100% de cobertura de código e dos fluxos da CLI Python | Em andamento | Usa a suíte Python e as evidências de aceite da CLI. |
 | MEL-14 | Avaliar e adaptar mecanismos portáveis do ECC | Parcialmente implementada | MEL-01, MEL-02, MEL-04, MEL-09, MEL-10 e MEL-11. |
+| MEL-15 | Orientar a recuperação de execuções no Desktop sem LLM | Proposta | MEL-03.4 para acompanhamento. Usar estados e capacidades da CLI instalada, além da evidência local do Git e do diário. |
 
 ## MEL-01 · Estruturar as métricas de execução
 
@@ -110,6 +111,8 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 | MEL-03.9 | Ciclo de auditoria e aprendizado | Permite auditar o histórico, acompanhar sinais, revisar propostas, aprovar ou desativar orientações e avaliar o que mudou nas execuções. O app apresenta evidências e oferece as ações. O EvoHarness detecta os sinais, registra as decisões e aplica as orientações. |
 
 A MEL-07 usa o acompanhamento de MEL-03.4 e o canal de decisão necessária de MEL-03.6 para abrir a dúvida da tarefa e receber uma orientação diretamente no Desktop.
+
+A MEL-15 usa o estado recuperado pela MEL-03.4 para explicar o que aconteceu e oferecer ações locais compatíveis com a CLI instalada.
 
 A MEL-08 amplia a prévia de MEL-03.3 com a lista ordenada de tarefas que o EvoHarness seleciona para o lote Spec Kit.
 
@@ -264,6 +267,8 @@ Como solução temporária, os cinco itens auxiliares foram convertidos em marca
 - Os itens auxiliares ficam fora da seleção, do registro de progresso e da marcação automática de checkboxes, com o texto original preservado.
 - Um checkbox órfão dentro da lista de tarefas continua gerando diagnóstico com o número da linha. Os formatos de tarefas em lista simples e agrupada continuam aceitos.
 
+**Entrega parcial na 0.17.2.** O leitor estrito reconhece legendas de marcadores como `- [P]` e `- [Story]` como notas, inclusive o caso da linha 572 de `specs/001-blast-grid-chronos-escape/tasks.md`. A regressão cobre a leitura sem reescrever o arquivo e a rejeição de um checkbox malformado. Os critérios para checkboxes auxiliares continuam em aberto.
+
 ## MEL-07 · Encaminhar dúvidas bloqueantes por hook e responder no Desktop
 
 **Objetivo.** Quando o agente encontrar uma dúvida que o impede de prosseguir na implementação, pedir uma decisão ao usuário e carregar a resposta na próxima chamada da tarefa.
@@ -322,6 +327,8 @@ A MEL-11 estende esse fluxo para tarefas cujos critérios ainda exigem mais de u
 **Objetivo.** Ajudar modelos pequenos a executar uma etapa simples por chamada, com contexto suficiente para implementar e verificar o comportamento pedido. A proposta investiga um protocolo próprio com semântica independente do modelo e estratégias de serialização intercambiáveis.
 
 ### Decomposição
+
+**Implementado em 0.18.0.** O [planejamento por tarefa](fluxo-de-execucao.md#planejamento-de-cada-tarefa) usa referências numéricas ao texto, mantém o contrato de origem e revalida o conjunto. A comparação entre protocolos e a análise de dependências semânticas continuam pendentes.
 
 - Partir da tarefa, dos critérios, das restrições e dos aceites já disponíveis. Quando um critério exigir várias ações, dividi-lo em etapas pequenas com objetivo observável, escopo de alteração, dependências e verificação própria.
 - Reaproveitar critérios e testes existentes e manter o vínculo entre cada etapa e seu requisito de origem. Antes de avançar, o EvoHarness valida a resposta e executa a verificação da etapa. A aprovação da tarefa original exige que todos os critérios obrigatórios continuem satisfeitos na validação final.
@@ -439,3 +446,14 @@ O EvoHarness mantém a decisão de aprovação no orquestrador e reutiliza os ru
 - A medição reproduzível comprova 100% de cobertura de código de produção no escopo documentado, com os resultados de linhas e decisões identificados separadamente.
 - Cada caso especificado tem pelo menos um teste rastreável e uma evidência de execução no ambiente aplicável.
 - Os relatórios de código e de casos permitem identificar qual evidência falta quando algum dos critérios deixa de ser atendido.
+
+## MEL-15 · Orientar a recuperação de execuções no Desktop sem LLM
+
+Ao reabrir uma execução interrompida ou parcial, o Desktop deve explicar o que já entrou no Git, o que segue na worktree da tarefa e o que impede a próxima ação. A orientação deve funcionar offline, com regras determinísticas sobre o diário local, a versão da CLI e o estado do Git.
+
+- Mostrar a fase interrompida, o último critério aprovado, a causa registrada e os commits integrados. Exibir separadamente os checkboxes atualizados no checkout principal e os arquivos preservados na worktree da tarefa.
+- Indicar se a CLI instalada permite retomar a execução atual. Se a retomada estiver indisponível, explicar por quê, oferecer acesso à worktree preservada e orientar o início de uma nova rodada limitada à tarefa pendente.
+- Se somente o checklist das tarefas aprovadas estiver sem commit, mostrar o diff e orientar o registro dessas marcações antes de iniciar um novo lote. Conferir a base e o checklist antes de sugerir um commit, pois a mudança de `HEAD` pode impedir uma retomada válida.
+- Preservar alterações locais. Qualquer commit ou descarte exige uma ação explícita do usuário.
+
+**Critério de conclusão.** Um teste do Desktop reproduz o caso observado na 0.17.1. T-001, T-002 e T-010 têm commits integrados e checkboxes locais. T-011 está em `interrupted` durante `test_first`, com alterações preservadas. Sem acesso a um LLM, o Desktop explica por que `--resume` está indisponível, mostra a evidência e orienta uma nova execução sem perder trabalho. Outro caso cobre uma retomada válida antes de qualquer commit manual no checklist.

@@ -8,6 +8,8 @@ O fluxo serve para tarefas avulsas, listas de tarefas e Spec Kit. O agente e o m
 
 Com `--speckit`, o Evo assume a implementação e a validação. O agente padrão do usuário continua responsável pelas demais etapas do Spec Kit. Depois da aprovação, o Evo marca os checkboxes da tarefa no `tasks.md` da feature e preserva o restante do documento.
 
+Durante a leitura do checklist, itens de legenda como `- [P]`, `- [Story]` e `- [US1]` ficam fora da seleção. O modo não interativo continua rejeitando checkboxes malformados com o número da linha.
+
 ## Consulta de capacidades da CLI
 
 Use `evoharness --version` para ver a versão da CLI que você está executando. O Desktop e outras integrações usam `evoharness capabilities --json` para saber quais operações essa CLI aceita.
@@ -54,7 +56,13 @@ O diário registra os caminhos em `original_checkout_changes`. Quando o agente e
 ```mermaid
 flowchart TD
     A["Selecionar tarefa"] -->|"Execução isolada"| Q{"Árvore de trabalho do Git limpa?"}
-    Q -->|"Sim"| MODE{"TDD por critério no Spec Kit?"}
+    Q -->|"Sim"| PLAN{"TDD isolado com decomposição?"}
+    PLAN -->|"Sim"| PROPOSE["Pedir um plano para a tarefa"]
+    PROPOSE --> VERIFY{"Plano válido?"}
+    VERIFY -->|"Erro corrigível e há tentativas"| PROPOSE
+    VERIFY -->|"Esgotou ou editou arquivos"| J
+    VERIFY -->|"Sim"| MODE{"Há unidades com aceite a criar no fluxo guiado?"}
+    PLAN -->|"Não"| MODE
     Q -->|"Não"| Z["Bloquear e listar as alterações locais"]
     MODE -->|"Não"| B{"Há aceite obrigatório configurado?"}
     A -->|"Execução não isolada"| B
@@ -77,7 +85,7 @@ flowchart TD
     GB -->|"Mesmos caminhos fora de tests/ na tentativa seguinte"| GS["Registrar REPEATED_ACCEPTANCE_SCOPE"]
     GS --> J
     GB -->|"Aceite de caixa-preta encontrado dentro do escopo"| GT["Confirmar a falha em uma cópia temporária da árvore Git"]
-    GT -->|"Falha funcional confirmada"| GC["Implementar e validar o critério"]
+    GT -->|"Falha funcional confirmada"| GC["Implementar e validar a unidade e os aceites anteriores do plano"]
     GT -->|"Aceite inconclusivo com tentativa disponível"| GB
     GT -->|"Tentativas esgotadas"| J
     GC -->|"Aceite aprovado"| GV["Executar a suíte de regressão quando configurada"]
@@ -119,7 +127,8 @@ flowchart TD
     I -->|"Falha funcional ou outra checagem reprovada"| G
     I -->|"Continua inconclusiva"| J
     G --> L["Validar aceites e demais verificações"]
-    G -->|"Erro de formato e diff dentro do escopo"| V
+    G -->|"Sucesso sem envelope, com alterações e aceite obrigatório conhecido"| U
+    G -->|"Erro de formato sem validação possível e diff dentro do escopo"| V
     G -->|"Timeout com aceite conhecido"| U["Verificar escopo da candidata"]
     U -->|"Escopo válido"| L
     U -->|"Escopo inválido"| G
@@ -290,7 +299,7 @@ flowchart TD
 
 O diário isolado armazena etapa, número da tentativa e resultado em `agent_cancellations`. Se a preparação da API falhar, o adaptador usa o comando original e mantém o encerramento local. O cancelamento confirmado descreve a sessão no OpenCode. A liberação da vaga no provedor depende do serviço que recebeu a requisição.
 
-**Implementado.** Numa nova rodada isolada, o EvoHarness consulta os registros em `.harness/state/` e exige correspondência do contrato, da fonte, da branch e do commit base. A primeira chamada de cada etapa recebe o diagnóstico da última tentativa registrada naquela etapa se ela falhou. O prompt indica a origem do diagnóstico e que a nova worktree parte do commit base. A aprovação continua sujeita aos aceites da rodada atual.
+**Implementado.** Numa nova rodada isolada, o EvoHarness consulta os registros em `.harness/state/` e exige correspondência do contrato, da fonte, da branch e do commit base. Se houver decomposição, o plano também deve coincidir. A primeira chamada de cada etapa recebe o diagnóstico da última tentativa registrada naquela etapa se ela falhou. O prompt indica a origem do diagnóstico e que a nova worktree parte do commit base. A aprovação continua sujeita aos aceites da rodada atual.
 
 Com `agent_restart: true`, o agente pode pedir reinícios nas etapas que oferecem essa opção, até o limite de `max_agent_restarts` por tarefa. O padrão do limite é `1`. O EvoHarness registra cada decisão aceita como `agent_restart`, volta ao início da tarefa e revalida o estado atual dos arquivos. As chamadas focadas em um critério do fluxo guiado seguem o ciclo daquele critério até a aprovação ou o bloqueio.
 
@@ -303,6 +312,14 @@ Quando o filho passa no aceite, o EvoHarness recomeça a atividade pai pela vali
 ### Diagnóstico do aceite
 
 No Spec Kit isolado, a validação inicial usa aceites declarados. Sem comando declarado para a tarefa ou para o critério específico, a descoberta considera os arquivos alterados na etapa de teste.
+
+### Implementação sem envelope JSON
+
+Desde a versão `0.18.1`, o EvoHarness usa as alterações reais do Git para verificar uma implementação isolada quando o agente termina com código zero e falta uma resposta estruturada legível. Objetos JSON de ferramentas sem campos do protocolo também entram nesse caso. A tentativa precisa ter alterações e pelo menos um comando de aceite obrigatório automatizado conhecido.
+
+O EvoHarness verifica os limites do diff, os caminhos autorizados, os documentos protegidos e a integridade dos testes antes de executar os aceites e as demais verificações. A tentativa registra `validated_without_envelope: true` quando segue por esse caminho, inclusive se o teste falhar. O resultado dos testes orienta a próxima correção. Uma declaração de arquivos divergente, um bloqueio explícito ou um envelope com campos do protocolo inválidos continuam sujeitos às verificações próprias.
+
+Erros de formato consomem o limite de `max_retries` da etapa, incluindo a primeira chamada. Com `max_retries: 15`, três erros de formato permitem uma quarta tentativa. Outras condições ainda podem encerrar a etapa antes do limite, como um impedimento explícito ou uma falha funcional repetida na mesma árvore.
 
 Na execução isolada, `resumo_alteracao` é opcional. O YAML define o limite de exibição por campo textual com `max_envelope_text_chars`, cujo padrão é 500 caracteres. O tamanho do texto não impede a validação dos aceites. Se o envelope estiver malformado, o diagnóstico identifica os campos ausentes, inesperados ou inválidos quando possível. O EvoHarness conserva o diff dentro do escopo na criação do teste e na implementação para corrigir o envelope na próxima tentativa. Se o erro persistir, a tarefa termina com `AGENT_FORMAT_ERROR`.
 
@@ -410,9 +427,21 @@ Em uma retomada, o Evo lê a memória, confere se as fontes da tarefa mudaram e 
 
 Usar a calculadora CLI para exercitar o ciclo com uma implementação incompleta, um teste quebrado e uma tarefa já atendida. Conferir se o Evo escolhe, respectivamente, corrigir a implementação, diagnosticar o teste e aprovar com evidência existente. Medir também o tamanho de cada cartão e verificar que nenhuma obrigação ou restrição essencial fica de fora.
 
-## Proposta de decomposição e protocolo compacto
+## Planejamento de cada tarefa
 
-A [MEL-11](backlog-de-melhorias.md#mel-11--decompor-tarefas-e-avaliar-um-protocolo-compacto-para-modelos-pequenos) investiga a decomposição em etapas verificáveis e a escolha da representação de cada etapa pelo adaptador do modelo.
+No TDD isolado, o EvoHarness chama o agente configurado em `agent_cmd` uma vez por tarefa para decidir a divisão. Isso vale para `--task`, `--tasks-file` e `--speckit`. Com `--no-decompose` ou `decompose: false`, o EvoHarness mantém o fluxo anterior. A seleção do lote com `--plan-only` ocorre antes do planejamento e dispensa o agente.
+
+O EvoHarness numera trechos do objetivo ou de cada critério. O agente pode responder `{"atomic":true}` para manter o contrato ou agrupar os números em ordem de execução. Por exemplo, em “Entregar resultados: publicar alfa, publicar beta”, `{"shared":[1],"units":[[2],[3]]}` mantém a introdução nas duas unidades. O agente escolhe a ordem. O EvoHarness recupera os textos da fonte e confere a estrutura do plano. Essa checagem não comprova que a divisão faz sentido para o negócio.
+
+- O plano admite até 12 grupos. Cada número deve aparecer uma vez. Os grupos não podem misturar critérios. Apenas tarefas com um critério podem compartilhar trechos. Revisões humanas e critérios opcionais permanecem inteiros.
+- O EvoHarness conserva os comandos de aceite originais. Ele cria identificadores como `C01` para partes do objetivo ou `A-U01` para partes do critério `A`. A origem de cada parte continua vinculada à tarefa.
+- Uma resposta inválida recebe o motivo da rejeição até o limite de `max_retries`. Uma edição detectada durante o planejamento bloqueia a tarefa e o EvoHarness restaura a árvore anterior. A CLI registra a fase `planning` e o diário em `.harness/state/` guarda o plano em `decomposition`.
+- Cada nova unidade passa pela criação do teste de aceite, confirmação da falha e implementação. O EvoHarness reexecuta os aceites anteriores e a suíte configurada. Ao final, valida o conjunto antes de integrar a tarefa. Nenhuma unidade altera o checklist individualmente.
+- Quando a candidata permite `--resume ID --continue-implementation`, o EvoHarness confere o plano salvo e retoma o trabalho na mesma worktree. Uma execução nova solicita um plano novo.
+
+## Proposta de protocolo compacto
+
+A [MEL-11](backlog-de-melhorias.md#mel-11--decompor-tarefas-e-avaliar-um-protocolo-compacto-para-modelos-pequenos) já inclui o planejamento por trechos. A proposta abaixo investiga a escolha da representação de cada etapa pelo adaptador do modelo.
 
 ```mermaid
 flowchart TD

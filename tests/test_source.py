@@ -12,6 +12,24 @@ from adapters.source import from_cli, from_speckit, from_yaml
 from adapters.speckit_batch import plan_speckit_batch
 
 
+def test_speckit_strict_ignores_marker_legends(tmp_path):
+    checklist = tmp_path / "tasks.md"
+    original = (
+        "## Setup\n- [ ] T001 Prepare project\n\n## Notes\n"
+        "- [P] = independent task\n- [Story] maps a task to a user story\n"
+    )
+    checklist.write_text(original, encoding="utf-8")
+    assert [task.id for task in plan_speckit_batch(checklist, size=1, strict=True)] == ["T001"]
+    assert checklist.read_text(encoding="utf-8") == original
+
+
+def test_speckit_strict_rejects_malformed_checkbox(tmp_path):
+    checklist = tmp_path / "tasks.md"
+    checklist.write_text("- [xx] T001 Prepare project\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="checkbox fora do formato"):
+        plan_speckit_batch(checklist, size=1, strict=True)
+
+
 def test_from_cli_creates_single_task() -> None:
     """
     <summary>

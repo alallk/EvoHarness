@@ -94,7 +94,7 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
         expected = "old" if failure == "rollback" else "new"
         first_response = (
             json.dumps(dict(status_proposto="alteracao_aplicada", arquivos_alterados=[], hipotese_ou_duvida=None))
-            if failure == "rollback" else "resposta sem envelope"
+            if failure == "rollback" else json.dumps(dict(status_proposto="alteracao_aplicada"))
         )
         agent.write_text(
             "import json\nfrom pathlib import Path\n"
@@ -116,7 +116,7 @@ def test_isolated_validates_and_integrates_before_marking_checklist(tmp_path, mo
     branch = _git(repo, "branch", "--show-current")
     base = _git(repo, "rev-parse", "HEAD")
     args = [
-        "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md",
+        "run", "--repo", str(repo), "--isolated", "--no-decompose", "--speckit", "tasks.md",
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
         "--verify", f'"{sys.executable}" verify.py',
     ]
@@ -272,7 +272,7 @@ def test_isolated_blocks_edits_to_original_checkout(tmp_path, capsys, writer):
     _git(repo, "commit", "-qm", "base")
     base = _git(repo, "rev-parse", "HEAD")
     args = [
-        "run", "--repo", str(repo), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(repo), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--batch-policy", "skip-dependents", "--timeout", "2", "--max-retries", "3",
         "--agent-cmd", f'"{sys.executable}" command.py "{{prompt_file}}"',
     ]
@@ -374,7 +374,7 @@ def test_speckit_guides_one_criterion_at_a_time_and_repairs_broken_test(tmp_path
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-m", "base")
     assert main([
-        "run", "--repo", str(tmp_path), "--isolated", "--speckit", "tasks.md", "--max-retries", "2",
+        "run", "--repo", str(tmp_path), "--isolated", "--no-decompose", "--speckit", "tasks.md", "--max-retries", "2",
         "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"',
     ]) == 0
     journal, = (tmp_path / ".harness/state").glob("*.json")
@@ -535,7 +535,7 @@ def test_test_authoring_timeout_reports_cause_to_next_attempt(tmp_path, capsys):
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "base")
     assert main([
-        "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md", "--max-retries", "2",
+        "run", "--repo", str(repo), "--isolated", "--no-decompose", "--speckit", "tasks.md", "--max-retries", "2",
         "--timeout", "2", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]) == 1
     assert "atingiu o timeout de 2s na criação do aceite" in (tmp_path / "feedback").read_text(encoding="utf-8")
@@ -589,7 +589,7 @@ def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, ca
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "base")
     assert main([
-        "run", "--repo", str(repo), "--isolated", "--non-interactive", "--speckit", "tasks.md",
+        "run", "--repo", str(repo), "--isolated", "--non-interactive", "--no-decompose", "--speckit", "tasks.md",
         "--max-retries", "4", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]) == 1
     assert sorted(path.name for path in capture.iterdir()) == (["0", "1", "2", "3"] if recovers else ["0", "1"])
@@ -651,7 +651,7 @@ def test_guided_node_authoring_prefers_methods_exercised_by_reference_test(tmp_p
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--max-retries", "1", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]) == 1
     journal, = (tmp_path / ".harness/state").glob("*.json")
@@ -688,7 +688,7 @@ def test_guided_acceptance_retries_when_agent_delivers_no_test(tmp_path):
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--max-retries", "2", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]) == 0
     journal, = (tmp_path / ".harness/state").glob("*.json")
@@ -748,7 +748,7 @@ def test_guided_red_check_uses_git_tree_without_empty_production_directory(tmp_p
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--max-retries", "1", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]) == 0
     journal, = (tmp_path / ".harness/state").glob("*.json")
@@ -793,7 +793,7 @@ def test_guided_acceptance_uses_dedicated_qa_command_only_for_authoring(tmp_path
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--max-retries", "1", "--agent-cmd", f'"{sys.executable}" agent.py dev "{{prompt_file}}"',
     ]) == 0
     journal, = (tmp_path / ".harness/state").glob("*.json")
@@ -852,7 +852,7 @@ def test_speckit_derives_test_plan_from_unannotated_criterion(tmp_path, capsys, 
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     args = [
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--require-readiness", "--batch-size", "1", "--max-retries", "1",
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]
@@ -942,7 +942,7 @@ def test_native_acceptance_evidence_and_live_scope(tmp_path, capsys, mode):
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     code = main([
-        "run", "--repo", str(tmp_path), "--isolated", "--speckit", "tasks.md",
+        "run", "--repo", str(tmp_path), "--isolated", "--no-decompose", "--speckit", "tasks.md",
         "--timeout", "5", "--max-retries", "1",
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ])
@@ -1002,7 +1002,7 @@ def test_new_isolated_round_recovers_feedback_only_for_matching_base(tmp_path, c
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "base")
     args = [
-        "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md", "--max-retries", "1",
+        "run", "--repo", str(repo), "--isolated", "--no-decompose", "--speckit", "tasks.md", "--max-retries", "1",
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]
     assert main(args) == 1
@@ -1055,7 +1055,7 @@ def test_speckit_ignores_unbound_preflight_and_preserves_test_on_format_error(tm
     _git(repo, "add", ".")
     _git(repo, "commit", "-m", "base")
     result = main([
-        "run", "--repo", str(repo), "--isolated", "--speckit", "tasks.md",
+        "run", "--repo", str(repo), "--isolated", "--no-decompose", "--speckit", "tasks.md",
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
         "--max-retries", str(retries),
         *([] if configured_limit is None else ["--config", str(repo / "evo.yaml")]),
@@ -1133,7 +1133,7 @@ def test_speckit_repairs_acceptance_without_evidence_of_behavior(tmp_path, initi
     _git(tmp_path, "commit", "-qm", "base")
 
     exit_code = main([
-        "run", "--repo", str(tmp_path), "--isolated", "--speckit", "tasks.md", "--max-retries", "2",
+        "run", "--repo", str(tmp_path), "--isolated", "--no-decompose", "--speckit", "tasks.md", "--max-retries", "2",
         "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ])
     report = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))
@@ -1231,7 +1231,7 @@ def test_speckit_investigation_controls_handoff_to_acceptance(tmp_path, decision
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     code = main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         *([] if decision == "direct" else ["--investigate-acceptance"]), "--max-retries",
         "3" if decision in ("recover_reference", "repeat_reference", "missing_contract", "writes") else "1",
         "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"',
@@ -1325,7 +1325,7 @@ def test_isolated_repairs_acceptance_with_terminal_failure(tmp_path, uncondition
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--max-retries", "2", "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"',
     ]) == 0
     result, = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf-8"))["results"]
@@ -1459,7 +1459,7 @@ def test_guided_criterion_repairs_project_regression_before_next_criterion(tmp_p
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--max-retries", "2", "--verify-suite", f'"{sys.executable}" verify.py',
         "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"',
     ]) == 0
@@ -1521,7 +1521,7 @@ def test_resume_guided_implementation_after_original_checkout_changed(tmp_path, 
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     assert main([
-        "run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--max-retries", "2", "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"',
     ]) == 1
     journal, = (tmp_path / ".harness/state").glob("*.json")
@@ -1631,3 +1631,158 @@ def test_isolated_timeout_keeps_implementation_for_independent_validation(tmp_pa
     assert code == 0
     assert calls.read_text().splitlines() == ["call"]
     assert (repo / "result.txt").read_text() == "new"
+
+
+@pytest.mark.parametrize("mode", ["success", "invalid", "scope", "resume", "regression"])
+def test_planned_units_preserve_source_and_require_all_acceptances(tmp_path, mode):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    source = "- [ ] T001 Entregar resultados: publicar alfa, publicar beta\n"
+    (tmp_path / "tasks.md").write_text(source, encoding="utf-8")
+    (tmp_path / ".agent.py").write_text(
+        f"mode = {mode!r}\n" + r"""
+import json, sys
+from pathlib import Path
+prompt = Path(sys.argv[1]).read_text(encoding="utf-8")
+if "Task decomposition" in prompt:
+    if mode == "scope":
+        Path("unexpected").touch()
+    print(json.dumps({"shared":[1], "units":[[2],[2 if mode == "invalid" else 3]]}))
+    sys.exit()
+key = "alfa" if "T001-C01" in prompt else "beta"
+if key == "alfa":
+    assert "publicar beta" not in prompt
+else:
+    assert Path("alfa").exists()
+if "Test-first phase" in prompt:
+    path = Path("tests/acceptance/T001-" + ("C01" if key == "alfa" else "C02") + ".py")
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(f"from pathlib import Path\nassert Path('{key}').exists(), 'missing {key}'\n")
+else:
+    path = Path(key)
+    if mode == "resume" and key == "beta" and not Path("partial").exists():
+        path = Path("partial")
+    path.touch()
+files = [path.as_posix()]
+if path.name == "beta" and mode == "resume":
+    files.append("partial")
+if path.name == "beta" and mode == "regression":
+    Path("alfa").unlink()
+    files.append("alfa")
+print(json.dumps(dict(status_proposto="alteracao_aplicada", arquivos_alterados=files, hipotese_ou_duvida=None)))
+""", encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    code = main(["run", "--repo", str(tmp_path), "--isolated", "--speckit", "tasks.md",
+                 "--non-interactive", "--max-retries", "1",
+                 "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"'])
+    journal, = (tmp_path / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    if mode in ("invalid", "scope"):
+        assert code == 1
+        assert state["attempts"][0]["stage_failed"] == ("planning_scope" if mode == "scope" else "planning_format")
+        assert not (Path(state["worktree"]) / "unexpected").exists()
+        assert (tmp_path / "tasks.md").read_text() == source
+        return
+    assert [a["phase"] for a in state["attempts"]] == ["planning", "test_first", "implementation", "test_first", "implementation"]
+    assert [step["obligations"] for step in state["execution_plan"]] == [["C01"], ["C02"]]
+    if mode == "regression":
+        assert code == 1 and not (tmp_path / "beta").exists()
+        assert {e["criterion_id"]: e["status"] for e in state["attempts"][-1]["criteria_results"]} == {
+            "C01": "FAILED", "C02": "PASSED",
+        }
+        return
+    if mode == "resume":
+        assert code == 1 and not (tmp_path / "alfa").exists()
+        code = main(["run", "--repo", str(tmp_path), "--resume", journal.stem, "--continue-implementation"])
+    assert code == 0
+    assert (tmp_path / "alfa").exists() and (tmp_path / "beta").exists()
+    assert (tmp_path / "tasks.md").read_text() == source.replace("[ ]", "[x]")
+
+
+def test_short_task_retries_planning_then_keeps_original_acceptance(tmp_path):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    (tmp_path / ".agent.py").write_text(
+        "from pathlib import Path\nimport sys\n"
+        "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
+        "assert 'Task decomposition' in prompt\n"
+        "print('{\"atomic\":true}' if 'Previous plan rejected' in prompt else '{}')\n", encoding="utf-8",
+    )
+    (tmp_path / "verify.py").write_text("assert 2 + 2 == 4\n", encoding="utf-8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+    code = main(["run", "--repo", str(tmp_path), "--isolated", "--task", "Somar", "--tdd",
+                 "--verify", f'"{sys.executable}" verify.py', "--max-retries", "2",
+                 "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"'])
+    assert code == 0
+    journal, = (tmp_path / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf-8"))
+    assert state["decomposition"] == {"atomic": True}
+    assert [(a["phase"], a["passed"]) for a in state["attempts"]] == [("planning", False), ("planning", True)]
+    assert state["result"]["criteria_results"][0]["status"] == "PASSED"
+
+
+@pytest.mark.parametrize("case", ["missing", "retry", "empty", "repair", "scope", "blocked", "exit_error"])
+def test_isolated_format_recovery_respects_yaml_and_requires_valid_evidence(tmp_path, case):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    (repo / ".harness").mkdir()
+    limit = 4 if case in ("retry", "empty") else 2 if case == "repair" else 1
+    (repo / ".harness/config.yaml").write_text(f"max_retries: {limit}\n", encoding="utf-8")
+    (repo / ".gitignore").write_text(".harness/\n")
+    (repo / "result").write_text("old")
+    (repo / "tests").mkdir()
+    (repo / "tests/check.py").write_text(
+        "from pathlib import Path\nassert Path('result').read_text() == 'new', 'wrong result'\n"
+    )
+    (repo / "agent.py").write_text(f"case = {case!r}\ncount = {str(tmp_path / 'calls')!r}\n" + r"""
+from pathlib import Path
+import sys, json
+log = Path(count)
+log.write_text((log.read_text() if log.exists() else '') + 'x')
+n = len(log.read_text())
+if case == 'empty' and n < 4:
+    print('no response')
+    sys.exit()
+if case == 'repair' and n == 2:
+    assert Path('result').read_text() == 'partial'
+    assert 'wrong result' in Path(sys.argv[1]).read_text(encoding='utf-8')
+Path('result').write_text('partial' if case == 'repair' and n == 1 else 'new')
+if case == 'scope':
+    Path('tests/check.py').write_text('assert True')
+if case == 'blocked':
+    print(json.dumps(dict(status_proposto='informacao_insuficiente', arquivos_alterados=['result'], hipotese_ou_duvida='Which value?')))
+elif case == 'retry' and n < 4:
+    print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=['result'])))
+elif case in ('retry', 'empty'):
+    print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=['result'], hipotese_ou_duvida=None)))
+else:
+    print('not JSON')
+sys.exit(2 if case == 'exit_error' else 0)
+""", encoding="utf-8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base")
+
+    code = main(["run", "--repo", str(repo), "--isolated", "--task", "Atualizar resultado",
+                 "--verify", f'"{sys.executable}" tests/check.py',
+                 "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"'])
+
+    journal, = (repo / ".harness/state").glob("*.json")
+    attempts = json.loads(journal.read_text(encoding="utf-8"))["attempts"]
+    assert len(attempts) == limit
+    if case in ("scope", "blocked", "exit_error"):
+        assert code == 1 and (repo / "result").read_text() == "old"
+        assert attempts[0]["stage_failed"] == {"scope":"agent_scope", "blocked":"agent_blocked", "exit_error":"agent_format"}[case]
+        return
+    assert code == 0 and (repo / "result").read_text() == "new"
+    assert attempts[-1]["criteria_results"][0]["status"] == "PASSED"
+    if case == "repair":
+        assert attempts[0]["stage_failed"] == "acceptance"
+    if case in ("missing", "repair"):
+        assert attempts[-1]["validated_without_envelope"]

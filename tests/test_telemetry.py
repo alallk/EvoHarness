@@ -136,3 +136,18 @@ def test_telemetry_limits_history_and_can_skip_creating_archive_directory(tmp_pa
         ids.append(json.loads(latest.read_text(encoding="utf-8"))["run_id"])
     assert {file.stem for file in runs.glob("*.json")} == set(ids[-2:])
     assert not list(latest.parent.glob(".evoharness-*.tmp"))
+
+
+def test_planning_and_distinct_units_are_not_retries(tmp_path):
+    attempts = [
+        AttemptRecord(1, True, phase="planning", task_id="T"),
+        AttemptRecord(2, True, task_id="T-C01"),
+        AttemptRecord(3, True, task_id="T-C02"),
+    ]
+    task = TaskResult("T", "Entrega", "PASSED", attempts)
+    report = TelemetryStore(tmp_path).save_run(RunConfig(agent_cmd="agent"), [task])
+    data = json.loads(report.read_text(encoding="utf-8"))
+    assert classify_failure(attempts) == ""
+    assert data["summary"]["first_try_passed"] == 1
+    assert data["summary"]["agent_calls"] == 3
+    assert data["results"][0]["completion_mode"] == "agent"

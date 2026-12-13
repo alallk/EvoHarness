@@ -1,5 +1,8 @@
 # EvoHarness
 
+- Sempre que identificar um problema, registre-o em `docs/historico-de-problemas.md`, mesmo que a correção fique pendente. Inclua data, contexto, evidência, impacto e estado. Diferencie causas confirmadas de hipóteses. Se o problema já estiver documentado, acrescente a nova ocorrência ao registro existente.
+- Sempre que implementar uma mudança, registre no mesmo conjunto de alterações o que foi implementado, por que foi necessário e como foi validado. Use o documento correspondente em `docs/` e vincule a implementação ao registro do problema ou da melhoria, quando houver.
+
 - O agente escreve os testes e implementa o comportamento em etapas separadas. O EvoHarness identifica o runner, controla o escopo, executa os comandos e decide a passagem de etapa com base na evidência.
 
 - O EvoHarness é agnóstico de tecnologia. O núcleo coordena tarefas, comandos de aceite, retentativas e telemetria. Os adaptadores descobrem o comando nativo do projeto e reutilizam leitores por formato de relatório, como TAP.

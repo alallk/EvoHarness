@@ -78,3 +78,21 @@ Meça por rodada o resultado do aceite, o resultado da regressão, os arquivos a
 O `qwen3.5-dev` implementou com aceite fornecido no Bomber e no benchmark. A geração e a entrega do teste de aceite continuam sendo o gargalo observado. O modelo chegou a escrever um teste funcional em cenários sintéticos e na reprodução histórica, mas prosseguiu para alterações de produção na mesma chamada. A correção do contexto e do diagnóstico teve regressões aprovadas e não produziu uma entrega automática aceita nas rodadas reais observadas.
 
 A regressão do item 9 reproduziu a criação de um diretório vazio fora de `tests/`. Na 0.16.7, o Evo confirma a falha do aceite com uma cópia dos arquivos da árvore Git candidata. A regressão passou e verificou a transição para implementação e a integração de um arquivo rastreado. O teste gerado na rodada histórica confirmou o efeito da cópia Git. A nova rodada com o modelo expirou durante a criação do aceite. Também falta medir o efeito de limitar as escritas do agente de teste ao escopo desde o início da chamada. A comparação com o modelo 27B permanece bloqueada pela indisponibilidade do provedor configurado.
+
+## Validação de implementação sem envelope na versão 0.18.1
+
+**Validação com agente simulado concluída.** Os 268 testes da CLI passaram em sete grupos na versão 0.18.1. A [ocorrência T003](historico-de-problemas.md#13122026--t003-parou-após-três-respostas-sem-json-legível) motivou a remoção do limite fixo e a validação por evidência independente. Os testes cobrem a quarta tentativa com e sem alterações, o aceite de uma candidata válida sem envelope, a correção após falha funcional e a rejeição de edição do teste, impedimento explícito e saída com erro.
+
+**Validação com modelo local pendente.** Na próxima rodada, confira `attempts[].validated_without_envelope`, `criteria_results` e o resultado final. Compare separadamente as falhas de formato e as falhas funcionais. A execução anterior usou a versão 0.17.2, sem decomposição automática.
+
+## Planejamento por tarefa na versão 0.18.0
+
+**Teste local com o Qwen pendente.** Verificar se dividir uma tarefa com várias entregas melhora a aprovação por tarefa inteira. O plano é obrigatório por padrão no TDD isolado. Até uma tarefa curta recebe uma chamada e pode continuar inteira.
+
+Em repositórios temporários, o agente simulado dividiu uma tarefa em duas unidades. O EvoHarness bloqueou planos incompletos ou com edição de arquivos, detectou quando a segunda unidade quebrou a primeira e retomou uma implementação parcial sem refazer a primeira unidade. Uma tarefa curta com teste de aceite configurado manteve seu comando após o agente corrigir o plano. Os testes estão em `tests/test_decomposition.py` e `tests/test_isolated.py`.
+
+Na leitura da T012 do projeto de referência, o EvoHarness identificou sete trechos, uma introdução e seis tipos. O agrupamento depende do agente. Essa leitura ainda não mede a qualidade da implementação.
+
+Para comparar, use duas cópias limpas do mesmo commit com o mesmo YAML e modelo. Em uma, execute `evoharness run --speckit --isolated --tdd --batch-size 1 --no-decompose`. Na outra, execute `evoharness run --speckit --isolated --tdd --batch-size 1 --decompose`. Compare a ordem em `execution_plan`, o resultado do aceite e da regressão, chamadas, tempo, falhas por fase e tokens quando disponíveis. Inclua o custo de planejamento. Mantenha o resultado inconclusivo se o modelo, a tarefa ou a base divergirem.
+
+**Validação de 13/12/2026.** A regressão da CLI passou nos 261 testes em sete grupos. O benchmark simulado contou a fase de planejamento nos quatro cenários. Os oito diagramas do guia de execução passaram no analisador Mermaid. A regressão detectou que o prompt de teste tinha perdido a orientação de preparar só as condições iniciais. O EvoHarness voltou a exigir que a operação pública produza o resultado, inclusive após recuperação de escopo. A telemetria também passou a distinguir unidades aprovadas de primeira de novas tentativas da mesma unidade.

@@ -62,6 +62,10 @@ Para ver as próximas tarefas antes de executar:
 evoharness run --speckit --batch-size 3 --plan-only
 ```
 
+No TDD isolado, o EvoHarness pede ao agente um plano para **cada tarefa**, mesmo curta ou com critérios explícitos. O agente pode manter a tarefa inteira ou agrupar trechos em unidades menores. Cada unidade nova recebe seu próprio teste de aceite e suas tentativas. A CLI mostra a ordem antes da primeira mudança. O arquivo de tarefas permanece intacto até a aprovação final. Consulte o [fluxo de planejamento](docs/fluxo-de-execucao.md#planejamento-de-cada-tarefa).
+
+Na raiz do projeto, use `evoharness run --speckit --isolated --tdd --batch-size 1` para planejar e executar a próxima tarefa. Para comparar com o fluxo anterior, use `--no-decompose`. A opção `--plan-only` continua exibindo apenas a seleção do lote, sem chamar o agente.
+
 Na execução isolada com TDD, o EvoHarness usa cada critério já escrito, recorta as referências da especificação e orienta o agente a localizar o ponto de entrada e o resultado observável no projeto. O Evo executa o teste no runner do projeto e só passa à implementação depois de confirmar uma falha funcional. Se faltar uma decisão de produto, o Evo mostra a dúvida junto ao critério. Comandos antigos com `--require-readiness` continuam aceitos e seguem o mesmo fluxo.
 
 No Spec Kit isolado com TDD, o Evo envia os trechos reais do projeto diretamente à chamada que cria o teste. Use `--investigate-acceptance` para comparar com o fluxo experimental que pede um relatório de investigação antes de criar cada aceite. O Evo procura os termos do critério em arquivos rastreados e envia trechos numerados do código. O agente usa esses trechos para indicar o ponto de entrada, o efeito esperado e as referências. As tentativas do mesmo critério reaproveitam a seleção. O Evo confere os caminhos e as linhas, registra a investigação no diário e entrega esses trechos à chamada que escreve o teste. Se uma referência for inválida, a investigação pode tentar de novo com a causa e uma lista de arquivos rastreados, até o limite de `max_retries`. Se o mesmo erro reaparecer ou faltar uma decisão de produto, a CLI mostra a pendência e bloqueia o critério.
@@ -73,6 +77,8 @@ Use `--speckit` quando quiser delegar a implementação das tarefas ao EvoHarnes
 Na descoberta automática, o EvoHarness confere se o `tasks.md` fica na pasta da feature indicada pelo Spec Kit. Quando uma tarefa passa na validação, o EvoHarness troca seus checkboxes de `[ ]` para `[x]` e preserva o restante do arquivo. Tarefas reprovadas ou bloqueadas ficam pendentes. Na próxima execução, aprovações já registradas em `.harness/speckit-progress.json` são refletidas no checklist se os documentos ainda forem da mesma revisão. A prévia com `--plan-only` só lê os arquivos.
 
 As pastas `specs/`, `.specs/` e `.specify/` ficam fora dos commits automáticos e do rollback do EvoHarness. A marcação no `tasks.md` da feature fica disponível para o Spec Kit na pasta de trabalho.
+
+O leitor de tarefas ignora legendas de marcadores como `- [P]` e `- [Story]`, inclusive em execução não interativa.
 
 ### Rodar no OpenCode e interromper
 
@@ -202,6 +208,8 @@ No Spec Kit isolado, informe `--verify` com um comando de aceite específico par
 
 Antes de passar `--verify "node --test caminho/do/teste.js"`, confirme que o teste existe no commit base e que o comando executa o cenário. Se o Node informar que o arquivo do teste não existe, o EvoHarness mostra o caminho e bloqueia antes de chamar o agente.
 
+Na implementação isolada, se o agente encerrar com sucesso sem um envelope JSON legível, o EvoHarness pode validar as mudanças pelo Git e pelos testes. Isso exige alterações dentro do escopo e um comando de aceite obrigatório conhecido. O registro da tentativa indica `validated_without_envelope: true`. Erros de formato usam o orçamento de `max_retries` da etapa. [Veja as condições de validação](docs/fluxo-de-execucao.md#implementação-sem-envelope-json).
+
 O resumo do envelope JSON é opcional. Um texto acima do limite de exibição é abreviado e a validação segue normalmente. Se faltar um campo obrigatório ou o envelope tiver um erro de formato, o EvoHarness preserva o diff dentro do escopo durante a criação do aceite ou a implementação e pede apenas a correção do envelope. Se as tentativas se esgotarem, a saída identifica `AGENT_FORMAT_ERROR` e informa a worktree preservada quando houver alterações.
 
 Se o agente atingir `--timeout` durante a criação do aceite isolado sem entregar um teste com asserção reconhecida, o EvoHarness registra o timeout e leva a causa à próxima tentativa. Uma candidata dentro do escopo que já contém uma asserção continua sujeita à confirmação independente da falha funcional.
@@ -231,6 +239,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `locale` | Idioma das mensagens do EvoHarness e das explicações solicitadas ao agente para o usuário. Aceita `pt-BR` (padrão) ou `en`. |
 | `max_log_lines` | Quantas linhas da saída de cada erro são mantidas. |
 | `fast_check` | Uma checagem rápida, como compilação ou lint. |
+| `decompose` | `true` por padrão. Ativa o planejamento por tarefa no TDD isolado. As opções `--decompose` e `--no-decompose` prevalecem sobre o YAML. |
 | `verify_suite` | A suíte geral de testes do projeto. No TDD isolado guiado por critérios do Spec Kit, roda após cada aceite aprovado e volta a rodar antes da integração. |
 | `auto_commit` | Se o EvoHarness cria um commit ao aprovar uma tarefa. |
 | `rollback_on_fail` | Na execução não isolada, controla a restauração dos arquivos graváveis e do índice ao esgotar as tentativas. |

@@ -15,6 +15,9 @@ import sys
 from pathlib import Path
 
 prompt = Path(sys.argv[1]).read_text(encoding="utf-8")
+if "Task decomposition" in prompt:
+    print(json.dumps({"atomic": True}))
+    raise SystemExit(0)
 import re
 task_id = (re.search(r"T001-C0[12]", prompt) or re.search(r"T001", prompt)).group()
 test = Path("tests/acceptance") / f"{task_id}.py"
@@ -62,16 +65,17 @@ print(json.dumps(dict(status_proposto="alteracao_aplicada", arquivos_alterados=[
     )
     rows = {row["scenario"]: row for row in map(json.loads, output.read_text(encoding="utf-8").splitlines())}
     assert {key: row["attempts_by_phase"] for key, row in rows.items()} == {
-        "acceptance-ready": {"implementation": 1},
-        "repair-import": {"diagnostic": 2, "implementation": 1},
-        "author-acceptance": {"test_first": 1, "implementation": 1},
-        "guided-criteria": {"test_first": 2, "implementation": 2},
+        "acceptance-ready": {"planning": 1, "implementation": 1},
+        "repair-import": {"planning": 1, "diagnostic": 2, "implementation": 1},
+        "author-acceptance": {"planning": 1, "test_first": 1, "implementation": 1},
+        "guided-criteria": {"planning": 1, "test_first": 2, "implementation": 2},
     }
     assert [(step["id"], step["phase"]) for step in rows["guided-criteria"]["steps"]] == [
+        ("T001", "planning"),
         ("T001-C01", "test_first"), ("T001-C01", "implementation"),
         ("T001-C02", "test_first"), ("T001-C02", "implementation"),
     ]
-    assert rows["repair-import"]["steps"][0]["failure"] == "agent_scope"
+    assert rows["repair-import"]["steps"][1]["failure"] == "agent_scope"
     assert all(row["approved"] and row["first_edit_sec"] is not None for row in rows.values())
     assert len(list(artifacts.rglob("*.log"))) >= 4
     summary = subprocess.check_output([sys.executable, str(script), "compare", str(output)], text=True)

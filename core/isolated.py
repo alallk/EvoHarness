@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
+from core.decomposition import planned_criteria
 from core.harness_files import write_snapshot
 from core.loop import ORIGINAL_CHECKOUT_CHANGED, OriginalCheckoutChanged, OrchestratorLoop
 from core.locale import execution_status, tr
@@ -71,6 +72,8 @@ def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, 
         if not isinstance(previous, dict) or previous.get("schema_version") != 1:
             continue
         if any(previous.get(key) != current[key] for key in identity):
+            continue
+        if previous.get("decomposition") != current.get("decomposition"):
             continue
         if previous.get("transition") == "completed":
             return {}
@@ -155,12 +158,23 @@ class IsolatedLoop(OrchestratorLoop):
         if not self.recovered:
             state["config_sha256"] = sha256(json.dumps(state["config"], sort_keys=True).encode()).hexdigest()
             state["task_sha256"] = sha256(json.dumps(state["task"], sort_keys=True).encode()).hexdigest()
-        previous_feedback = {} if self.recovered else _previous_attempt_feedback(journal, state)
+        previous_feedback = {} if self.recovered or self.config.decompose else _previous_attempt_feedback(journal, state)
 
         def record(transition: str, **fields) -> None:
             attempt = fields.pop("attempt", None)
             if attempt is not None:
                 state.setdefault("attempts", []).append(asdict(attempt))
+                if attempt.decomposition is not None:
+                    state["decomposition"] = attempt.decomposition
+                    state["plan_sha256"] = sha256(json.dumps(attempt.decomposition, sort_keys=True).encode()).hexdigest()
+                    worker.previous_feedback = _previous_attempt_feedback(journal, state)
+                    state["execution_plan"] = [
+                        {"id": f"P{i:02}", "objective": redact(c.description), "obligations": [c.id],
+                         "expected_paths": task.allowed_paths or task.context_files,
+                         "verification": [{"id": c.id, "command": c.acceptance_cmd,
+                                           "mechanism": "human" if c.human_review else "executable"}]}
+                        for i, c in enumerate(isolated_task.acceptance_criteria(), 1)
+                    ]
             cancellation = fields.pop("agent_cancellation", None)
             if cancellation is not None:
                 state.setdefault("agent_cancellations", []).append({
@@ -257,7 +271,7 @@ class IsolatedLoop(OrchestratorLoop):
         record(
             "planning",
             inventory={"tracked_files": len(tracked), "context_files": task.context_files},
-            execution_plan=[{
+            execution_plan=state.get("execution_plan") or [{
                 "id": "P01", "objective": task.objective,
                 "obligations": [criterion.id for criterion in task.acceptance_criteria()],
                 "expected_paths": task.allowed_paths or task.context_files,
@@ -566,6 +580,13 @@ def _resume_partial(
     legacy_agent_restart = config_values.pop("agent_restart_once", False)
     config_values.setdefault("agent_restart", legacy_agent_restart)
     config = RunConfig(**config_values)
+    if config.decompose:
+        plan = state.get("decomposition")
+        if sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest() != state.get("plan_sha256"):
+            raise ValueError("O plano de execução divergiu do registro original.")
+        task.criteria = planned_criteria(task, plan)
+        if task.criteria:
+            task.auto_acceptance = True
     if validation_timeout is not None:
         if validation_timeout <= 0:
             raise ValueError(tr("O timeout de validação deve ser positivo.", "The validation timeout must be positive."))
@@ -604,8 +625,8 @@ def _resume_partial(
             and attempt.get("stage_failed") in {"acceptance", "verify_suite"} and attempt.get("tree")
         ] if current_id else []
         if (
-            not config.isolated or not task.auto_acceptance or not task.criteria or task.acceptance_cmd
-            or task.source_format != "speckit" or not candidates
+            not config.isolated or not task.auto_acceptance or not task.criteria
+            or (not config.decompose and (task.acceptance_cmd or task.source_format != "speckit")) or not candidates
         ):
             raise ValueError("Falta uma candidata com falha de validação registrada para continuar a implementação.")
         checkpoint = candidates[-1]["tree"]

@@ -122,6 +122,7 @@ class RunConfig:
     max_agent_restarts: int = 1
     max_internal_tasks: int = 3
     max_envelope_text_chars: int = 500
+    decompose: bool = False
     investigate_acceptance: bool = False
 
 
@@ -157,8 +158,10 @@ class AttemptRecord:
     timestamp_utc: str = ""
     tree: str = ""
     agent_called: bool = True
+    validated_without_envelope: bool = False
     task_id: str = ""
     internal_task: dict[str, str] | None = None
+    decomposition: dict | None = None
     investigation: dict | None = None
     investigation_context: list[dict] | None = None
     acceptance_context: list[dict] | None = None

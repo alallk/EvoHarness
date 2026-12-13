@@ -269,6 +269,7 @@ class ContextBuilder:
             instructions += (
                 "\nWrite black-box unit tests for each eligible operation in scope. Use Arrange, Act, Assert "
                 "and descriptive behavior names. Assert public inputs, outputs, observable effects or errors. "
+                "Set up only the initial conditions. Call the public operation and never assign the expected result yourself. "
                 "Keep internals and private state out of assertions. Mock only necessary external dependencies. "
                 "Cover documented happy paths, edge cases and invalid inputs where applicable. "
                 "Skip static configuration, bootstrap, trivial accessors, declarations and bare infrastructure. "
