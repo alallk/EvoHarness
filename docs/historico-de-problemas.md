@@ -161,3 +161,9 @@ A execução manual do teste extraído do Git teve um sucesso e três falhas. Du
 **Estado** · Proteção mantida e orientação corrigida em `0.21.1`. O histórico local das sessões do OpenCode da mesma execução registrou oito recusas de edição do perfil `evo-qa`. Sete atingiram `.gitignore` e uma atingiu `tasks.md`. Três escritas do teste funcionaram. Também houve duas chamadas à ferramenta indisponível `run`. Isso consumiu chamadas de ferramentas sem produzir o reparo. O efeito de cada instrução sobre as decisões do modelo é desconhecido.
 
 O prompt sugeria comandos PowerShell e pedia ao agente para executar novamente o teste, apesar da restrição do perfil. A CLI agora deixa a execução com o EvoHarness, resume recusas visíveis e reduz o contexto da tentativa seguinte. O caso `test_authoring_does_not_request_shell_or_product_edits` detectou a orientação conflitante antes da correção. Os testes de recuperação confirmaram o contador e o próximo pedido. [Guia de diagnóstico](fluxo-de-execucao.md#recusas-de-edição-no-agente-de-testes).
+
+### 13/12/2026 · T004 aprovada com o modelo local
+
+A execução `869ba1a110574a228052d3a4bc03295a` da versão `0.21.1` com `qwen3.5-dev` aprovou a T004. Foram duas chamadas de planejamento, duas de criação do aceite e uma de implementação. O histórico do OpenCode registrou zero recusas de permissão, ante oito na rodada anterior. Os cinco testes passaram e a regressão foi aprovada. O commit `d5fee33` incluiu `.gitignore`, `tests/T004.test.js` e `tasks.md`. A árvore ficou limpa.
+
+O comando `git check-ignore` confirmou o efeito em arquivos de `dist/`, `node_modules/`, `*.tsbuildinfo` e `*.log`. Os testes gerados buscam texto e podem aceitar comentários. O agente usou títulos convencionais e alterou o produto. Esta rodada não exercitou títulos numerados nem a dispensa de implementação. A validação da qualidade das asserções permanece pendente.

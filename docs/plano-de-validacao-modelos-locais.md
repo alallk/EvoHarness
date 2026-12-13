@@ -117,3 +117,9 @@ A rodada real de 13/12/2026 com `qwen3.5-dev` e `0.21.0` bloqueou na descoberta 
 Em 13/12/2026, o adaptador reconheceu os quatro títulos numerados da candidata anterior em uma pasta temporária. As três exceções comuns produziram o código 2. Os testes sintéticos demonstraram que o agente pode corrigir erros diferentes no mesmo arquivo e manter o escopo.
 
 Na próxima rodada local, use `evoharness run --speckit --batch-size 1` na raiz do projeto. Compare a descoberta dos títulos, as recusas visíveis em `permission_denials`, os arquivos entregues e as chamadas por fase. As oito recusas da execução anterior vieram do histórico do OpenCode. Compare contagens somente quando a fonte for a mesma. Confirme os controles, a regressão e a árvore limpa antes de concluir a validação.
+
+### 13/12/2026 · T004 aprovada com o modelo local
+
+A execução `869ba1a110574a228052d3a4bc03295a` da versão `0.21.1` com `qwen3.5-dev` aprovou a T004. Foram duas chamadas de planejamento, duas de criação do aceite e uma de implementação. O histórico do OpenCode registrou zero recusas de permissão, ante oito na rodada anterior. Os cinco testes passaram e a regressão foi aprovada. O commit `d5fee33` incluiu `.gitignore`, `tests/T004.test.js` e `tasks.md`. A árvore ficou limpa.
+
+O comando `git check-ignore` confirmou o efeito em arquivos de `dist/`, `node_modules/`, `*.tsbuildinfo` e `*.log`. Os testes gerados buscam texto e podem aceitar comentários. O agente usou títulos convencionais e alterou o produto. Esta rodada não exercitou títulos numerados nem a dispensa de implementação. A validação da qualidade das asserções permanece pendente.

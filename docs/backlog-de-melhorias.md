@@ -8,6 +8,7 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 
 | ID | Proposta | Estado | Dependência |
 | --- | --- | --- | --- |
+| MEL-20 | [P1 · Configurar perfis por etapa com orientação na CLI e no Desktop](#mel-20) | **Proposta de alta prioridade** | Começar pela CLI. O Desktop consome o contrato posteriormente, em MEL-03.1 e MEL-03.3. |
 | MEL-01 | Estruturar as métricas de execução | Proposta | — |
 | MEL-02 | Transformar o histórico em sugestões verificáveis | Proposta | MEL-01 para as novas análises |
 | MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
@@ -30,7 +31,72 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-18 | Avaliar validação por tipo de tarefa | **Parcialmente implementada** | Preservar aceites obrigatórios. |
 | MEL-19 | Avaliar recuperação progressiva de falhas repetidas | **A avaliar** | Comparar com retentativas atuais e com MEL-16. |
 
+<a id="mel-20"></a>
+
+## MEL-20 · Configuração guiada de perfis por etapa
+
+**Prioridade P1, alta.** Começar pela CLI antes das propostas de experimentação com modelos. O usuário deve conseguir preparar um projeto sem conhecer o formato dos arquivos do provedor, editar YAML à mão ou consultar uma LLM. O Desktop entra depois. Esta proposta não altera os comandos disponíveis hoje.
+
+**Motivo.** Na [ocorrência da T004](historico-de-problemas.md#13122026--permissões-recusadas-na-criação-do-teste-da-t004), o agente tentou escrever fora de `tests/` oito vezes. O perfil restringiu as edições, mas sua configuração manual ficou difícil de localizar e explicar. Hoje a CLI lê `agent_cmd` e `test_agent_cmd`. Com `test_agent_cmd: null`, o mesmo comando atende às duas fases. O arquivo `.opencode/agents/evo-qa.md` pertence ao projeto que o configurou. O EvoHarness ainda não instala esse conjunto de perfis automaticamente.
+
+### Responsabilidades propostas
+
+O perfil define a função, as instruções e as ferramentas disponíveis. O modelo pode ser o mesmo nas três fases. O núcleo escolhe o papel e o adaptador configura a sessão no provedor. Os nomes abaixo são exemplos para OpenCode.
+
+| Papel | Entrega e contexto necessário | Limites |
+| --- | --- | --- |
+| Planejamento, `evo-planner` | Lê objetivo, critérios, restrições e referências pertinentes. Devolve uma tarefa indivisível ou um plano verificável. | Somente leitura. O EvoHarness valida a cobertura dos critérios antes de avançar. |
+| Testes, `evo-qa` | Recebe o critério atual, o destino do teste, a interface pública e a falha relevante. Cria ou corrige o teste de aceite e os dados de teste autorizados. | Escreve apenas nos caminhos de teste autorizados. O EvoHarness executa os testes. |
+| Implementação, `evo-developer` | Recebe o critério, o teste preservado, a saída da validação e as mudanças parciais pertinentes. Implementa ou corrige o comportamento. | Escreve apenas no produto dentro do escopo permitido. Preserva os testes e os documentos protegidos. |
+
+Cada chamada, inclusive uma retentativa, começa em sessão nova quando o adaptador oferece essa garantia. O EvoHarness transmite a evidência necessária e conserva o trabalho válido na worktree. Não reenvia toda a conversa. Ele controla os limites, executa a validação e a regressão, decide a próxima fase e publica o commit com o checklist aprovado. O adaptador informa quando uma restrição depende apenas de orientação no prompt. O usuário pode manter a configuração existente ou cancelar se faltar uma capacidade.
+
+### Perguntas do assistente proposto
+
+Na inicialização ou reconfiguração, identificar a configuração atual e apresentar uma pergunta por vez no idioma escolhido. Mostrar a origem do valor, o padrão recomendado e o motivo. Depois de cada resposta, explicar o efeito, permitir voltar e omitir perguntas irrelevantes. Os padrões abaixo se aplicam a projetos novos. Em projetos existentes, preservar os valores atuais até o usuário decidir alterá-los.
+
+| Pergunta ao usuário | Por que perguntar e como orientar a resposta |
+| --- | --- |
+| Em qual projeto você quer configurar os agentes? | Mostrar a raiz Git detectada, a localização do YAML e os arquivos que poderão mudar. Escolher outra pasta refaz a detecção. Cancelar mantém tudo intacto. |
+| Qual ferramenta vai chamar o modelo? | Listar adaptadores disponíveis e o comando atual. OpenCode permite instalar perfis quando compatível. Um comando personalizado mantém o controle com o usuário. Se faltar a ferramenta, explicar como instalá-la ou selecionar outra. |
+| Quer separar o trabalho em perfis? | Recomendar os três papéis quando suportados e explicar cada limite. Permitir selecionar apenas algumas etapas ou manter os comandos atuais. Mostrar qual comando atenderá cada etapa sem perfil próprio. |
+| Qual modelo deve atender cada etapa? | Recomendar inicialmente um único modelo para simplificar. Permitir escolher modelos diferentes por etapa quando disponíveis. Mostrar provedor, execução local ou remota, dados enviados e possíveis custos. Não inventar estimativas. |
+| Onde o agente pode escrever? | Mostrar os caminhos detectados para testes e produto, explicar o que ficará bloqueado e permitir correções. Uma permissão ausente deve indicar a ação afetada e como revisar o caminho. Nunca oferecer liberação geral como correção automática. |
+| Como o EvoHarness vai validar a entrega? | Mostrar o comando detectado, explicar teste de aceite e regressão e permitir corrigir a seleção. Se não houver validação suficiente, identificar a pendência antes de iniciar a execução. |
+| O que fazer com perfis já existentes? | Mostrar diferenças por arquivo. Oferecer manter, instalar em outro nome ou substituir explicitamente com cópia de segurança. Explicar como restaurar a versão anterior. |
+| Deseja aplicar esta configuração? | Exibir resumo por fase, permissões efetivas, limitações e arquivos criados, modificados ou removidos. Permitir aplicar, voltar ou cancelar. Depois de gravar, confirmar os caminhos e oferecer um diagnóstico local e o próximo comando. Não iniciar uma tarefa automaticamente. |
+
+### Entregas pequenas e verificáveis
+
+Cada linha é uma tarefa independente de acompanhamento. Registrar o resultado dos testes e a decisão na linha ao concluir. A primeira entrega termina em **MEL-20.05**, com uma prévia utilizável e sem escrita no projeto.
+
+| ID | Estado | Depende de | Entrega e critério de aceite |
+| --- | --- | --- | --- |
+| MEL-20.01 | Pendente | — | Inventariar a configuração efetiva. Em projeto novo e existente, mostrar origem, comando e modelo conhecidos por etapa, ocultando segredos e indicando valores desconhecidos. |
+| MEL-20.02 | Pendente | 20.01 | Definir o contrato versionado das perguntas. Cada opção traz identificador, texto traduzível, finalidade, padrão, consequência, condição de exibição e validação. Testar o contrato sem interface gráfica. |
+| MEL-20.03 | Pendente | 20.02 | Consultar capacidades do adaptador sem chamar o modelo. Distinguir suporte confirmado, indisponível e desconhecido para perfis, sessões, modelos e permissões. |
+| MEL-20.04 | Pendente | 20.03 | Conduzir as perguntas na CLI. Testar respostas válidas, inválidas, retorno à pergunta anterior e cancelamento sem escrita. |
+| MEL-20.05 | Pendente | 20.04 | Gerar a prévia por fase e por arquivo. Conferir que os valores sensíveis estão ocultos e o Git permanece intacto. |
+| MEL-20.06 | Pendente | 20.05 | Resolver a mesma configuração sem diálogo. Entradas equivalentes geram a mesma prévia. Uma decisão obrigatória ausente retorna erro acionável sem aguardar entrada. |
+| MEL-20.07 | Pendente | 20.03 | Preparar o perfil de planejamento no adaptador OpenCode. Validar leitura, saída estruturada e proibição de escrita. |
+| MEL-20.08 | Pendente | 20.03 | Preparar o perfil de testes. Verificar que cria um teste nos caminhos permitidos e não altera produto, checklist ou especificação. |
+| MEL-20.09 | Pendente | 20.03 | Preparar o perfil de implementação. Verificar escrita no produto e proteção de testes, configuração do EvoHarness e especificações. |
+| MEL-20.10 | Pendente | 20.06–20.09 | Gravar apenas as escolhas autorizadas no YAML e nos arquivos do adaptador. Repetir a mesma configuração sem gerar diferenças. Preservar projetos com comandos personalizados. |
+| MEL-20.11 | Pendente | 20.10 | Tratar colisões e falhas de escrita. Testar manutenção, renomeação, substituição autorizada, restauração após erro e preservação de edições concorrentes. |
+| MEL-20.12 | Pendente | 20.11 | Selecionar o perfil por fase na execução. Um agente simulado comprova a sequência, sessões independentes, contexto mínimo e preservação do trabalho válido nas retentativas. |
+| MEL-20.13 | Pendente | 20.12 | Diagnosticar a configuração sem LLM. Mostrar perfil, caminho, restrição e ação possível para cada recusa, sem ampliar permissões. Confirmar a aplicação em projeto temporário. |
+| MEL-20.14 | Pendente | 20.13 | Registrar modelo e perfil por fase, tentativas, duração, tokens e custo quando disponíveis. Comparar perfis com o mesmo modelo e com modelos diferentes por tarefa aprovada, incluindo correções. |
+| MEL-20.15 | Pendente | 20.13 | Anunciar a capacidade e expor perguntas, prévia, validação e aplicação em formato estruturado pela CLI. Testar compatibilidade de versão sem instalar o Desktop. |
+| MEL-20.16 | Pendente | 20.15 e MEL-03.1 | Exibir o assistente no Desktop. Reutilizar o contrato da CLI e explicar como atualizar uma CLI incompatível. Validar navegação e cancelamento. |
+| MEL-20.17 | Pendente | 20.16 e MEL-03.3 | Aplicar as escolhas pelo Desktop delegando a escrita à CLI. Comparar arquivos e diagnósticos com os da execução equivalente no terminal. |
+
+**Conclusão.** Validar a CLI em projetos novos e existentes, com OpenCode e um adaptador simulado sem perfis, nos modos guiado e não interativo. Registrar os resultados em `tests/` e no plano de validação. A entrega da CLI independe do Desktop. Registrar o item como parcial até validar também o Desktop em `tests_desktop/`, após a regressão da CLI. A aprovação de uma tarefa continua dependendo das evidências de aceite e regressão.
+
+**Integrações posteriores.** A MEL-01 amplia as comparações da etapa 20.14. A MEL-12 pode reutilizar a prévia de diferenças da etapa 20.05. Nenhuma das duas bloqueia o assistente inicial.
+
 ## MEL-01 · Estruturar as métricas de execução
+
+A MEL-20.14 fornecerá o perfil e o modelo efetivos por fase para as comparações. A coleta básica do assistente independe desta melhoria.
 
 **Objetivo.** Conseguir reconstruir o que aconteceu numa rodada e comparar execuções futuras, mesmo quando a tarefa tiver retentativas, reinícios ou atividades internas.
 
@@ -95,6 +161,8 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 - Uma execução com tempo explícito na CLI usa esse valor durante toda a rodada, sem aplicar ajustes automáticos. O YAML permanece intacto e cada aprovação continua sustentada pelos próprios aceites.
 
 ## MEL-03 · Criar o aplicativo de apoio do EvoHarness
+
+A [MEL-20](#mel-20) prevê a configuração guiada dos perfis em MEL-03.1 e MEL-03.3. O Desktop depende do contrato da CLI para essa integração.
 
 **Objetivo.** Oferecer um aplicativo independente para configurar projetos, preparar e acompanhar execuções e investigar resultados do EvoHarness. A CLI e a Skill continuam utilizáveis por conta própria. A primeira versão atende Windows e Linux, em português do Brasil por padrão e com opção de inglês. O suporte ao macOS é uma expansão futura opcional.
 
@@ -393,6 +461,8 @@ Evitar abreviações complexas, símbolos arbitrários e Base64 como forma de co
 [Diagrama do fluxo proposto](fluxo-de-execucao.md#proposta-de-decomposição-e-protocolo-compacto)
 
 ## MEL-12 · Exibir as alterações feitas na migração da configuração
+
+A migração poderá reutilizar a prévia por arquivo da MEL-20.05. A configuração guiada funciona independentemente da migração.
 
 **Objetivo.** Ao migrar o YAML de um projeto após atualizar a CLI, mostrar ao usuário exatamente o que mudou na configuração.
 
