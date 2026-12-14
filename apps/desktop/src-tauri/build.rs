@@ -29,6 +29,7 @@ const COMMANDS: &[&str] = &[
     "inspect_cli",
     "install_cli",
     "inspect_skill",
+    "configure_agents",
     "register_project",
 ];
 

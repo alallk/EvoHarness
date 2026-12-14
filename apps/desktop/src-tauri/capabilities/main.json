@@ -37,6 +37,7 @@
     "allow-inspect-cli",
     "allow-install-cli",
     "allow-inspect-skill",
+    "allow-configure-agents",
     "allow-register-project"
   ]
 }

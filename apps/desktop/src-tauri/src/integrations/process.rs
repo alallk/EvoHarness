@@ -17,8 +17,20 @@ pub(crate) enum ProcessError {
 }
 
 pub(crate) fn run(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, ProcessError> {
+    run_with_input(command, timeout, None)
+}
+
+pub(crate) fn run_with_input(
+    command: &mut Command,
+    timeout: Duration,
+    input: Option<Vec<u8>>,
+) -> Result<Vec<u8>, ProcessError> {
     command
-        .stdin(Stdio::null())
+        .stdin(if input.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        })
         .stdout(Stdio::piped())
         .stderr(Stdio::null());
     #[cfg(windows)]
@@ -27,6 +39,13 @@ pub(crate) fn run(command: &mut Command, timeout: Duration) -> Result<Vec<u8>, P
         command.creation_flags(0x08000000); // CREATE_NO_WINDOW
     }
     let mut child = command.spawn().map_err(|_| ProcessError::Spawn)?;
+    if let Some(bytes) = input {
+        let mut stdin = child.stdin.take().expect("piped input");
+        thread::spawn(move || {
+            use std::io::Write;
+            let _ = stdin.write_all(&bytes);
+        });
+    }
     let stdout = child.stdout.take().expect("stdout is piped");
     let (sender, receiver) = mpsc::channel();
     thread::spawn(move || {

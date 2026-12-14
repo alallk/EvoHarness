@@ -42,6 +42,7 @@ class AgentResult:
     duration_sec: float
     reported_model: str = ""
     scope_paths: tuple[str, ...] = ()
+    session_id: str = ""
 
 
 class AgentRunner:
@@ -100,6 +101,7 @@ class AgentRunner:
         """
         start_time = time.perf_counter()
         tmp_path: Path | None = None
+        session_id = ""
         reported_model = ""
         is_opencode = bool(_OPENCODE_COMMAND.match(self.command_template.strip()))
 
@@ -132,6 +134,7 @@ class AgentRunner:
                     with managed_opencode(
                         self.command_template, invocation, self.repo_path, min(5, self.timeout_sec),
                     ) as (invocation, env, session):
+                        session_id = getattr(session, "id", "")
                         def cancel() -> None:
                             status = session.cancel() if session else "unavailable"
                             if self.on_cancellation:
@@ -150,13 +153,13 @@ class AgentRunner:
                 exit_code=proc.returncode,
                 output=proc.stdout.strip(),
                 duration_sec=elapsed,
-                reported_model=reported_model,
+                reported_model=reported_model, session_id=session_id,
             )
         except ProtectedPathError as exc:
             return AgentResult(False, 2, str(exc), round(time.perf_counter() - start_time, 3), reported_model)
         except ProcessScopeChanged as exc:
             return AgentResult(
-                False, 125, exc.output.strip(), round(time.perf_counter() - start_time, 3), reported_model, exc.paths,
+                False, 125, exc.output.strip(), round(time.perf_counter() - start_time, 3), reported_model, exc.paths, session_id,
             )
         except subprocess.TimeoutExpired as exc:
             elapsed = round(time.perf_counter() - start_time, 3)
@@ -166,7 +169,7 @@ class AgentRunner:
                 exit_code=124,
                 output=f"{message}\n{exc.output or ''}".rstrip(),
                 duration_sec=elapsed,
-                reported_model=reported_model,
+                reported_model=reported_model, session_id=session_id,
             )
         finally:
             if tmp_path and tmp_path.exists():

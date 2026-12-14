@@ -26,6 +26,53 @@ flowchart LR
     B -->|"Consulta de versão"| E["Emitir nome e versão em texto"]
 ```
 
+## Perfis por etapa
+
+Na raiz de um projeto inicializado, execute `evoharness configure`. A CLI identifica a raiz Git, mostra o YAML e pergunta qual ferramenta usar. Use `--locale en` para a entrevista em inglês. Pressione Enter para aceitar o padrão, digite `/back` para voltar ou `/cancel` para sair. Na prévia, somente `yes` confirma a escrita. O assistente não inicia tarefas.
+
+```mermaid
+flowchart TD
+    A[Selecionar projeto] --> B[CLI lê configuração e consulta versão do OpenCode]
+    B --> P[Contar perfis por etapa e identificar pastas]
+    P --> C[Escolher ferramenta, perfis, modelos e regressão]
+    C --> D[CLI valida respostas e apresenta prévia]
+    D -->|Voltar| C
+    D -->|Cancelar| E[Encerrar sem gravar]
+    D -->|Aplicar| F{Revisão ainda válida?}
+    F -->|Não| B
+    F -->|Sim| G[Salvar cópias e gravar mudanças]
+    G -->|Erro| H[Restaurar arquivos escritos que continuam intactos]
+    G -->|Sucesso| I[Revisar perfis e executar diagnóstico]
+```
+
+Com OpenCode v2, escolha `opencode` e ative cada etapa desejada com `enable`. A primeira pergunta mostra quantas etapas têm perfil próprio. Por exemplo, `1/3` com apenas `evo-qa` indica que faltam dois papéis. Se o comando atual usa OpenCode e faltam perfis, o assistente sugere `opencode` e oferece ativar os ausentes. Escolha `keep` para manter os comandos atuais. O contador reflete os comandos configurados. Confira os arquivos disponíveis com `--check`.
+
+O assistente procura pastas de produto como `src`, `app`, `lib`, `server`, `public` e `packages`. Para testes, procura `tests` e subpastas convencionais. A primeira candidata vira a sugestão. Se nenhuma existir, os padrões são `src` e `tests`. Confira se o destino do critério cabe na pasta selecionada. Cada comando gerado usa `--standalone`. Para um modelo específico, informe `provedor/modelo`. Deixe vazio para usar o padrão do OpenCode. A consulta de versão não confirma disponibilidade, localização ou preço do modelo. Confira o provedor antes de enviar código.
+
+| Campo no YAML | Perfil local | Edição permitida por padrão |
+| --- | --- | --- |
+| `planning_agent_cmd` | `evo-planner` | Nenhuma durante planejamento e investigação |
+| `test_agent_cmd` | `evo-qa` | `tests/` |
+| `agent_cmd` | `evo-developer` | `src/`, com regras de proteção de testes e especificações |
+
+O assistente grava as opções em `.harness/config.yaml` e os perfis em `.opencode/agents/`. Escolha a pasta de produto que atende à tarefa. Uma pasta como `public/` fica fora do padrão `src/`. O adaptador restringe ferramentas, incluindo o shell. As regras locais dependem do OpenCode e não garantem isolamento do sistema de arquivos. Comandos personalizados têm suas próprias políticas.
+
+Se já existir um perfil diferente, mantenha o atual, use o sufixo `-local` ou autorize a substituição. Para desfazer uma substituição, copie o arquivo da pasta de backup informada para o mesmo caminho relativo na raiz, depois de revisar edições posteriores. Proteja os backups, que podem conter credenciais do YAML. Revise e faça commit dos perfis para disponibilizá-los em novas worktrees. Confira `git status --short` antes de executar `evoharness run --speckit --isolated` em projetos Spec Kit.
+
+### Configuração sem diálogo
+
+Salve as respostas abaixo em um arquivo JSON fora do projeto. No terminal do projeto, execute `evoharness configure --answers ../respostas.json` para revisar. Acrescente `--apply` para gravar. O exemplo requer OpenCode v2.
+
+```json
+{"tool":"opencode","planning":"enable","test":"enable","implementation":"enable","test_dir":"tests","product_dir":"src"}
+```
+
+A capacidade `configure-profiles:1` anuncia o contrato do assistente. O Desktop consulta `configure --json` e envia as respostas pela entrada padrão com `--answers -`. Para gravar, repete as respostas com `--apply --revision <revisão>`. Se algum arquivo monitorado mudou, reabra o assistente e revise novamente.
+
+Use `evoharness configure --check` para consultar regras locais, arquivos ausentes e restrições sem chamar um modelo. A seção `last_refusals` exibe evidências de `.harness/run_log.json`. Cada tentativa pode registrar `permission_events` com tarefa associada pelo relatório, fase, perfil, operação, caminho e orientação. O campo `rule` indica a última regra local compatível no perfil lido durante a tentativa. Políticas externas e regras globais podem produzir outra decisão.
+
+Para sessões que o EvoHarness gerencia, o adaptador consulta em modo somente leitura os eventos de recusa da mesma sessão em `session_part`, no banco local do OpenCode em `$XDG_DATA_HOME/opencode/opencode.db` ou `~/.local/share/opencode/opencode.db`. A consulta seleciona ferramenta e caminho. Se o banco ou o formato estiver indisponível, o adaptador procura esses dados na saída do agente. Sem evidência, o relatório deixa o caminho ou a regra como `null`. Registros antigos só permitem recuperar a contagem. Verifique o destino e a fase antes de mudar permissões. Use `evoharness configure --metrics` para agrupar as chamadas registradas em `.harness/runs/` por etapa, perfil e modelo. Cada grupo divide as tentativas e a duração acumulada pelas aprovações. O modelo reportado tem preferência sobre o configurado. Tokens e custo requerem uma linha JSON com `usage.tokens` e `usage.cost` na saída do agente. Valores ausentes ou divisão sem aprovações aparecem como `null`. Compare custos na mesma unidade.
+
 ## Fluxo implementado na CLI
 
 A CLI usa `Atividade [ID]` para identificar a tarefa ou o critério durante a preparação do contexto, a chamada do agente e a validação. Nas tarefas isoladas, também indica a criação da worktree, o commit, a integração de mudanças e a atualização da fonte de tarefas. As mensagens de espera mostram a data e a hora locais no formato `DD/MM/AAAA HH:MM:SS`, antes da ação em andamento, e o tempo decorrido em segundos.
@@ -82,12 +129,15 @@ flowchart TD
     GP -->|"Sim"| GQ["Selecionar trechos reais, investigar o ponto de entrada e conferir as referências"]
     GQ -->|"Referências conferidas e contrato definido"| GB["Usar o critério para orientar o teste no runner do projeto"]
     GQ -->|"Resposta inválida, com nova tentativa disponível"| GQ
-    GQ -->|"Decisão ausente, erro repetido ou etapa encerrada"| J
+    GQ -->|"Decisão ausente ou etapa encerrada"| J
     GP -->|"Não"| GD["Selecionar trechos a partir do teste de referência ou dos termos do critério"]
     GD --> GB
     GB -->|"Falta uma decisão de produto"| GI["Registrar a dúvida junto ao critério"]
-    GI --> J
-    GB -->|"Erro na execução e diff dentro do escopo"| GB
+    GI -->|"Ainda há tentativas"| GB
+    GI -->|"Limite atingido"| J
+    GB -->|"Erro recuperável e diff dentro do escopo"| GR["Registrar falha e preservar o teste"]
+    GR -->|"Há tentativa"| GB
+    GR -->|"Limite atingido"| J
     GB -->|"Chamada bem-sucedida sem entrega de teste"| GN["Registrar acceptance_not_delivered e pedir um cenário mínimo"]
     GN -->|"Há tentativa disponível"| GB
     GN -->|"Tentativas esgotadas"| J
@@ -118,7 +168,7 @@ flowchart TD
     D -->|"Erro de formato e diff dentro do escopo"| V["Preservar diff e pedir correção do envelope"]
     D -->|"Timeout do agente sem asserção reconhecida"| Y["Registrar timeout e informar a causa à próxima tentativa"]
     Y -->|"Há tentativa disponível"| D
-    Y -->|"Limite esgotado ou falha repetida"| J
+    Y -->|"Limite esgotado"| J
     V -->|"Há tentativa na criação do aceite"| D
     V -->|"Há tentativa na implementação"| G
     V -->|"Limite esgotado"| W["Registrar AGENT_FORMAT_ERROR e preservar a worktree"]
@@ -223,7 +273,7 @@ O registro `.harness/version.json` guarda a versão do pacote e o commit de orig
 
 O agente usa a soma de `timeout_sec` e `extend_timeout_sec`. Por padrão, cada comando de validação herda essa soma. Configure `validation_timeout_sec` ou passe `--validation-timeout` para usar um limite independente por comando de validação. `--timeout` substitui o limite base e `--extend-timeout` substitui os segundos adicionais.
 
-Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata pelos aceites conhecidos após conferir o escopo aplicável. Na implementação isolada, um aceite reprovado com evidência permite reaproveitar a candidata na mesma rodada. A chamada seguinte recebe os caminhos preservados e a primeira falha. Uma alteração posterior que viola o escopo é revertida para a candidata preservada. Se o aceite voltar a falhar sobre uma árvore já verificada, o Evo encerra a etapa. A publicação continua sujeita às verificações finais. Se a verificação da candidata isolada expirar, `run --resume ID` repete a validação sobre o checkpoint registrado. `--validation-timeout` também pode ser informado na retomada. Em execução não isolada, o rollback restaura o índice e os arquivos graváveis ao estado do início da tarefa.
+Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata pelos aceites conhecidos após conferir o escopo aplicável. Na implementação isolada, um aceite reprovado com evidência permite reaproveitar a candidata na mesma rodada. A chamada seguinte recebe os caminhos preservados e a primeira falha. Uma alteração posterior que viola o escopo é revertida para a candidata preservada. Se o aceite voltar a falhar na mesma árvore, o EvoHarness registra a ocorrência e pede outra abordagem enquanto houver tentativas. A publicação continua sujeita às verificações finais. Se a verificação da candidata isolada expirar, `run --resume ID` repete a validação sobre o checkpoint registrado. `--validation-timeout` também pode ser informado na retomada. Em execução não isolada, o rollback restaura o índice e os arquivos graváveis ao estado do início da tarefa.
 
 ### Aceite de entradas textuais existentes
 
@@ -242,7 +292,7 @@ Por padrão, no Spec Kit isolado com TDD, o EvoHarness envia o recorte direto à
 
 Com a opção experimental `--investigate-acceptance`, o EvoHarness investiga cada critério que precisa de teste antes de pedir a escrita. A chamada recebe o critério, os trechos citados da especificação e um recorte de arquivos rastreados. O Evo seleciona trechos por termos encontrados no critério e na spec. Também procura referências relacionadas quando o recorte contém identificadores literais compartilhados entre arquivos. O agente procura a interface no projeto e responde com até quatro referências de arquivo e linha. O Evo confere as referências na worktree, grava a decisão em `attempts[].investigation` e passa os trechos, o ponto de entrada e o efeito esperado à chamada de criação. Quando o agente registra uma decisão de produto ausente, o Evo mostra a pergunta e bloqueia o critério.
 
-Uma resposta inválida abre outra tentativa de investigação. O mesmo recorte é reaproveitado dentro dos limites de contexto. O diário grava o material enviado em `attempts[].investigation_context`. O Evo informa qual referência rejeitou e inclui até 30 caminhos rastreados que existem na worktree. A CLI usa `max_retries` como limite da etapa e encerra a investigação quando o mesmo erro reaparece.
+Uma resposta inválida abre outra tentativa de investigação. O mesmo recorte é reaproveitado dentro dos limites de contexto. O diário grava o material enviado em `attempts[].investigation_context`. O Evo informa qual referência rejeitou e inclui até 30 caminhos rastreados que existem na worktree. A CLI usa `max_retries` como limite da etapa mesmo se a referência inválida se repetir.
 
 A investigação pede apenas leitura. O Evo rejeita alterações detectadas na worktree e continua conferindo o checkout principal nas fronteiras da chamada. A decisão de investigação orienta o agente. O teste executado pelo runner continua sendo a evidência que libera a implementação.
 
@@ -266,10 +316,10 @@ flowchart TD
     E -->|"Violação repetida ou limite atingido"| J["Encerrar etapa"]
     D -->|"Sim"| F{"Resposta e teste permitem execução?"}
     F -->|"Envelope válido ou ausente com teste descoberto e saída zero"| G["Executar aceite usando o runner do projeto"]
-    F -->|"Bloqueio explícito ou decisão pendente"| J
+    F -->|"Impedimento comunicado pelo agente"| K
     F -->|"Declaração divergente e diff autorizado do teste"| DECL["Preservar teste e informar caminhos reais do Git"]
-    DECL -->|"Erro distinto e há tentativas"| B
-    DECL -->|"Mesma falha na mesma árvore ou limite atingido"| J
+    DECL -->|"Há tentativas"| B
+    DECL -->|"Limite atingido"| J
     F -->|"Teste não localizado"| PATHS["Informar caminhos observados e convenção do adaptador"]
     PATHS --> K
     F -->|"Formato inválido ou teste ausente"| K["Registrar causa da tentativa"]
@@ -362,11 +412,17 @@ Em `tests/*.test.js`, o adaptador Node aceita o identificador completo da tarefa
 
 Quando o adaptador não encontra o teste entregue, o EvoHarness informa os caminhos observados pelo Git e o formato esperado. Se o agente declarar arquivos diferentes dos observados em uma entrega de teste dentro do escopo, o EvoHarness preserva a edição para reparo e informa os caminhos reais. Ele só aceita a entrega após validar a resposta e o teste. Uma divergência de escopo ao fim das tentativas pode gerar `AGENT_SCOPE_ERROR`. Edições reais fora de `tests/` continuam sujeitas à restauração e ao bloqueio por reincidência.
 
-A mesma árvore com um erro diferente permite outra tentativa dentro de `max_retries`. Uma falha repetida na mesma árvore pode encerrar a etapa. Erros de formato seguem o orçamento próprio da etapa.
+#### Tentativas e evidências
+
+Na execução isolada, `max_retries` inclui a primeira chamada de cada etapa. Por exemplo, com o valor 15, duas respostas sem teste deixam 13 tentativas de criação. A implementação recebe seu próprio limite. Se o agente concluir antes, o EvoHarness avança imediatamente. O prazo `timeout_sec` se aplica a cada chamada.
+
+O EvoHarness registra a causa no diário em `.harness/state/` e no relatório final em `.harness/run_log.json`. Durante criação, diagnóstico e implementação, confira `phase_attempt` (posição na etapa), `phase_limit` (limite), `stage_failed`, `error_output` e `failure_occurrence` (ocorrências da mesma falha, mensagem e árvore Git nessa etapa). Uma aprovação tem zero ocorrências. A repetição orienta uma nova abordagem. Se o agente relata impedimento sem editar o teste preservado, o EvoHarness conserva o arquivo e repassa a justificativa.
+
+A execução pode parar por cancelamento, modificação do checkout principal, violação de escopo reincidente na criação do teste ou expiração da validação. As proteções dos arquivos e a exigência de evidência continuam ativas.
 
 #### Recusas de edição no agente de testes
 
-O campo `attempts[].permission_denials` conta ocorrências de `Permission denied: edit` na saída recebida durante a criação do teste. O contador não consulta o banco do agente. Zero indica que o EvoHarness não viu essa mensagem na saída. O perfil pode negar tentativas internas sem expor cada uma à CLI.
+O campo `attempts[].permission_denials` conta recusas identificadas na sessão ou na saída do agente. Consulte [perfis por etapa](#perfis-por-etapa) para verificar a origem e os limites dessa evidência.
 
 Quando detecta uma recusa, o EvoHarness exibe a contagem e concentra o próximo pedido no arquivo de teste se ainda houver tentativa. O agente usa ferramentas de arquivo e o EvoHarness executa a validação. Se a recusa atingir o próprio teste, confira o caminho solicitado e se o perfil permite editar esse caminho em `tests/`. Mantenha protegidos os arquivos de produto e da especificação.
 
@@ -380,7 +436,7 @@ Desde a versão `0.18.1`, o EvoHarness usa as alterações reais do Git para ver
 
 O EvoHarness verifica os limites do diff, os caminhos autorizados, os documentos protegidos e a integridade dos testes antes de executar os aceites e as demais verificações. A tentativa registra `validated_without_envelope: true` quando segue por esse caminho, inclusive se o teste falhar. O resultado dos testes orienta a próxima correção. Uma declaração de arquivos divergente, um bloqueio explícito ou um envelope com campos do protocolo inválidos continuam sujeitos às verificações próprias.
 
-Erros de formato consomem o limite de `max_retries` da etapa, incluindo a primeira chamada. Com `max_retries: 15`, três erros de formato permitem uma quarta tentativa. Outras condições ainda podem encerrar a etapa antes do limite, como um impedimento explícito ou uma falha funcional repetida na mesma árvore.
+Erros de formato consomem o limite de `max_retries` da etapa, incluindo a primeira chamada. Com `max_retries: 15`, três erros de formato permitem uma quarta tentativa. Consulte [tentativas e evidências](#tentativas-e-evidências) para os limites e as condições de parada.
 
 Na execução isolada, `resumo_alteracao` é opcional. O YAML define o limite de exibição por campo textual com `max_envelope_text_chars`, cujo padrão é 500 caracteres. O tamanho do texto não impede a validação dos aceites. Se o envelope estiver malformado, o diagnóstico identifica os campos ausentes, inesperados ou inválidos quando possível. O EvoHarness conserva o diff dentro do escopo na criação do teste e na implementação para corrigir o envelope na próxima tentativa. Se o erro persistir, a tarefa termina com `AGENT_FORMAT_ERROR`.
 
@@ -390,7 +446,7 @@ No fluxo guiado do Spec Kit isolado com TDD e sem `--verify`, os itens pendentes
 
 Se `node --test` informar que o arquivo indicado não existe, o EvoHarness registra o critério como inconclusivo e bloqueia a tarefa com `ACCEPTANCE_TEST_NOT_FOUND`. A saída preserva o caminho reportado e orienta a corrigir o comando ou incluir o teste no commit base. A CLI encerra essa execução antes de chamar o agente.
 
-Quando um aceite inicial obrigatório e autorizado retorna erro de execução, o EvoHarness chama o agente uma vez com um prompt de diagnóstico. A etapa pode corrigir a preparação do ambiente, as dependências ou as fixtures e deve preservar os comandos e as asserções do teste. Em seguida, o EvoHarness repete o aceite e decide com base no resultado observado.
+Quando um aceite inicial obrigatório e autorizado retorna erro de execução, o EvoHarness abre o diagnóstico com até `max_retries` chamadas no modo isolado e uma chamada no modo direto. A etapa pode corrigir a preparação do ambiente, as dependências ou as fixtures e deve preservar os comandos e as asserções do teste. Em seguida, o EvoHarness repete o aceite e decide com base no resultado observado.
 
 | Resultado da revalidação | Ação do EvoHarness |
 | --- | --- |

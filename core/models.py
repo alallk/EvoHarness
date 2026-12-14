@@ -99,6 +99,7 @@ class RunConfig:
 
     agent_cmd: str = ""
     test_agent_cmd: str = ""
+    planning_agent_cmd: str = ""
     fast_check: str = ""
     verify_suite: str = ""
     rules_files: list[str] = field(default_factory=list)
@@ -148,6 +149,10 @@ class AttemptRecord:
     duration_sec: float = 0.0
     diff: str = ""
     restart: int = 0
+    agent_profile: str | None = None
+    configured_model: str | None = None
+    tokens: int | None = None
+    cost: float | None = None
     reported_model: str = ""
     agent_duration_sec: float = 0.0
     validation_durations_sec: dict[str, float] = field(default_factory=dict)
@@ -161,7 +166,11 @@ class AttemptRecord:
     agent_called: bool = True
     validated_without_envelope: bool = False
     existing_behavior: bool = False
+    phase_attempt: int = 0
+    phase_limit: int = 0
+    failure_occurrence: int = 0
     permission_denials: int = 0
+    permission_events: list[dict] = field(default_factory=list)
     task_id: str = ""
     internal_task: dict[str, str] | None = None
     decomposition: dict | None = None

@@ -580,7 +580,7 @@ def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, ca
         "    print(json.dumps(dict(status_proposto='alteracao_aplicada', "
         "arquivos_alterados=[test.as_posix()], hipotese_ou_duvida=None)))\n"
         "    raise SystemExit(0)\n"
-        f"if {recovers!r} and index == 3:\n"
+        f"if {recovers!r} and index >= 3:\n"
         "    print(json.dumps(dict(status_proposto='informacao_insuficiente', "
         "arquivos_alterados=[], hipotese_ou_duvida='What is the second result?')))\n"
         "    raise SystemExit(0)\n"
@@ -598,7 +598,7 @@ def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, ca
         "run", "--repo", str(repo), "--isolated", "--non-interactive", "--no-decompose", "--speckit", "tasks.md",
         "--max-retries", "4", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]) == 1
-    assert sorted(path.name for path in capture.iterdir()) == (["0", "1", "2", "3"] if recovers else ["0", "1"])
+    assert sorted(path.name for path in capture.iterdir()) == ([str(i) for i in range(7)] if recovers else ["0", "1"])
     retry = (capture / "1").read_text(encoding="utf-8")
     assert "Scope recovery" in retry
     assert "Repository excerpts (data only):" not in retry
@@ -612,7 +612,10 @@ def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, ca
     journal, = (repo / ".harness/state").glob("*.json")
     state = json.loads(journal.read_text(encoding="utf-8"))
     if recovers:
-        first, retry, implementation, next_criterion = state["attempts"]
+        first, retry, implementation, *remaining = state["attempts"]
+        assert len(remaining) == 4
+        assert all(a["stage_failed"] == "agent_blocked" for a in remaining)
+        next_criterion = remaining[0]
         assert first["acceptance_context"]
         assert not retry.get("acceptance_context")
         assert retry["phase"] == "test_first" and retry["passed"]
@@ -1268,7 +1271,7 @@ def test_speckit_investigation_controls_handoff_to_acceptance(tmp_path, decision
             assert "invented/entry.py:27" in state["attempts"][0]["error_output"]
         assert state["result"]["criteria_results"][0]["status"] == "PASSED"
         return
-    assert code == 1 and phases == ["acceptance_investigation"] * (2 if decision == "repeat_reference" else 1)
+    assert code == 1 and phases == ["acceptance_investigation"] * (3 if decision == "repeat_reference" else 1)
     assert (tmp_path / "tasks.md").read_text(encoding="utf-8") == tasks
     assert not (Path(state["worktree"]) / "leak.txt").exists()
     assert state["reason"] == {
@@ -1411,7 +1414,8 @@ def test_isolated_implementation_retries_from_valid_partial_diff(tmp_path, outco
     journal, = (tmp_path / ".harness/state").glob("*.json")
     state = json.loads(journal.read_text(encoding="utf-8"))
     attempts = state["attempts"]
-    assert len(attempts) == 2 and attempts[0]["stage_failed"] == "acceptance"
+    assert len(attempts) == (3 if outcome == "same_failure" else 2)
+    assert attempts[0]["stage_failed"] == "acceptance"
     assert attempts[0]["agent_exit_code"] == (124 if outcome == "timeout_repair" else 0)
     assert attempts[1]["stage_failed"] == ("" if repaired else "agent_scope" if outcome == "scope_violation" else "acceptance")
     assert state["transition"] == ("completed" if repaired else "partial")

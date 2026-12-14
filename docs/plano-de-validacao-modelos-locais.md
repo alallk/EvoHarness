@@ -123,3 +123,28 @@ Na próxima rodada local, use `evoharness run --speckit --batch-size 1` na raiz 
 A execução `869ba1a110574a228052d3a4bc03295a` da versão `0.21.1` com `qwen3.5-dev` aprovou a T004. Foram duas chamadas de planejamento, duas de criação do aceite e uma de implementação. O histórico do OpenCode registrou zero recusas de permissão, ante oito na rodada anterior. Os cinco testes passaram e a regressão foi aprovada. O commit `d5fee33` incluiu `.gitignore`, `tests/T004.test.js` e `tasks.md`. A árvore ficou limpa.
 
 O comando `git check-ignore` confirmou o efeito em arquivos de `dist/`, `node_modules/`, `*.tsbuildinfo` e `*.log`. Os testes gerados buscam texto e podem aceitar comentários. O agente usou títulos convencionais e alterou o produto. Esta rodada não exercitou títulos numerados nem a dispensa de implementação. A validação da qualidade das asserções permanece pendente.
+
+## Perfis por etapa na versão 0.22.0
+
+Em 14/12/2026, validamos a MEL-20 para permitir que o usuário escolha agentes por etapa sem editar o YAML à mão. A CLI controla as perguntas, a prévia, a revisão dos arquivos e a gravação. No Desktop, abra os detalhes de um projeto em modo CLI e escolha **Configurar agentes por etapa**. Use **Revisar alterações** para conferir os comandos, os arquivos e os caminhos de escrita. **Aplicar alterações** confirma a gravação. Se o projeto mudou, feche e reabra o assistente. Em caso de incompatibilidade, atualize o executável configurado para 0.22.0 ou posterior.
+
+| Verificação | Evidência |
+| --- | --- |
+| CLI | 324 casos aprovados em seis grupos. A suíte inclui os 17 casos de `tests/test_profiles.py` e a consulta de capacidades. |
+| OpenCode | A inspeção local do OpenCode 2.4.5 reconheceu os três perfis. As regras foram verificadas sobre exemplos de caminhos. O agente simulado validou a seleção dos comandos por fase. |
+| Desktop | Build e sete testes do frontend passaram. Após instalar a CLI, os dois aceites de `python -m pytest -q tests_desktop/test_agent_wizard.py` passaram. O teste Rust compara os bytes gerados e as regras de diagnóstico em diretórios temporários. |
+| Documentação | O analisador Mermaid validou os dez diagramas do fluxo. |
+
+A validação cobriu a navegação em testes de componente e a comunicação do backend com a CLI. A rodada seguinte validou a navegação na janela nativa. A comparação de custos e recusas com um modelo real permanece um experimento separado. Os perfis não corrigem sozinhos um teste de aceite que simula o produto. Para comparar resultados, mantenha o mesmo projeto, revisão, tarefa e orçamento de tentativas. Varie um perfil por rodada e consulte `evoharness configure --metrics`.
+
+## Perfis por etapa na versão 0.22.1
+
+Em 14/12/2026, a regressão da CLI passou em seis grupos com 328 casos. Uma rodada específica de 34 testes de perfis, recuperação e OpenCode incluiu o novo caso de herança criado após o início da regressão. Os números têm sobreposição. O caso de retentativa registrou planejamento, QA e duas chamadas ao desenvolvedor, com o arquivo parcial preservado na última chamada.
+
+Com a CLI instalada, os três testes de `python -m pytest -q tests_desktop/test_agent_wizard.py` passaram. O WebDriver abriu a janela nativa com dados temporários, escolheu comando personalizado, voltou, trocou para manutenção dos comandos e cancelou após a prévia. O teste conferiu os arquivos antes e depois e confirmou que a reabertura descartou as respostas. A comparação de gravação entre o backend e o terminal também passou.
+
+A consulta local no Bomber identificou três perfis e as pastas `tests`, `src` e `public`. O leitor de eventos recuperou os cinco destinos da sessão antiga da T005. Essa consulta histórica não altera os diários antigos. A correlação automática depende dos dados disponíveis nas novas execuções. Os dez diagramas Mermaid passaram na análise sintática. Nenhuma tarefa do Bomber foi iniciada.
+
+## Retentativas na versão 0.22.2
+
+Em 14/12/2026, a regressão da CLI teve 330 aprovações e duas expectativas antigas de interrupção antecipada. Os casos de referência repetida e impedimento no segundo critério foram atualizados para exigir o limite configurado e passaram na reexecução direcionada com sete casos. A suíte completa não foi repetida após esses ajustes. Os três cenários novos de recuperação falharam antes da mudança e passaram depois. Os dez diagramas Mermaid passaram na validação sintática.

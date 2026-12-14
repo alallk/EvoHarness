@@ -98,3 +98,61 @@ def test_authoring_does_not_request_shell_or_product_edits(tmp_path):
     assert "Make the changes in the repository" not in prompt
     assert "tests/acceptance/T001.py" in prompt
     assert prompt.count("Update settings") == 1
+
+
+@pytest.mark.parametrize("scenario", ["no_delivery", "blocked_repair", "exhausted"])
+def test_repeated_acceptance_uses_configured_budget(tmp_path, scenario):
+    def git(*args):
+        subprocess.check_call(["git", *args], cwd=tmp_path)
+    git("init", "-q")
+    git("config", "user.email", "test@example.org")
+    git("config", "user.name", "Test")
+    (tmp_path/".gitignore").write_text(".harness/\n")
+    (tmp_path/"tasks.md").write_text("- [ ] T001 Publicar resultado\n")
+    (tmp_path/"agent.py").write_text(f"scenario={scenario!r}\n"+r"""
+from pathlib import Path
+import json,sys
+prompt=Path(sys.argv[1]).read_text(encoding="utf8")
+counter=Path.cwd().parents[1]/"counter"
+n=int(counter.read_text())+1 if counter.exists() else 1
+counter.write_text(str(n))
+test=Path("tests/acceptance/T001.py")
+if 'Test-first phase' in prompt:
+    files=[]
+    if scenario=='blocked_repair' and n==1:
+        test.parent.mkdir(parents=True)
+        test.write_text("raise RuntimeError('broken preparation')\nassert False\n")
+        files=[test.as_posix()]
+    elif scenario=='blocked_repair' and n==2:
+        assert test.exists()
+        print(json.dumps(dict(status_proposto="bloqueio_encontrado",arquivos_alterados=[],hipotese_ou_duvida="Need a different approach")))
+        sys.exit()
+    elif n==3 and scenario!='exhausted':
+        if scenario=='blocked_repair':
+            assert test.exists() and "Need a different approach" in prompt
+        test.parent.mkdir(parents=True,exist_ok=True)
+        test.write_text("from pathlib import Path\nassert Path('result').exists(), 'result missing'\n")
+        files=[test.as_posix()]
+else:
+    Path("result").touch()
+    files=['result']
+print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=files,hipotese_ou_duvida=None)))
+""")
+    git("add",".")
+    git("commit","-qm","base")
+    code=main(["run","--repo",str(tmp_path),"--isolated","--non-interactive","--no-decompose",
+               "--speckit","tasks.md","--max-retries","3","--agent-cmd",f'"{sys.executable}" agent.py "{{prompt_file}}"'])
+    attempts=json.loads((tmp_path/".harness/run_log.json").read_text(encoding="utf8"))["results"][0]["attempts"]
+    tests=[a for a in attempts if a["phase"]=="test_first"]
+    assert len(tests)==3
+    assert [a["phase_attempt"] for a in tests]==[1,2,3]
+    assert all(a["phase_limit"]==3 for a in tests)
+    if scenario=="exhausted":
+        assert [a["failure_occurrence"] for a in tests]==[1,2,3]
+    assert all(a["error_output"] for a in tests[:2])
+    if scenario=="blocked_repair":
+        assert tests[1]["stage_failed"]=="agent_blocked"
+    else:
+        assert tests[1]["stage_failed"]=="acceptance_not_delivered"
+    assert code==int(scenario=="exhausted")
+    assert (tmp_path/"result").exists()==(scenario!="exhausted")

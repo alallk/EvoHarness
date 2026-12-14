@@ -83,9 +83,13 @@ Na execução `67cc7b5093504400869433b127eff250`, o primeiro critério de T-032 
 
 ## Caminho absoluto de um arquivo de regras em execução isolada
 
+Em 14/12/2026, a revisão das rodadas de 13/12 da T007 (0.21.1) identificou dois bloqueios por ORIGINAL_CHECKOUT_CHANGED, em e1f0a633 e 5993b4aa. Na última, o histórico do OpenCode confirma escritas fora da worktree em grade.ts, superficie.ts, estado-colapso.ts e index.ts. O Git também mostra alterações nos dois manifestos npm. A origem da escolha do caminho permanece em investigação. O bloqueio impediu a integração, mas o checkout ficou alterado. Pendente.
+
 Em um repositório descartável, uma sessão aberta na worktree recebeu o caminho absoluto de `AGENTS.md` no checkout principal. O agente de teste gravou ao lado desse arquivo e o EvoHarness registrou `ORIGINAL_CHECKOUT_CHANGED`. Agora o EvoHarness usa o caminho correspondente na worktree. O teste em `tests/test_opencode.py` confirma a escrita na árvore da tarefa e a integração depois da validação. O OpenCode 2.4.5 informou a worktree como diretório da sessão no teste local. O Bomber usa caminhos relativos em `rules_files`, portanto essa reprodução não identifica a origem da escrita registrada na execução `7b7d8f87f749404ea51c12eb1a66302d`.
 
 ## Teste novo que passa ao simular o servidor
+
+Em 14/12/2026, a revisão da T007 de 13/12 (0.21.1) confirmou a variante em que a simulação falha. Em d6bd1ee5, tests/T007.test.js importa apenas o runner e as asserções, cria os dados localmente e espera exceções de três funções vazias. As quatro rodadas seguintes reutilizaram o aceite 47f948a39aaaeb1b858ae051c0d6384f29dbf6a4. Cinco validações registraram as mesmas cinco falhas e nove das onze tentativas de implementação registraram saída 124. Pendente validar o vínculo do teste com o produto antes de congelar ou reutilizar o aceite.
 
 No Bomber, a execução `9ce8a670ca874d28b0921620c3f23b95` preservou o teste de C01 na worktree. O teste passava porque simulava a resposta do servidor. A segunda chamada terminou com `AGENT_FORMAT_ERROR`, antes de verificar um aceite corrigido. Agora o Evo informa o caminho preservado e pede que a asserção exercite o ponto de entrada real. Durante a criação do aceite, o Evo também pode rodar um teste descoberto quando a transcrição contém apenas JSON alheio ao protocolo de resposta. A regressão comprova a falha do teste corrigido contra o código existente e a aprovação após a implementação.
 
@@ -167,3 +171,27 @@ O prompt sugeria comandos PowerShell e pedia ao agente para executar novamente o
 A execução `869ba1a110574a228052d3a4bc03295a` da versão `0.21.1` com `qwen3.5-dev` aprovou a T004. Foram duas chamadas de planejamento, duas de criação do aceite e uma de implementação. O histórico do OpenCode registrou zero recusas de permissão, ante oito na rodada anterior. Os cinco testes passaram e a regressão foi aprovada. O commit `d5fee33` incluiu `.gitignore`, `tests/T004.test.js` e `tasks.md`. A árvore ficou limpa.
 
 O comando `git check-ignore` confirmou o efeito em arquivos de `dist/`, `node_modules/`, `*.tsbuildinfo` e `*.log`. Os testes gerados buscam texto e podem aceitar comentários. O agente usou títulos convencionais e alterou o produto. Esta rodada não exercitou títulos numerados nem a dispensa de implementação. A validação da qualidade das asserções permanece pendente.
+
+### 13/12/2026 · T005 bloqueada na criação do aceite de HTML e CSS
+
+Na execução `7d57910e1eb9412a8d3ed639ea981465` (0.21.1, qwen3.5-dev), o planejamento passou na terceira chamada. O histórico local do OpenCode confirma cinco recusas de edição fora de `tests/` na primeira tentativa de aceite (três em `public/index.html`, uma em `public/index.ts` e uma em `temp.txt`). Na segunda não houve recusa. O agente informou `informacao_insuficiente` por não identificar uma operação pública executável para testar HTML e CSS. O diário classificou ambas como `acceptance_not_delivered`, com a mesma árvore e saída 0. O controle de repetição encerrou a etapa antes do limite de 15. A implementação não começou. Estado pendente. Avaliar como preservar o diagnóstico do agente e reconhecer artefatos observáveis no aceite sem ampliar as permissões de QA.
+
+### 14/12/2026 · Configuração dos perfis e validação da MEL-20
+
+Durante a construção do assistente, uma regra de negação bloqueava inclusive a pasta autorizada do desenvolvedor. O teste de edição permitida detectou a falha. A regra foi ajustada e os testes de produto, testes protegidos e especificações passaram. A gravação do YAML também exigiu corrigir a apresentação do backup e a sintaxe do comando da CLI. Os testes de instalação, colisão e restauração passaram.
+
+A primeira integração da telemetria usou o mesmo nome de uma variável local e interrompeu o agente simulado. O teste de execução por fase passou depois de distinguir a função de coleta. A tentativa de aplicar uma revisão vencida expôs uma importação local de JSON que impedia relatar o erro. A CLI passou a importar o módulo no escopo do arquivo e o teste do contrato confirmou a rejeição sem gravação.
+
+O compilador do Desktop detectou o tipo incorreto da condição de uma pergunta simulada e uma chave adicional no componente de prévia. Após os ajustes, o build e os testes passaram. Estado corrigido. Consulte o [registro da validação](plano-de-validacao-modelos-locais.md#perfis-por-etapa-na-versão-0220).
+
+Na revisão de 14/12/2026, o assistente ofereceu `keep` no Bomber sem destacar que só o perfil de testes estava selecionado. A confirmação preservou os dois comandos genéricos. Uma nova entrevista com `opencode` permitiu habilitar os três perfis. O diagnóstico lista regras, mas não identifica a causa de cada recusa da execução. Os testes de navegação verificam as perguntas e a tela inicial sem acionar o cancelamento na interface. A MEL-20 voltou ao estado parcial durante a revisão.
+
+Em 14/12/2026, os testes de reprodução falharam pela ausência da contagem de perfis e do diagnóstico por caminho. A versão 0.22.1 passou a recomendar os papéis ausentes, diferenciar comandos herdados, listar pastas e registrar a regra local compatível com cada recusa identificável. Os testes de contagem e de sessão passaram. A leitura local dos eventos da T005 recuperou os cinco destinos recusados. O simulador de retentativa precisou declarar os dois arquivos do diff preservado. O teste confirmou que o agente de implementação retomou o trabalho sem chamar novamente o planejador ou o QA.
+
+### 14/12/2026 · T007 dividida em duas unidades e bloqueada no reparo de C01
+
+Na execução `c1b6261bf1eb4001b76822ff3a8e0b76` (0.22.1, qwen3.5-dev), o planejador entregou dois grupos na sétima tentativa. O teste do primeiro grupo falhou antes das asserções em `path.fileURLToPath`. Na tentativa 9 o agente declarou bloqueio com lista vazia, enquanto a árvore preservava o teste. O Evo registrou `agent_scope`. Nas tentativas 10 e 11 o OpenCode registrou respostas de alteração aplicada sem chamadas de ferramenta e o Git não registrou entrega. A repetição encerrou a rodada com `INCONCLUSIVE_ACCEPTANCE`. Não houve recusas de permissão, timeout ou implementação. O efeito dessa classificação na resposta posterior do modelo é incerto.
+
+**Correção em 14/12/2026 na versão 0.22.2.** A condição de parada comparava o código de saída, a etapa, a mensagem e a árvore Git. Uma segunda falha idêntica podia desperdiçar o restante de `max_retries`. O EvoHarness agora registra a ocorrência e pede outra abordagem dentro do limite da etapa. Uma declaração de impedimento com lista vazia preserva o teste anterior quando o Git confirma que a chamada não editou nada. A entrega ainda precisa declarar o diff acumulado e passar pela validação.
+
+Os três cenários de `test_repeated_acceptance_uses_configured_budget` falharam antes da correção. Depois, o agente simulado conseguiu entregar o teste na terceira tentativa após duas chamadas sem entrega, reparar o teste preservado após informar um impedimento e terminar com três erros registrados quando nenhuma tentativa entregou o teste. O cenário de falha funcional repetida usa as três tentativas configuradas. A reincidência de escritas fora da pasta de testes continua protegida. A T007 real ainda precisa de nova execução para avaliar o resultado do modelo.

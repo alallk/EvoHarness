@@ -203,6 +203,7 @@ pub fn register(builder: tauri::Builder<tauri::Wry>) -> tauri::Builder<tauri::Wr
         onboarding::inspect_cli,
         onboarding::install_cli,
         onboarding::inspect_skill,
+        onboarding::configure_agents,
         onboarding::register_project,
     ])
 }

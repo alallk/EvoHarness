@@ -155,6 +155,8 @@ export const desktop = {
   }),
   inspectCli: (path?: string, searchPath = false) => invoke<CliInspection>('inspect_cli', { path, searchPath }),
   installCli: (methodId: string) => invoke<CliInspection>('install_cli', { methodId }),
+  configureAgents: (projectId: string, language: string, options: AgentOptions = {}) =>
+    invoke<AgentForm>('configure_agents', { projectId, language, apply: false, check: false, ...options }),
   inspectSkill: (projectId: string) => invoke<{ guidePresent: boolean; activity: SkillActivity }>('inspect_skill', { projectId }),
   registerProject: (input: { name: string; path: string; mode: Mode }) => invoke<Project>('register_project', { input }),
   listProjects: () => invoke<CatalogEntry[]>('list_projects'),
@@ -228,3 +230,28 @@ export interface ExportPreview extends Proposal {
 export interface RemovalPreview extends Proposal { name: string; categories: string[] }
 export interface RemovalOutcome { complete: boolean; pending: string[] }
 export type OperationOutcome = { kind: 'import' | 'export' | 'restore' } | ({ kind: 'removal' } & RemovalOutcome);
+
+export interface AgentOptions {
+  answers?: Record<string,string>;
+  revision?: string;
+  apply?: boolean;
+  check?: boolean;
+}
+export interface AgentQuestion {
+  id: string; title: string; help: string; current: string | null; default: string;
+  options: Record<string,string>; when: Record<string,string>;
+}
+export interface AgentForm {
+  contract_version: number;
+  revision: string;
+  questions: AgentQuestion[];
+  plan?: {
+    repo: string; backup?: string; phases: Record<string,{command:string}>;
+    files: {path:string; action:string; fields:Record<string,{before:string;after:string}>}[];
+    permissions: Record<string,string>;
+    verify_suite?: string; detected_suite?:string; warning?:string;
+  };
+  last_refusals?: {task:string;phase:string;attempt:number;profile:string|null;action:string;path:string|null;
+    rule:{action:string;resource:string;effect:string}|null;guidance:string;count?:number}[];
+  phases?: Record<string,{profile?:string;path?:string;issues:string[];rules?:{action:string;resource:string;effect:string;guidance:string}[]}>;
+}

@@ -21,6 +21,7 @@ from pathlib import Path
 from threading import Event, Thread
 from adapters.acceptance_terminal_failure import terminal_acceptance_failures
 from adapters.entry_controls import entry_controls
+from adapters.profile_files import metadata as invocation_metadata
 from adapters.runner import AgentResult, AgentRunner
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.task_acceptance import (
@@ -186,6 +187,16 @@ class OrchestratorLoop:
             self.test_runner = AgentRunner(
                 repo_path=self.repo_path,
                 command_template=config.test_agent_cmd,
+                timeout_sec=config.timeout_sec,
+                on_output=self._report_agent_output if progress is not None else None,
+                on_cancellation=self._report_agent_cancellation,
+                sandbox=config.sandbox_launcher,
+            )
+        self.planning_runner = self.runner
+        if runner is None and config.planning_agent_cmd:
+            self.planning_runner = AgentRunner(
+                repo_path=self.repo_path,
+                command_template=config.planning_agent_cmd,
                 timeout_sec=config.timeout_sec,
                 on_output=self._report_agent_output if progress is not None else None,
                 on_cancellation=self._report_agent_cancellation,
@@ -415,7 +426,6 @@ class OrchestratorLoop:
                     "A investigação repetiu o mesmo erro de validação.",
                     "The investigation repeated the same validation error.",
                 )))
-                return attempt
             errors.add(attempt.error_output)
             previous_error = attempt.error_output
         return attempt
@@ -436,7 +446,7 @@ class OrchestratorLoop:
             f"Investigating acceptance | attempt {attempt_num}/{max_attempts}",
         ))
         with self.command_guard(), self._report_stage(activity):
-            response = self.runner.run(prompt)
+            response = self.planning_runner.run(prompt)
         investigation = None
         if self.verifier.snapshot_tree() != before:
             self.verifier.restore_tree(before)
@@ -454,7 +464,7 @@ class OrchestratorLoop:
         attempt = AttemptRecord(
             number, not stage, stage, error, response.duration_sec, phase="acceptance_investigation",
             task_id=task.id, agent_duration_sec=response.duration_sec, agent_exit_code=response.exit_code,
-            reported_model=response.reported_model, investigation=investigation, investigation_context=included,
+            **invocation_metadata(self.planning_runner, response.output, getattr(response, "session_id", "")), reported_model=response.reported_model, investigation=investigation, investigation_context=included,
         )
         attempts.append(attempt)
         if self.on_state:
@@ -479,7 +489,7 @@ class OrchestratorLoop:
                 f"Planning task | attempt {number}/{limit}",
             ))
             with self.command_guard(), self._report_stage(activity):
-                response = self.runner.run(prompt)
+                response = self.planning_runner.run(prompt)
             plan = None
             if self.verifier.snapshot_tree() != before:
                 self.verifier.restore_tree(before)
@@ -499,7 +509,7 @@ class OrchestratorLoop:
             attempt = AttemptRecord(
                 number, not stage, stage, error, response.duration_sec, phase="planning", tree=before,
                 task_id=task.id, agent_duration_sec=response.duration_sec, agent_exit_code=response.exit_code,
-                reported_model=response.reported_model, decomposition=plan,
+                **invocation_metadata(self.planning_runner, response.output, getattr(response, "session_id", "")), reported_model=response.reported_model, decomposition=plan,
             )
             attempts.append(attempt)
             if self.on_state:
@@ -989,7 +999,8 @@ class OrchestratorLoop:
             return tuple(sorted(path for path in current.keys() | baseline.keys() if current.get(path) != baseline.get(path)))
 
         learned_rules = self.learning.active(phase)
-        prior_failure = None
+        failures = {}
+        next_hint = ""
         previous_scope_paths: tuple[str, ...] = ()
         repair_checkpoint = implementation_baseline
         preserved_implementation = implementation_candidate
@@ -1017,7 +1028,8 @@ class OrchestratorLoop:
                 for item in attempts if item.phase == "internal_task" and item.passed
                 and item.internal_task and item.internal_task["parent_id"] == task.id
             ]
-            feedback = self.verifier.sanitize_output("\n".join([previous_error, *completed]))
+            feedback = self.verifier.sanitize_output("\n".join(filter(None, [next_hint, previous_error, *completed])))
+            next_hint = ""
             prompt_options = dict(
                 test_first=test_first, learned_rules=learned_rules, diagnostic=diagnostic,
                 can_restart=can_restart, internal_tasks_left=internal_tasks_left, guided_step=guided_step,
@@ -1060,7 +1072,8 @@ class OrchestratorLoop:
                     prompt, self.config.max_context_chars, excerpts,
                 )
             protected_files = {Path(name): Path(name).read_bytes() for name in task.protected_files}
-            tree = (repair_checkpoint or self.verifier.snapshot_tree()) if self.config.isolated else ""
+            before_call = self.verifier.snapshot_tree() if self.config.isolated else ""
+            tree = repair_checkpoint or before_call
             if self.on_state:
                 self.on_state(
                     "running_agent", phase=phase, checkpoint=tree, attempt_number=len(attempts) + 1,
@@ -1087,7 +1100,7 @@ class OrchestratorLoop:
                         error_output=redact("\n".join([str(error), *error.changes])),
                         duration_sec=round(time.perf_counter() - attempt_start, 3),
                         agent_exit_code=agent_res.exit_code, agent_duration_sec=agent_res.duration_sec,
-                        reported_model=agent_res.reported_model, restart=restart,
+                        **invocation_metadata(active_runner, agent_res.output, getattr(agent_res, "session_id", "")), reported_model=agent_res.reported_model, restart=restart,
                         timestamp_utc=datetime.now(timezone.utc).isoformat(),
                     )
                     attempts.append(attempt)
@@ -1103,7 +1116,13 @@ class OrchestratorLoop:
                         restored.append(path.name)
             if agent_res.reported_model:
                 self._report(tr(f"Modelo reportado pelo agente: {agent_res.reported_model}", f"Model reported by the agent: {agent_res.reported_model}"))
-            denials = len(re.findall(r"permission denied:\s*edit\b", agent_res.output, re.I)) if test_first else 0
+            details = invocation_metadata(active_runner, agent_res.output, getattr(agent_res, "session_id", ""))
+            denials = sum(event["action"] == "edit" for event in details["permission_events"]) if test_first else 0
+            for event in details["permission_events"]:
+                rule = event["rule"]
+                summary = f"{rule['action']} {rule['resource']} → {rule['effect']}" if rule else "?"
+                self._report(self._activity(task.id, f"{event['profile'] or phase} | {event['action']} "
+                                            f"{event['path'] or '?'} | {summary} | {event['guidance']}"))
             if denials:
                 self._report(self._activity(task.id, tr(
                     f"O agente informou {denials} recusa(s) de edição. Nesta etapa, escreva somente em tests/.",
@@ -1159,8 +1178,14 @@ class OrchestratorLoop:
                                     "ls-tree", "-r", "--name-only", "-z", tree, "--", "tests/",
                                 ).split("\0"))):
                             response = json.dumps(dict(envelope, hipotese_ou_duvida=None))
+                    declared = extract_envelope(response) or {}
+                    unchanged_block = (
+                        before_call == candidate and repair_checkpoint
+                        and declared.get("status_proposto") in ("bloqueio_encontrado", "informacao_insuficiente")
+                        and declared.get("arquivos_alterados") == []
+                    )
                     agent_stage, agent_error = _agent_envelope(
-                        response, changed, can_restart=can_restart and agent_res.success,
+                        response, set() if unchanged_block else changed, can_restart=can_restart and agent_res.success,
                         max_text_chars=self.config.max_envelope_text_chars,
                         report_summary=lambda summary: self._report(
                             tr(f"Resumo do agente: {redact(summary)}", f"Agent summary: {redact(summary)}")
@@ -1334,8 +1359,12 @@ class OrchestratorLoop:
                 if test_first:
                     task.acceptance_cmd = ""
 
+            signature = (failed_stage, candidate, re.sub(r"\s+", " ", error_out).strip())
+            failures[signature] = failures.get(signature, 0) + 1
             attempts.append(
                 AttemptRecord(
+                    phase_attempt=attempt_num, phase_limit=max_attempts,
+                    failure_occurrence=0 if passed else failures[signature],
                     attempt=len(attempts) + 1,
                     restart=restart,
                     passed=passed,
@@ -1343,7 +1372,7 @@ class OrchestratorLoop:
                     error_output=error_out,
                     duration_sec=round(time.perf_counter() - attempt_start, 3),
                     diff=diff_snapshot,
-                    reported_model=agent_res.reported_model,
+                    **details, reported_model=agent_res.reported_model,
                     agent_duration_sec=agent_res.duration_sec,
                     validation_durations_sec=durations,
                     agent_exit_code=agent_res.exit_code,
@@ -1358,7 +1387,6 @@ class OrchestratorLoop:
                     acceptance_context=included_excerpts,
                     validated_without_envelope=missing_implementation_envelope and not scope_errors,
                     existing_behavior=passed and acceptance_repair == "existing_behavior",
-                    permission_denials=denials,
                 )
             )
             if self.on_state:
@@ -1374,13 +1402,24 @@ class OrchestratorLoop:
                 return True
             if failed_stage == "validation_timeout":
                 return False
+            if attempt_num < max_attempts and (failures[signature] > 1 or failed_stage == "agent_blocked") and not repeated_scope and not diff_limit:
+                next_hint = (
+                    f"Attempt {attempt_num + 1}/{max_attempts}. Issue {failed_stage} seen {failures[signature]} time(s). "
+                    "Try a different approach within the same scope. Check the actual files and use an "
+                    "editing tool before claiming changes. Do not bypass validation or invent requirements."
+                )
+                self._report(self._activity(task.id, tr(
+                    f"Erro registrado ({failed_stage}). Restam {max_attempts-attempt_num} tentativa(s) nesta etapa.",
+                    f"Recorded failure ({failed_stage}). Remaining attempts in this phase: {max_attempts-attempt_num}.",
+                )))
+            if tree and failed_stage == "agent_blocked" and candidate == before_call:
+                previous_error = self.verifier.sanitize_output(
+                    f"Agent reported: {error_out}\n" + previous_error[:1200]
+                )
+                continue
             if (tree and test_first and agent_stage == "agent_scope" and not scope_errors
                     and candidate != tree and not outside and not reserved
                     and (extract_envelope(agent_res.output) or {}).get("status_proposto") == "alteracao_aplicada"):
-                signature = (agent_res.exit_code, failed_stage, error_out)
-                if prior_failure == (signature, candidate):
-                    return False
-                prior_failure = (signature, candidate)
                 repair_checkpoint = tree
                 previous_error = (
                     "The declared files differ from Git. The test was preserved. "
@@ -1404,9 +1443,6 @@ class OrchestratorLoop:
             if tree and test_first and failed_stage == "acceptance" and candidate != tree:
                 repair_checkpoint = tree
                 self._report(tr(f"Tentativa {attempt_num}/{max_attempts}: aceite inconclusivo. Teste preservado para correção.", f"Attempt {attempt_num}/{max_attempts}: acceptance inconclusive. Test preserved for repair."))
-                if prior_failure == (error_out, candidate):
-                    return False
-                prior_failure = (error_out, candidate)
                 paths = ", ".join(sorted(candidate_paths or ()))
                 if acceptance_repair == "weak_control":
                     previous_error = (
@@ -1471,7 +1507,6 @@ class OrchestratorLoop:
                             "A validação voltou a falhar em uma candidata já verificada.",
                             "Validation failed again on a previously checked candidate.",
                         )))
-                        return False
                     failed_implementation_trees.add(candidate)
                     paths = ", ".join(sorted(candidate_paths or ()))
                     previous_error = (
@@ -1503,16 +1538,9 @@ class OrchestratorLoop:
                     return False
                 if diff_limit and not diagnostic:
                     return self._subdivide(task, attempts, restart, depth, "diff_limit", error_out, test_first)
-                signature = (agent_res.exit_code, failed_stage, re.sub(r"\s+", " ", error_out).strip())
-                repeated = prior_failure and (
-                    prior_failure[0] == signature and prior_failure[1] == candidate
-                )
-                prior_failure = (signature, candidate)
-                if (repeated and failed_stage != "agent_format") or failed_stage == "agent_blocked":
-                    return False
             if failed_stage not in {"agent", "agent_timeout", "agent_format"}:
                 self._report(tr(f"Tentativa {attempt_num}/{max_attempts} falhou na validação ({failed_stage}).", f"Attempt {attempt_num}/{max_attempts} failed validation ({failed_stage})."))
-            if not test_first and failed_stage == "acceptance" and self._missing_evidence(task, criteria_results):
+            if not tree and not test_first and failed_stage == "acceptance" and self._missing_evidence(task, criteria_results):
                 return False
             if tree and timed_out and candidate != tree and failed_stage in {"fast_check", "acceptance", "verify_suite"}:
                 diff = self.verifier.git_output("diff", "--no-ext-diff", tree, candidate)

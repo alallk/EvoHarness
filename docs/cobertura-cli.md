@@ -35,7 +35,7 @@ Cada linha agrupa casos que já têm evidência automatizada. O inventário aind
 | --- | --- | --- |
 | Instalação e configuração | Inicialização, migração que preserva valores e comentários, rejeição de esquema futuro e locale inválido. | [Instalador](../tests/test_installer.py), [CLI](../tests/test_cli.py) |
 | Seleção de tarefas | Tarefa direta, YAML, resolução de Spec Kit, prévia por dependências e preservação do checklist. | [CLI](../tests/test_cli.py), [Fontes](../tests/test_source.py) |
-| Recuperação do aceite | Identificador numerado, exclusão de critérios irmãos, diagnóstico de caminhos, permissão recusada e falhas distintas na mesma árvore. | [Recuperação](../tests/test_acceptance_recovery.py) |
+| Recuperação do aceite | Identificador numerado, exclusão de critérios irmãos, diagnóstico de caminhos, permissão recusada, falhas distintas ou repetidas na mesma árvore, impedimento sem edição, recuperação na última tentativa e esgotamento de `max_retries`. | [Recuperação](../tests/test_acceptance_recovery.py) |
 | Entradas textuais existentes | Presença, remoção de cada entrada, controle positivo, erro de execução, teste parcial, escopo, formato e regressão. | [Aceite declarativo](../tests/test_declarative_acceptance.py) |
 | Aceite e implementação | Aceite inicial, arquivo de teste ausente, falha funcional, resultado inconclusivo, correção de teste e execução por critério. | [Execução isolada](../tests/test_isolated.py), [Loop](../tests/test_loop.py) |
 | Envelope e escopo | JSON inválido, arquivo declarado divergente, resumo excedido ou ausente, diff preservado e formato impossível de corrigir. | [Execução isolada](../tests/test_isolated.py), [Propostas internas](../tests/test_internal_tasks.py) |
@@ -52,3 +52,9 @@ Para validar a tarefa executada no projeto-alvo, use os testes nativos desse pro
 Para medir o efeito dos prompts em modelos reais, execute os cenários do [benchmark de prompts](benchmark-de-prompts.md). A suíte Python valida esses cenários com um agente simulado.
 
 Registre a falha antes da correção e a aprovação depois. Inclua o teste na mesma alteração que resolve o problema e vincule-o ao fluxo correspondente no inventário.
+
+## Assistente de perfis da CLI
+
+A MEL-20 acrescentou os casos de `tests/test_profiles.py`. O inventário cobre leitura, visualização, escolha de ferramentas, navegação, comandos por fase, restrições, preservação de arquivos, recuperação de falhas, diagnóstico, métricas e o contrato JSON. Os aceites gráficos e a comparação com o backend ficam em `tests_desktop/test_agent_wizard.py`. Os resultados de 14/12/2026 demonstram aprovação funcional. A cobertura de linhas e decisões desta versão ainda precisa ser medida.
+
+Na versão 0.22.1, os casos de retentativa com perfil próprio, herança de comando, sugestão de pastas e diagnóstico com e sem caminho estão em `tests/test_profiles.py`. A navegação com WebDriver pertence à suíte separada em `tests_desktop/test_agent_wizard.py`.

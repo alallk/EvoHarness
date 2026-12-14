@@ -162,3 +162,41 @@ pub async fn register_project(
     notify(&app, StateKind::Project, Some(view.id.clone()));
     Ok(view)
 }
+
+#[tauri::command]
+pub async fn configure_agents(
+    app: AppHandle,
+    project_id: String,
+    language: String,
+    answers: Option<serde_json::Value>,
+    revision: Option<String>,
+    apply: bool,
+    check: bool,
+) -> Result<serde_json::Value, PublicError> {
+    use crate::{domain::profiles::require_project, integrations::project_path::ProjectPath};
+    blocking(app, move |desktop| {
+        let project = require_project(&desktop.transaction()?, &project_id)?;
+        let path = ProjectPath::inspect(&project.path)
+            .map_err(|_| PublicError::new(ErrorCode::PathInvalid))?;
+        if project.mode != Mode::Cli || !path.matches(&project.identity) {
+            return Err(PublicError::new(ErrorCode::PathInvalid));
+        }
+        let inspection = desktop.inspect_cli(None, false)?;
+        if !matches!(&inspection.status, cli::CapabilityStatus::Usable {capabilities,..}
+            if capabilities.iter().any(|v| v == "configure-profiles:1"))
+        {
+            return Err(PublicError::new(ErrorCode::CliUnusable));
+        }
+        cli::configure_agents(
+            inspection,
+            path.path(),
+            &language,
+            answers,
+            revision,
+            apply,
+            check,
+        )
+        .ok_or_else(|| PublicError::new(ErrorCode::ProposalInvalid))
+    })
+    .await
+}

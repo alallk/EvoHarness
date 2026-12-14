@@ -7,6 +7,7 @@ com .harness/config.yaml do repositório alvo e parâmetros explícitos de linha
 """
 
 import argparse
+import json
 import os
 import signal
 import sys
@@ -111,6 +112,9 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
     test_agent_cmd = file_cfg.get("test_agent_cmd")
     if test_agent_cmd is not None and (not isinstance(test_agent_cmd, str) or not test_agent_cmd.strip()):
         raise ValueError("test_agent_cmd deve ser um comando não vazio ou null.")
+    planning_agent_cmd = file_cfg.get("planning_agent_cmd")
+    if planning_agent_cmd is not None and (not isinstance(planning_agent_cmd, str) or not planning_agent_cmd.strip()):
+        raise ValueError("planning_agent_cmd deve ser um comando não vazio ou null.")
 
     fast_check = args.fast_check if args.fast_check is not None else file_cfg.get("fast_check", "")
     verify_suite = args.verify_suite if args.verify_suite is not None else file_cfg.get("verify_suite", "")
@@ -161,6 +165,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         investigate_acceptance=args.investigate_acceptance,
         agent_cmd=agent_cmd,
         test_agent_cmd=test_agent_cmd or "",
+        planning_agent_cmd=planning_agent_cmd or "",
         fast_check=fast_check,
         verify_suite=verify_suite,
         max_retries=max_retries,
@@ -435,6 +440,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
             raise ValueError(tr("A execução isolada exige {prompt_file} no comando do agente.", "Isolated runs require {prompt_file} in the agent command."))
         if config.test_agent_cmd and "{prompt_file}" not in config.test_agent_cmd:
             raise ValueError("A execução isolada exige {prompt_file} em test_agent_cmd.")
+        if config.planning_agent_cmd and "{prompt_file}" not in config.planning_agent_cmd:
+            raise ValueError("A execução isolada exige {prompt_file} em planning_agent_cmd.")
         if min(
             config.max_retries, config.timeout_sec, config.max_context_chars,
             config.max_changed_files, config.max_changed_lines,
@@ -579,6 +586,16 @@ def build_parser() -> argparse.ArgumentParser:
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
 
+    setup = subparsers.add_parser("configure", allow_abbrev=False, help="Configura perfis por etapa.")
+    setup.add_argument("--repo", type=Path, default=Path.cwd())
+    setup.add_argument("--non-interactive", action="store_true")
+    setup.add_argument("--locale", choices=["pt-BR", "en"])
+    setup.add_argument("--json", action="store_true")
+    setup.add_argument("--revision")
+    setup.add_argument("--metrics", action="store_true")
+    setup.add_argument("--check", action="store_true")
+    setup.add_argument("--apply", action="store_true")
+    setup.add_argument("--answers", help="Arquivo de respostas JSON ou - para stdin.")
     capabilities_parser = subparsers.add_parser(
         "capabilities", help="Informa a identidade e as capacidades da CLI sem alterar o projeto."
     )
@@ -749,8 +766,14 @@ def main(argv: list[str] | None = None) -> int:
 
     locale_token = user_locale.set(DEFAULT_LOCALE)
     try:
+        if args.command == "configure":
+            from core.profiles import configure
+            _use_repo_locale_if_available(args.repo)
+            if args.locale:
+                user_locale.set(args.locale)
+            return configure(args)
         if args.command == "capabilities":
-            import json
+
 
             from core.release import cli_capabilities
 
@@ -791,6 +814,9 @@ def main(argv: list[str] | None = None) -> int:
         )
         return 1
     except Exception as exc:
+        if args.command == "configure" and args.json:
+            print(json.dumps({"contract_version": 1, "error": redact(str(exc)) if type(exc) is ValueError else "Confira o projeto e o formato das respostas."}))
+            return 1
         if args.command == "run" and (
             args.isolated or args.non_interactive or args.resume or args.execution_profile == "sandbox"
         ):

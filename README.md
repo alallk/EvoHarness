@@ -30,7 +30,7 @@ Para conferir a versão instalada, use `evoharness --version`. Para integraçõe
 
 O `init` cria `.harness/config.yaml` e instala um guia para o agente. Se você omitir `--agent`, o EvoHarness tenta detectar qual agente está disponível. Para usar outro comando, ajuste `agent_cmd` no arquivo de configuração ou passe `--agent-cmd` ao rodar.
 
-Defina `test_agent_cmd` no YAML para usar um perfil específico durante a criação e retentativa do teste de aceite. Com `null`, o EvoHarness usa `agent_cmd` nas duas fases. [Como configurar o perfil de teste](docs/fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
+Na raiz do projeto, execute `evoharness configure` para escolher os agentes de planejamento, teste e implementação. O assistente conta as etapas com perfil próprio e recomenda as que faltam. Revise a prévia antes de confirmar. Execute `evoharness configure --check` para consultar as recusas da última execução. Com `planning_agent_cmd: null` ou `test_agent_cmd: null`, a respectiva etapa usa `agent_cmd`. Consulte o [guia de perfis](docs/fluxo-de-execucao.md#perfis-por-etapa).
 
 Se aparecer `Permission denied: edit`, confira o alvo da escrita. O perfil de testes pode bloquear corretamente alterações no produto. O EvoHarness registra as recusas visíveis em `permission_denials` e aceita cenários Node numerados como `T004-01:`. Consulte o [diagnóstico do aceite](docs/fluxo-de-execucao.md#diagnóstico-do-aceite).
 
@@ -70,7 +70,7 @@ Na raiz do projeto, use `evoharness run --speckit --isolated --tdd --batch-size 
 
 Na execução isolada com TDD, o EvoHarness usa cada critério já escrito, recorta as referências da especificação e orienta o agente a localizar o ponto de entrada e o resultado observável no projeto. O Evo executa o teste no runner do projeto e só passa à implementação depois de confirmar uma falha funcional. Se faltar uma decisão de produto, o Evo mostra a dúvida junto ao critério. Comandos antigos com `--require-readiness` continuam aceitos e seguem o mesmo fluxo.
 
-No Spec Kit isolado com TDD, o Evo envia os trechos reais do projeto diretamente à chamada que cria o teste. Use `--investigate-acceptance` para comparar com o fluxo experimental que pede um relatório de investigação antes de criar cada aceite. O Evo procura os termos do critério em arquivos rastreados e envia trechos numerados do código. O agente usa esses trechos para indicar o ponto de entrada, o efeito esperado e as referências. As tentativas do mesmo critério reaproveitam a seleção. O Evo confere os caminhos e as linhas, registra a investigação no diário e entrega esses trechos à chamada que escreve o teste. Se uma referência for inválida, a investigação pode tentar de novo com a causa e uma lista de arquivos rastreados, até o limite de `max_retries`. Se o mesmo erro reaparecer ou faltar uma decisão de produto, a CLI mostra a pendência e bloqueia o critério.
+No Spec Kit isolado com TDD, o Evo envia os trechos reais do projeto diretamente à chamada que cria o teste. Use `--investigate-acceptance` para comparar com o fluxo experimental que pede um relatório de investigação antes de criar cada aceite. O Evo procura os termos do critério em arquivos rastreados e envia trechos numerados do código. O agente usa esses trechos para indicar o ponto de entrada, o efeito esperado e as referências. As tentativas do mesmo critério reaproveitam a seleção. O Evo confere os caminhos e as linhas, registra a investigação no diário e entrega esses trechos à chamada que escreve o teste. Se uma referência for inválida, a investigação pode tentar de novo com a causa e uma lista de arquivos rastreados, até o limite de `max_retries`. Uma referência inválida pode ser corrigida até o limite da etapa. Uma decisão de produto ausente na investigação exige revisão.
 
 Retire `--plan-only` para executar o lote. Sem `--batch-size`, ele seleciona todas as tarefas pendentes. Para escolher outra feature, passe o caminho, como `--speckit "specs/001-feature/tasks.md"`.
 
@@ -133,7 +133,7 @@ O `--tdd` também funciona com `--tasks-file`.
 3. **Pede a correção.** O agente recebe a tarefa e o erro do teste em um prompt novo. O EvoHarness roda o aceite de novo e, se estiver configurada, roda também a suíte geral para verificar o que já funcionava.
 4. **Registra o resultado.** Se todos os critérios e verificações passarem, aprova. Se uma expectativa falhar, pode tentar de novo. Se faltar evidência, a tarefa fica bloqueada. O resultado fica em `.harness/run_log.json`.
 
-Quando um teste obrigatório já configurado e autorizado retorna um erro de execução no aceite inicial, o EvoHarness chama o agente uma vez para diagnosticar e corrigir a preparação do teste, preservando as asserções. Em seguida repete o aceite. Se a execução revelar uma falha funcional, segue para a implementação com esse erro. Se continuar inconclusiva, bloqueia a tarefa. O log preserva o resultado inicial e registra a tentativa de diagnóstico separadamente.
+Quando um teste obrigatório já configurado e autorizado retorna um erro de execução no aceite inicial, o EvoHarness permite até `max_retries` chamadas no modo isolado e uma no modo direto para diagnosticar e corrigir a preparação do teste, preservando as asserções. Em seguida repete o aceite. Se a execução revelar uma falha funcional, segue para a implementação com esse erro. Se continuar inconclusiva, bloqueia a tarefa. O log preserva o resultado inicial e registra a tentativa de diagnóstico separadamente.
 
 Veja os campos de evidência e os estados da CLI no [fluxo de execução](docs/fluxo-de-execucao.md).
 
@@ -167,7 +167,7 @@ Se um critério posterior bloquear, o relatório mantém os aceites já aprovado
 
 Ao iniciar uma nova rodada isolada da mesma tarefa, o EvoHarness busca na última execução compatível a falha registrada para a etapa atual. A recuperação exige a mesma branch, o mesmo commit base e o mesmo contrato e revisão da fonte. O primeiro prompt da etapa recebe um trecho do diagnóstico com o ID da execução anterior quando houver espaço no orçamento de contexto. A nova worktree começa no commit base e o diff antigo fica fora dela. Depois de um reinício em `running_agent`, execute novamente o comando original da tarefa para usar esse contexto.
 
-Na implementação isolada, se a candidata respeitar o escopo e o aceite reprovar, a próxima tentativa começa com os arquivos preservados e trabalha na primeira falha de aceite. Se a verificação voltar a falhar sobre a mesma árvore, o Evo encerra a etapa e mantém a candidata para inspeção.
+Na implementação isolada, se a candidata respeitar o escopo e o aceite reprovar, a próxima tentativa começa com os arquivos preservados e trabalha na primeira falha de aceite. Se o erro se repetir, o EvoHarness registra a ocorrência e pede outra abordagem até o limite da etapa. Consulte [tentativas e evidências](docs/fluxo-de-execucao.md#tentativas-e-evidências).
 
 Se a validação de uma candidata isolada atingir o prazo, o EvoHarness preserva a árvore. Execute `evoharness run --resume ID --validation-timeout 600` para repetir o aceite sobre aquela árvore, sem outra chamada ao agente. Se o aceite reprovar, a falha fica registrada para orientar a próxima tentativa de implementação.
 
@@ -231,7 +231,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `timeout_sec` | Limite base por chamada ao agente. Validações herdam o limite efetivo do agente quando não há limite independente. |
 | `extend_timeout_sec` | Segundos adicionais por comando, com padrão `0`. `--extend-timeout` substitui esse valor na rodada. |
 | `validation_timeout_sec` | Limite opcional e independente por comando de validação. `--validation-timeout` tem precedência. |
-| `max_retries` | Tentativas por rodada, contando a primeira. |
+| `max_retries` | Tentativas por etapa, incluindo a primeira e as falhas repetidas. |
 | `max_restarts` | Rodadas extras depois de um rollback. Use `0` para evitar recomeços. |
 | `agent_restart` | Permite que o agente peça reinícios da tarefa. O padrão é `false`. |
 | `max_agent_restarts` | Limite de pedidos de reinício aceitos por tarefa. O padrão é `1`. |

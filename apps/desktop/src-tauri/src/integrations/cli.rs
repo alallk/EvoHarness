@@ -106,7 +106,10 @@ pub fn classify_capabilities(result: Result<&[u8], InvocationFailure>) -> Capabi
                     .filter(|capability| {
                         matches!(
                             capability.as_str(),
-                            "init-repo:1" | "auto-calibration:1" | "task-delay:1"
+                            "init-repo:1"
+                                | "configure-profiles:1"
+                                | "auto-calibration:1"
+                                | "task-delay:1"
                         )
                     })
                     .collect(),
@@ -244,4 +247,117 @@ fn initialization_paths_are_local(repository: &Path) -> bool {
             Err(error) => error.kind() == std::io::ErrorKind::NotFound,
         }
     })
+}
+
+pub(crate) fn configure_agents(
+    inspection: Inspection,
+    repo: &Path,
+    language: &str,
+    answers: Option<serde_json::Value>,
+    revision: Option<String>,
+    apply: bool,
+    check: bool,
+) -> Option<serde_json::Value> {
+    use std::time::Duration;
+    if !matches!(inspection.status, CapabilityStatus::Usable {ref capabilities,..}
+        if capabilities.iter().any(|v| v == "configure-profiles:1"))
+    {
+        return None;
+    }
+    let mut cmd = Command::new(inspection.executable?);
+    cmd.args(["configure", "--json", "--locale", language, "--repo"])
+        .arg(repo);
+    if check {
+        cmd.arg("--check");
+    }
+    let input = if let Some(values) = answers {
+        cmd.args(["--answers", "-"]);
+        Some(serde_json::to_vec(&values).ok()?)
+    } else {
+        None
+    };
+    if let Some(value) = revision {
+        cmd.arg("--revision").arg(value);
+    }
+    if apply {
+        cmd.arg("--apply");
+    }
+    let bytes = process::run_with_input(&mut cmd, Duration::from_secs(30), input).ok()?;
+    let result: serde_json::Value = serde_json::from_slice(&bytes).ok()?;
+    (result["contract_version"] == 1).then_some(result)
+}
+
+#[test]
+#[ignore = "Requires installed EvoHarness CLI with configure-profiles:1"]
+fn agent_configuration_parity() {
+    use serde_json::{Value, json};
+    let repo = tempfile::tempdir().unwrap();
+    let root = repo.path();
+    let call = |answers, revision, apply, check| {
+        configure_agents(
+            inspect(None, Duration::from_secs(10)),
+            root,
+            "pt-BR",
+            answers,
+            revision,
+            apply,
+            check,
+        )
+        .expect("profile contract v1")
+    };
+    let form = call(None, None, false, false);
+    let revision = form["revision"].as_str().unwrap().to_owned();
+    let answers = if form["capabilities"]["profiles"] == true {
+        json!({"tool":"opencode"})
+    } else {
+        json!({"tool":"custom","custom":"agent {prompt_file}"})
+    };
+    let preview = call(Some(answers.clone()), Some(revision.clone()), false, false);
+    assert!(!root.join(".harness/config.yaml").exists());
+    let result = call(Some(answers.clone()), Some(revision), true, false);
+    assert_eq!(preview["plan"], result["plan"]);
+    let other = tempfile::tempdir().unwrap();
+    let file = other.path().join("answers.json");
+    std::fs::write(&file, answers.to_string()).unwrap();
+    let run = |dir: &Path, check: bool| {
+        let mut cmd = Command::new(inspect(None, Duration::from_secs(10)).executable.unwrap());
+        cmd.args(["configure", "--json", "--repo"]).arg(dir);
+        if check {
+            cmd.arg("--check");
+        } else {
+            cmd.arg("--answers").arg(&file).args([
+                "--apply",
+                "--revision",
+                call_revision(dir).as_str(),
+            ]);
+        }
+        serde_json::from_slice::<Value>(&process::run(&mut cmd, Duration::from_secs(30)).unwrap())
+            .unwrap()
+    };
+    fn call_revision(dir: &Path) -> String {
+        let form = configure_agents(
+            inspect(None, Duration::from_secs(10)),
+            dir,
+            "pt-BR",
+            None,
+            None,
+            false,
+            false,
+        )
+        .unwrap();
+        form["revision"].as_str().unwrap().to_owned()
+    }
+    let from_terminal = run(other.path(), false);
+    assert_eq!(result["plan"]["files"], from_terminal["plan"]["files"]);
+    for item in result["plan"]["files"].as_array().unwrap() {
+        let path = item["path"].as_str().unwrap();
+        assert_eq!(
+            std::fs::read(root.join(path)).unwrap(),
+            std::fs::read(other.path().join(path)).unwrap()
+        );
+    }
+    assert_eq!(
+        call(None, None, false, true)["phases"],
+        run(other.path(), true)["phases"]
+    );
 }

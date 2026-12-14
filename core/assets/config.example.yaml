@@ -16,6 +16,8 @@ config_schema_version: 1
 # Valores aceitos: pt-BR e en. As instruções internas dos prompts usam inglês.
 locale: pt-BR
 
+# Use evoharness configure para conferir as três etapas e escolher os perfis.
+# evoharness configure --check mostra as regras e recusas da última execução.
 # Template de invocação do agente CLI (suporta {prompt_file} ou {prompt}).
 # Exemplos:
 #   OpenCode (local/Ollama): 'opencode run --standalone < "{prompt_file}"'
@@ -27,6 +29,8 @@ agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 # Use um perfil com escrita restrita a tests/ quando o agente oferecer esse controle.
 # O perfil de teste precisa escrever em tests/. O EvoHarness executa o runner.
 test_agent_cmd: null
+# Comando para investigação e planejamento. null reutiliza agent_cmd.
+planning_agent_cmd: null
 
 # Verificação rápida de sintaxe/compilação antes de rodar testes completos.
 # Exemplos por stack:
@@ -81,7 +85,8 @@ allowed_commands: []
 # Use sandbox em Linux para agente e testes offline via Bubblewrap.
 execution_profile: host
 
-# Total de tentativas por etapa, incluindo a primeira e as correções de formato.
+# Total por etapa, incluindo a primeira chamada, falhas repetidas e correções.
+# O EvoHarness registra cada erro recuperável e tenta novamente até o limite.
 max_retries: 9
 # Recomeços adicionais por tarefa, com rollback antes de cada recomeço.
 # Uma nova rodada isolada usa o diagnóstico anterior quando tarefa, fonte, branch e base coincidem.
