@@ -30,6 +30,7 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-17 | Avaliar decomposição semântica pelo agente | **A avaliar** | Comparar com a divisão atual por trechos. |
 | MEL-18 | Avaliar validação por tipo de tarefa | **Parcialmente implementada** | Preservar aceites obrigatórios. |
 | MEL-19 | Avaliar recuperação progressiva de falhas repetidas | **A avaliar** | Comparar com retentativas atuais e com MEL-16. |
+| MEL-22 | [P1 · Recuperar planos inválidos e interromper ciclos sem progresso](#mel-22) | Proposta | Evidência da T009. Integrações posteriores com MEL-17 e MEL-19. |
 
 <a id="mel-20"></a>
 
@@ -541,7 +542,7 @@ Uma execução nova podia repetir o planejamento e perder o benefício do trabal
 
 ## MEL-17 · Avaliar decomposição semântica pelo agente
 
-Experimentar permitir que o agente formule unidades menores com objetivos observáveis e dependências, além de agrupar trechos numerados. Exigir vínculo com os critérios originais e rejeitar omissões ou requisitos inventados. Comparar chamadas, tokens e tarefas aprovadas na mesma base antes de decidir.
+Experimentar permitir que o agente formule unidades menores com objetivos observáveis e dependências, além de agrupar trechos numerados. Exigir vínculo com os critérios originais e rejeitar omissões ou requisitos inventados. Comparar chamadas, tokens e tarefas aprovadas na mesma base antes de decidir. A [MEL-22](#mel-22) trata a validade do formato antes de avaliar a qualidade da divisão.
 
 ## MEL-18 · Avaliar validação por tipo de tarefa
 
@@ -551,4 +552,22 @@ Avaliar como selecionar evidências adequadas para configuração, documentaçã
 
 ## MEL-19 · Avaliar recuperação progressiva de falhas repetidas
 
-Experimentar uma sequência de correções quando o mesmo erro persistir. Primeiro destacar a falha, depois reduzir o escopo e por fim rever o plano se houver orçamento. Preservar aceites aprovados e candidatas válidas da MEL-16. Comparar taxa de recuperação e custo por tarefa concluída com o fluxo atual, respeitando o limite de tentativas.
+Experimentar uma sequência de correções quando o mesmo erro persistir. Primeiro destacar a falha, depois reduzir o escopo e por fim rever o plano se houver orçamento. Preservar aceites aprovados e candidatas válidas da MEL-16. Comparar taxa de recuperação e custo por tarefa concluída com o fluxo atual, respeitando o limite de tentativas. A [MEL-22](#mel-22) avaliará a interrupção de ciclos apenas no planejamento. Comparar os resultados antes de estender a estratégia a outras etapas.
+
+<a id="mel-22"></a>
+
+## MEL-22 · Recuperar planos inválidos e interromper ciclos sem progresso
+
+**Proposta P1.** Evitar que uma tarefa consuma o orçamento inteiro sem sair de `planning`. Na [T009 do Bomber](historico-de-problemas.md#t009-no-bomber-em-24122026), 150 chamadas alternaram entre dois diagnósticos por cerca de 4 horas e 8 minutos. A causa exata permanece em aberto. Priorizar a coleta de evidência antes de alterar o pedido de reparo ou a decisão de parada.
+
+O escopo é a rejeição de formato do plano, registrada como `planning_format`. Preservar a validação dos critérios, o modo somente leitura e os limites de `max_retries`. Uma falha de ambiente, uma violação de escopo e uma resposta inválida exigem diagnósticos distintos. A proposta não altera as retentativas de escrita de testes ou implementação. A MEL-17 e a MEL-19 são integrações posteriores, sem dependência para iniciar.
+
+| Ordem | Depende de | Resultado observável e critério de aceite proposto | Decisão e evidência |
+| --- | --- | --- | --- |
+| MEL-22.1 | Nenhuma | Reproduzir a sequência em uma tarefa mínima com agente simulado. Alternar um `kind` inválido e um plano com estrutura inválida. Conferir a ordem das chamadas, o estado final, a árvore Git e o checkbox pendente. | Pendente. Usar os diagnósticos da T009. Os planos simulados são exemplos. |
+| MEL-22.2 | MEL-22.1 | Registrar por tentativa o motivo, o campo rejeitado e uma amostra limitada da resposta após remover segredos. Conferir diário e relatório com JSON inválido, respostas longas e credenciais fictícias. Verificar que nenhum segredo aparece e que registros antigos continuam legíveis. | Pendente. A rodada original não permite reconstruir o conteúdo rejeitado. |
+| MEL-22.3 | MEL-22.2 | Mostrar exemplos completos de plano indivisível e dividido, incluindo `deliveries` e os valores válidos de `kind`. No reparo, indicar os erros recentes sem perder as restrições originais. Verificar que os exemplos passam pelo validador e que omissões, campos indevidos e referências inventadas continuam rejeitados. | Pendente. Manter compatibilidade com planos válidos anteriores. |
+| MEL-22.4 | MEL-22.2 e MEL-22.3 | Detectar repetição sem progresso na mesma tarefa e fase. Testar repetição simples, alternância, recuperação com plano válido e mudança real de evidência. Respeitar orçamentos menores e demonstrar que duas falhas seguidas de sucesso não causam bloqueio prematuro. | Pendente. Comparar limiares em simulação antes de escolher a regra. |
+| MEL-22.5 | MEL-22.4 | Executar a regressão da CLI e comparar com a T009 em cópia isolada da mesma base. Registrar modelo, chamadas, duração, motivo de parada e fases. Verificar que uma saída inválida nunca libera a implementação e que o projeto original permanece intacto. | Pendente. Separar resultados simulados dos observados com o modelo local. |
+
+**Conclusão proposta.** A reprodução determinística com orçamento de 150 chamadas deve sair do ciclo antes de esgotá-lo, com diagnóstico e orientação de recuperação. O caso recuperável deve passar ao próximo estágio com plano válido. A rodada real deve documentar se houve recuperação ou bloqueio antecipado. Interromper o ciclo não equivale a aprovar a tarefa. Registrar a evidência de cada etapa antes de avançar.
