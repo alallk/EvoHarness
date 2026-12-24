@@ -156,3 +156,83 @@ print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=fi
         assert tests[1]["stage_failed"]=="acceptance_not_delivered"
     assert code==int(scenario=="exhausted")
     assert (tmp_path/"result").exists()==(scenario!="exhausted")
+
+def test_empty_exception_callback_rejected(tmp_path):
+    from adapters.acceptance_terminal_failure import terminal_acceptance_failures
+    folder=tmp_path/"tests"
+    folder.mkdir()
+    path=folder/"T01.test.js"
+    path.write_text("""test('T01: validates errors', () => {
+  assert.throws(() => { /* empty */ }, /invalid/);
+  assert.throws(() => { execute(); }, /invalid/);
+  // assert.throws(() => {});
+  assert.throws(() => { throw Error('invalid') });
+});""")
+    assert terminal_acceptance_failures(tmp_path,{"tests/T01.test.js"},"T01")==["tests/T01.test.js:2"]
+
+
+@pytest.mark.skipif(not shutil.which("node"), reason="Node indisponível")
+@pytest.mark.parametrize("case",["repair","bad_qa","real","real_failure"])
+def test_recurring_failure_keeps_product_and_routes_only_disconnected_test(tmp_path,case):
+    def git(*args):
+        subprocess.check_call(["git",*args],cwd=tmp_path)
+    git("init","-q")
+    git("config","user.name","Test")
+    git("config","user.email","test@example.org")
+    (tmp_path/".gitignore").write_text(".harness/\n")
+    (tmp_path/"package.json").write_text('{"type":"module"}')
+    (tmp_path/"tasks.md").write_text("#### T01: Resultado\n- [ ] Publicar resultado\n- Aceite [C01]: Total igual a 1\n")
+    (tmp_path/"product.js").write_text("export const total=0;\n")
+    (tmp_path/".agent.py").write_text(f"case={case!r}\n"+r"""
+import json,sys
+from pathlib import Path
+role=sys.argv[1]
+prompt=Path(sys.argv[2]).read_text(encoding="utf8")
+path=Path("tests/T01-C01.test.js")
+product=Path("product.js")
+if role=="qa":
+    header="import assert from 'node:assert/strict';\nimport {test} from 'node:test';\n"
+    body="test('T01-C01: total',()=>{\n  assert.equal(total,1);\n});\n"
+    if path.exists():
+        assert 'Review the preserved acceptance' in prompt
+        assert case!="real" and "total=0" in product.read_text()
+        if case=="bad_qa":
+            product.write_text("export const total=99;")
+        source="import {total} from '../product.js';\n"
+    else:
+        path.parent.mkdir()
+        source="import {total} from '../product.js';\n" if case.startswith("real") else "const total=0;\n"
+    path.write_text(header+source+body)
+else:
+    assert role=="dev"
+    path=product
+    previous=product.read_text()
+    product.write_text("export const total="+("2" if case=="real_failure" else "1")+";\n//"+str(len(previous))+"\n"+("/"* (len(previous)+1)).replace("/"," "))
+print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=[path.as_posix()],hipotese_ou_duvida=None)))
+""")
+    cfg=tmp_path/".harness/config.yaml"
+    cfg.parent.mkdir()
+    cfg.write_text(f"""test_agent_cmd: '"{sys.executable}" .agent.py qa "{{prompt_file}}"'
+agent_cmd: '"{sys.executable}" .agent.py dev "{{prompt_file}}"'
+""")
+    git("add",".")
+    git("commit","-qm","base")
+    result=main(["run","--repo",str(tmp_path),"--isolated","--non-interactive","--no-decompose",
+                 "--speckit","tasks.md","--max-retries","4"])
+    state=json.loads(next((tmp_path/".harness/state").glob("*.json")).read_text(encoding="utf8"))
+    attempts=state["attempts"]
+    assert result==int(case in {"bad_qa","real_failure"})
+    if case.startswith("real"):
+        assert sum(a["phase"]=="implementation" and a["agent_called"] for a in attempts)==(4 if case=="real_failure" else 1)
+        assert len([a for a in attempts if a["phase"]=="test_first"])==1
+        return
+    impl=[a for a in attempts if a["phase"]=="implementation" and a.get("agent_called")]
+    assert [a["failure_occurrence"] for a in impl]==[1,2,3]
+    assert attempts[4]["phase"]=="test_first" and attempts[4]["acceptance_review"]
+    if case=="bad_qa":
+        from pathlib import Path
+        assert "total=1" in (Path(state["worktree"])/"product.js").read_text()
+        assert "total=0" in (tmp_path/"product.js").read_text()
+    else:
+        assert "total=1" in (tmp_path/"product.js").read_text()
+        assert "../product.js" in (tmp_path/"tests/T01-C01.test.js").read_text()

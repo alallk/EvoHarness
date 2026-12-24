@@ -59,3 +59,74 @@ def test_unit_test_prompt_requires_action_to_produce_result(tmp_path, recovery):
     )
     assert "Set up only the initial conditions" in prompt
     assert "never assign the expected result" in prompt
+
+
+@pytest.mark.parametrize("layout", [{"atomic": True}, {"shared": [], "units": [[2], [1]]}])
+def test_delivery_metadata_preserves_source_and_execution_order(layout):
+    task = Task("T01", "Entrega", "Criar Result em api, atualizar publish")
+    deliveries = [
+        dict(row=1, target="api", name="Result", kind="type", availability="new"),
+        dict(row=2, target=None, name="publish", kind="value", availability="existing"),
+    ]
+    prompt = planning_prompt(task)
+    assert "deliveries" in prompt and "runtime" in prompt and "unknown" in prompt
+    for kind in ("type", "both", "unknown"):
+        deliveries[0].update(kind=kind, availability="unknown")
+        assert planned_criteria(task, dict(layout, deliveries=deliveries)) == planned_criteria(task, layout)
+
+
+@pytest.mark.parametrize("change", [
+    {"row": True}, {"row": 0}, {"row": 2}, {"kind": "interface"}, {"kind": []},
+    {"availability": False}, {"name": "Res"}, {"name": "Missing"}, {"name": None},
+    {"target": "other"}, {"target": ""}, {"command": "run"},
+])
+def test_untrusted_delivery_is_rejected(change):
+    task = Task("T01", "Entrega", "Criar Result em api")
+    item = dict(row=1, target="api", name="Result", kind="type", availability="new")
+    with pytest.raises(ValueError, match="deliveries"):
+        planned_criteria(task, {"atomic": True, "deliveries": [{**item, **change}]})
+
+
+@pytest.mark.parametrize("bad", [None, {}, [None], [{}], "duplicate"])
+def test_invalid_delivery_collection_is_rejected(bad):
+    item = dict(row=1, target=None, name="Result", kind="type", availability="new")
+    if bad == "duplicate":
+        bad = [item, dict(item, kind="value")]
+    with pytest.raises(ValueError, match="deliveries"):
+        planned_criteria(Task("T01", "Entrega", "Criar Result"), {"atomic": True, "deliveries": bad})
+
+
+def test_public_symbols_can_share_a_target_in_the_objective():
+    task = Task("T01", "Entrega", "Criar em `src/public.api`.", criteria=[
+        AcceptanceCriterion("C01", "Expor Result, publish"),
+    ])
+    items = [
+        dict(row=1, name="Result", target="src/public.api", kind="type", availability="new"),
+        dict(row=2, name="publish", target="src/public.api", kind="value", availability="existing"),
+    ]
+    plan = {"atomic": True, "deliveries": items}
+    assert planned_criteria(task, plan) == task.criteria
+    assert plan["deliveries"] == items
+    for partial in ("public.api", "src/public"):
+        with pytest.raises(ValueError, match="target"):
+            planned_criteria(task, dict(plan, deliveries=[dict(items[0], target=partial)]))
+    assert planned_criteria(task, {"atomic": True, "deliveries": []}) == task.criteria
+
+
+def test_planner_keeps_quoted_names_and_ignores_empty_rows():
+    import json
+
+    criterion = AcceptanceCriterion("A", "\nCriar `Report, Summary`:\n")
+    task = Task("T", "Entrega", "Publicar", criteria=[criterion])
+    data = json.loads(planning_prompt(task).splitlines()[-1])
+    assert data["objective"] == "Publicar"
+    assert data["rows"] == [[1, "A", "Criar `Report, Summary`:"]]
+    assert planned_criteria(task, {"shared": [], "units": [[1]], "deliveries": []}) == [criterion]
+
+
+def test_planner_rejects_unit_id_that_would_shadow_an_existing_criterion():
+    task = Task("T", "Entrega", "Publicar", criteria=[
+        AcceptanceCriterion("A", "Result, Report"), AcceptanceCriterion("a-u01", "Summary"),
+    ])
+    with pytest.raises(ValueError, match="conflicts"):
+        planned_criteria(task, {"shared": [], "units": [[1], [2], [3]], "deliveries": []})

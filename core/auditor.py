@@ -182,7 +182,19 @@ class HarnessAuditor:
                    "entrada/saída estão claros no objetivo da tarefa.",
                    "- **Assertion Failures:** Check whether the objective states explicit `constraints` or clear input and output examples.")
             )
-        if summary.get("blocked_tasks", 0):
+        plan_failures = {"PLANNING_FORMAT", "PLANNING_CYCLE"}
+        if any(counts[reason] for reason in plan_failures):
+            recommendations.append(tr(
+                "- **Planejamento bloqueado.** Compare `planning_rejection` nas tentativas de `planning`. "
+                "Em registros antigos, consulte `error_output`. Revise a estrutura do plano e as referências "
+                "aos trechos antes de repetir a tarefa.",
+                "- **Planning blocked.** Compare `planning_rejection` across `planning` attempts. "
+                "For older records, check `error_output`. Review the plan layout and source rows before retrying.",
+            ))
+        planning_blocks = sum(
+            item.get("status") == "BLOCKED" and item.get("diagnosis") in plan_failures for item in friction
+        )
+        if summary.get("blocked_tasks", 0) > planning_blocks:
             recommendations.append(
                 tr("- **Aceites inconclusivos:** Consulte os critérios bloqueados e associe ou repare seus validadores "
                    "antes de retomar.",

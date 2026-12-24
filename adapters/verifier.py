@@ -18,8 +18,9 @@ from tempfile import TemporaryDirectory
 from adapters.process import run_shell
 from adapters.protected_paths import PROTECTED_DIRECTORIES, WRITABLE_PATHSPEC, ProtectedPathError, preserve_specifications
 from adapters.sandbox import sandbox_command
-from adapters.task_acceptance import node_test_target_is_missing, python_test_execution_failed
+from adapters.task_acceptance import contract_evidence, registered_adapters
 from core.redaction import redact
+from core.validation_outcome import ContractEvidence
 
 
 _GIT_PATHS = (*WRITABLE_PATHSPEC, ":(exclude,icase).harness", ":(exclude,glob,icase).harness/**")
@@ -43,6 +44,8 @@ class CheckResult:
     duration_sec: float
     missing_test_target: bool = False
     test_execution_error: bool = False
+    environment_failure: bool = False
+    contract_evidence: ContractEvidence | None = None
 
     @property
     def functional_failure(self) -> bool:
@@ -101,7 +104,7 @@ class Verifier:
         marker = f"... [{omitted} linhas omitidas] ..."
         return "\n".join([*head, marker, *tail])
 
-    def run_command(self, cmd: str) -> CheckResult:
+    def run_command(self, cmd: str, *, deliveries: list[dict] | None = None, tests: set[str] | None = None) -> CheckResult:
         """
         <summary>
         Executa um comando shell de validação no diretório do repositório alvo
@@ -122,15 +125,23 @@ class Verifier:
                 proc = run_shell(invocation, self.repo_path, self.timeout_sec)
             elapsed = round(time.perf_counter() - start, 3)
             exit_code = proc.returncode
-            if self.sandbox and proc.stdout.lstrip().startswith("bwrap:"):
+            sandbox_failed = bool(self.sandbox and proc.stdout.lstrip().startswith("bwrap:"))
+            if sandbox_failed:
                 exit_code = 2
             return CheckResult(
                 passed=(exit_code == 0),
+                environment_failure=sandbox_failed,
                 exit_code=exit_code,
+                contract_evidence=contract_evidence(self.repo_path, proc.stdout, deliveries, tests)
+                if deliveries and tests and exit_code == 2 and not sandbox_failed else None,
                 output=self.sanitize_output(proc.stdout),
                 duration_sec=elapsed,
-                missing_test_target=exit_code == 1 and node_test_target_is_missing(cmd, proc.stdout),
-                test_execution_error=exit_code == 1 and python_test_execution_failed(cmd, proc.stdout),
+                missing_test_target=exit_code == 1 and any(
+                    a.missing_target and a.missing_target(cmd, proc.stdout) for a in registered_adapters()
+                ),
+                test_execution_error=exit_code == 1 and any(
+                    a.execution_error and a.execution_error(cmd, proc.stdout) for a in registered_adapters()
+                ),
             )
         except ProtectedPathError as exc:
             return CheckResult(False, 2, str(exc), round(time.perf_counter() - start, 3))
@@ -140,11 +151,13 @@ class Verifier:
             return CheckResult(
                 passed=False,
                 exit_code=124,
+                environment_failure=True,
                 output=self.sanitize_output(f"{message}\n{exc.output or ''}"),
                 duration_sec=elapsed,
             )
 
-    def run_command_in_tree(self, cmd: str, tree: str, *, control: tuple[str, bytes] | None = None) -> CheckResult:
+    def run_command_in_tree(self, cmd: str, tree: str, *, control: tuple[str, bytes] | None = None,
+                            deliveries: list[dict] | None = None, tests: set[str] | None = None) -> CheckResult:
         """Execute validation with only the files recorded in a Git tree."""
         with TemporaryDirectory(prefix="evoharness-acceptance-") as directory:
             root = Path(directory)
@@ -163,7 +176,7 @@ class Verifier:
                 checkout, self.max_log_lines, self.timeout_sec,
                 allowed_commands=self.allowed_commands, sandbox=self.sandbox,
             )
-            return verifier.run_command(cmd)
+            return verifier.run_command(cmd, deliveries=deliveries, tests=tests)
 
     def has_changes(self) -> bool:
         """

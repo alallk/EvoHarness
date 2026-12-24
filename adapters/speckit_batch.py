@@ -8,6 +8,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from core.harness_files import write_snapshot
+from adapters.document_context import document_names
 from core.models import AcceptanceCriterion, SourceReference, Task
 
 
@@ -288,7 +289,10 @@ def plan_speckit_batch(
             id=task_id,
             title=entry.title[:60],
             objective=objective,
-            context_files=list(dict.fromkeys(_FILE.findall(objective) + shared)),
+            context_files=list(dict.fromkeys(
+                [name for name in _FILE.findall(objective) if not name.lower().endswith(".md")] + shared
+            )),
+            document_references=document_names(objective),
             acceptance_cmd=verify_cmd,
             dependencies=sorted(dependencies[task_id] - initially_ready),
             origin=SourceReference(str(path), task_id, entry.line, lines[entry.line - 1]),

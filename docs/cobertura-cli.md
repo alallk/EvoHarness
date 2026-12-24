@@ -2,6 +2,10 @@
 
 A [MEL-13](backlog-de-melhorias.md#mel-13--atingir-100-de-cobertura-de-código-e-dos-fluxos-da-cli-python) exige 100% de cobertura de linhas e decisões em `harness.py`, `core/` e `adapters/`, além de evidência para todos os casos e fluxos especificados. Os contratos da CLI acionados por integrações continuam no escopo Python.
 
+## Planejamento de entregas
+
+Em 15/12/2026, os 38 casos de `tests/test_decomposition.py` cobriram 98 instruções e 62 ramificações de `core/decomposition.py`, sem lacunas na medição isolada. Os casos de `test_short_task_retries_planning_then_keeps_original_acceptance` em `tests/test_isolated.py` também conferem a recuperação e o plano gravado no diário. Consulte a [CT05-11-03](avaliacao-de-contratos.md#resultado-ct05-11-03).
+
 ## Reproduzir a medição
 
 Na raiz do repositório, execute no PowerShell.
@@ -58,3 +62,87 @@ Registre a falha antes da correção e a aprovação depois. Inclua o teste na m
 A MEL-20 acrescentou os casos de `tests/test_profiles.py`. O inventário cobre leitura, visualização, escolha de ferramentas, navegação, comandos por fase, restrições, preservação de arquivos, recuperação de falhas, diagnóstico, métricas e o contrato JSON. Os aceites gráficos e a comparação com o backend ficam em `tests_desktop/test_agent_wizard.py`. Os resultados de 14/12/2026 demonstram aprovação funcional. A cobertura de linhas e decisões desta versão ainda precisa ser medida.
 
 Na versão 0.22.1, os casos de retentativa com perfil próprio, herança de comando, sugestão de pastas e diagnóstico com e sem caminho estão em `tests/test_profiles.py`. A navegação com WebDriver pertence à suíte separada em `tests_desktop/test_agent_wizard.py`.
+
+## Revisão de aceite recorrente
+
+Em `tests/test_acceptance_recovery.py`, `test_empty_exception_callback_rejected` distingue funções vazias, comentários e chamadas reais. `test_recurring_failure_keeps_product_and_routes_only_disconnected_test` verifica o contador por cenário, os perfis, a preservação da candidata, o bloqueio de edição do produto pelo QA e a continuidade de falhas legítimas até o limite.
+
+## Validador experimental de contratos
+
+Na CT03, `tests/test_contract_validation.py` verifica a estrutura pública, a identidade da tarefa, a cobertura dos critérios, a preservação de restrições, as contradições e o encaminhamento de dúvidas para revisão. Os dez cenários da CT02 fornecem os identificadores originais para os testes de omissão. Consulte o [procedimento de validação](contrato-publico-minimo.md#validação-experimental-em-python).
+
+A medição isolada de `core/contracts.py` em 14/12/2026 registrou 154 instruções e 102 ramificações após a CT05-04 (`tests/test_contract_validation.py` e `tests/test_benchmark_planner.py`, 72 testes), com 100% de cobertura nas duas medições. Esse resultado se limita ao módulo novo. Na raiz do projeto, use `python -m coverage run --source=core.contracts --data-file=.harness/.coverage-ct03 -m pytest -q tests/test_contract_validation.py tests/test_benchmark_planner.py` e depois `python -m coverage report --data-file=.harness/.coverage-ct03 -m core/contracts.py`.
+
+### Referências do Spec Kit na CT05-08
+
+Na raiz do repositório, execute `python -m coverage run --source=adapters.document_context --data-file=.harness/.coverage-ct08 -m pytest -q tests/test_document_references.py tests/test_context.py tests/test_source.py` e depois `python -m coverage report --data-file=.harness/.coverage-ct08 -m adapters/document_context.py`. Em 14/12/2026 os 30 testes passaram. A medição isolada registrou 60 instruções e 24 ramificações cobertas. O resultado se limita ao novo adaptador.
+
+### Recuperação do escopo do QA na CT05-09
+
+Na raiz, execute `python -m pytest -q tests/test_isolated.py -k "qa_restores_scope or diff_limit_shows or acceptance_scope_retry or splits_an_oversized"`. A suíte verifica a restauração após excesso ou edição indevida, o bloqueio de um arquivo de produto homônimo, o saldo da etapa, a entrega válida na última tentativa e a subdivisão da implementação. Confira a [decisão e as limitações da CT05-09](avaliacao-de-contratos.md#resultado-ct05-09).
+
+## Classificação da verificação do teste
+
+Em 15/12/2026, os 14 casos de `tests/test_validation_outcome.py` cobriram as 19 instruções e 12 ramificações de `core/validation_outcome.py`. As verificações do diário e do relatório estão em `tests/test_contract_creation.py` e `tests/test_isolated.py`. Consulte a [CT05-11-04](avaliacao-de-contratos.md#resultado-ct05-11-04).
+
+Em 24/12/2026, a [CT05-11-05](avaliacao-de-contratos.md#resultado-ct05-11-05) acrescentou nove casos em `tests/test_typescript_evidence.py`. Cinco usam Node.js e o compilador local em `apps/desktop/node_modules/typescript/bin/tsc`. O pytest ignora esses cinco quando falta um dos executáveis. Essa seleção não mede a cobertura global.
+
+Em 24/12/2026, a [CT05-11-06](avaliacao-de-contratos.md#resultado-ct05-11-06) ampliou `tests/test_typescript_evidence.py` para 12 casos. Os três novos casos da CLI exigem Node.js e o compilador local. O teste da árvore candidata passou a exigir a transição para implementação.
+
+## MEL-21.1
+
+Na raiz do projeto, execute `python -m pytest -v tests/test_mel21_matrix.py` para comparar as decisões antes de alterar os adaptadores. A [MEL-21](backlog-de-melhorias.md#mel-21) exige 15 casos aprovados. Casos ignorados indicam cobertura incompleta. Instale Node.js e as dependências do Desktop ou indique o arquivo `bin/tsc` pela variável de teste `EVO_MEL21_TSC`.
+
+O teste chama a descoberta e a decisão de `_confirm_red` diretamente. Python executa `python_acceptance.py` sobre `tests/acceptance/T001.py`. Node.js executa `tap_acceptance.py` com `node --test` sobre `tests/T001.test.js`. TypeScript usa `node` e `tsc --noEmit` sobre `tests/acceptance/T001.ts`. O teste fornece a localização do compilador e simula a indisponibilidade pelo código de saída `127` nas três tecnologias.
+
+| Cenário na criação do teste | Python e Node.js | TypeScript |
+| --- | --- | --- |
+| Passou na base | `PASSED`, revisar | `PASSED`, revisar |
+| Valor incorreto ou campo ausente | `BEHAVIOR_FAILURE`, implementar | `INCONCLUSIVE`, reparar |
+| Erro de execução ou sintaxe | `INCONCLUSIVE`, reparar | `INCONCLUSIVE`, reparar |
+| Runner indisponível | `INCONCLUSIVE`, reparar | `INCONCLUSIVE`, reparar |
+| Módulo ausente | `INCONCLUSIVE`, reparar | `CONTRACT_MISSING`, implementar com entrega correspondente |
+
+Em 24/12/2026, o EvoHarness `0.34.0` executou [T001](../specs/003-caracterizacao-adaptadores/tasks.md) em cópia Git isolada, com `--tdd --no-decompose` e aceite explícito temporário. A validação inicial detectou a ausência da matriz. Na fase `implementation`, um script local aplicou o arquivo de testes preparado pelo Codex após [bloqueio do provedor](historico-de-problemas.md#acoplamento-na-descoberta-de-aceites). O EvoHarness exigiu os 15 identificadores aprovados, repetiu o aceite e a regressão e marcou a tarefa. A auditoria final registrou uma aprovação. No projeto original, passaram os 15 casos e os 30 de `test_validation_outcome.py`, `test_typescript_evidence.py` e `test_contract_creation.py`. A matriz verifica a decisão de fase, sem executar 15 sessões completas da CLI.
+
+## MEL-21.2
+
+A versão `0.35.0` introduziu o [contrato de seleção](fluxo-de-execucao.md#seleção-do-teste-de-aceite) para preservar a ordem dos runners em projetos mistos. A separação das instruções e das referências foi concluída nas etapas seguintes da [MEL-21](backlog-de-melhorias.md#mel-21).
+
+Em 24/12/2026, os sete testes iniciais de `tests/test_mel21_selection.py` falharam pela ausência de `select_acceptance`. A versão final inclui nove casos, com bloqueio de substituição quando o runner reconhecido está indisponível e filtro vazio. Em uma cópia Git, o EvoHarness executou a validação inicial, aplicou o código de referência pelo agente local, repetiu o aceite e a regressão e marcou [T002](../specs/003-caracterizacao-adaptadores/tasks.md). A auditoria registrou uma aprovação. Consulte as [limitações da rodada com OpenCode](historico-de-problemas.md#acoplamento-na-descoberta-de-aceites).
+
+Na raiz do projeto, execute `python -m pytest -q tests/test_mel21_selection.py tests/test_mel21_matrix.py tests/test_validation_outcome.py tests/test_typescript_evidence.py tests/test_contract_creation.py tests/test_loop.py tests/test_acceptance_recovery.py` para conferir seleção, autorização, decisões e recuperação. Os 76 casos passaram, incluindo os 15 da matriz anterior.
+
+## MEL-21.3
+
+O EvoHarness recebe do adaptador o caminho de referência e a função que localiza os trechos relevantes. O núcleo limita a busca aos arquivos rastreados permitidos. A descoberta por manifesto da regressão passou a `adapters/validation_defaults.py`. O ponto de entrada anterior continua disponível.
+
+Em 24/12/2026, os dois casos de `tests/test_mel21_references.py` falharam antes da criação de `AcceptanceReference` e passaram depois. O EvoHarness aprovou [T003](../specs/003-caracterizacao-adaptadores/tasks.md) em cópia isolada. A regressão incluiu a descoberta de suítes em `tests/test_installer.py` e a seleção do teste pai e dos métodos `enqueue` e `flush` em `tests/test_isolated.py`. O caso excluiu o arquivo alheio.
+
+## MEL-21.4
+
+A descoberta, as instruções e a interpretação do runner ficam em `adapters/python_runner.py`, `adapters/node_runner.py` e `adapters/typescript_runner.py`. O leitor de relatórios TAP permanece independente. A matriz passou a fornecer um executável local que carrega o compilador real para exercitar também a descoberta desse caminho.
+
+Em 24/12/2026, cinco casos de `tests/test_mel21_runners.py` falharam antes da separação e passaram depois. Um runner independente emitiu TAP com aprovação, falha de asserção, erro de preparação e cenário alheio. O EvoHarness aprovou [T004](../specs/003-caracterizacao-adaptadores/tasks.md) com os 15 casos da matriz, seleção de comandos, permissões, referências, classificação e leitor TAP.
+
+## MEL-21.5
+
+O EvoHarness aceita um registro temporário de adaptadores pela API Python. A integração fornece código de confiança. O registro não substitui comandos explícitos nem nomes existentes e termina mesmo em caso de exceção.
+
+Em 24/12/2026, `tests/test_mel21_extension.py` falhou nos dois casos antes da criação de `register_adapter`. O EvoHarness aprovou [T005](../specs/003-caracterizacao-adaptadores/tasks.md) após executar os dois casos e repetir as verificações das etapas anteriores. A CLI executou `test_first` e `implementation` com um agente simulado. O leitor TAP reconheceu `BEHAVIOR_FAILURE` na primeira fase. A nova validação aprovou a mudança de `0` para `1`, preservou o teste e marcou o checkbox.
+
+Para verificar o custo de uma extensão, uma cópia Git recebeu a versão com o registro pronto e sem o exemplo. Após acrescentar a extensão e executar os dois testes com sucesso, `git diff --stat HEAD` mostrou apenas `tests/mel21_example.py` e `tests/test_mel21_extension.py`. O núcleo e os adaptadores existentes permaneceram intactos. A criação da API de registro faz parte do produto e antecede essa comparação.
+
+Nas etapas [T003 a T005](../specs/003-caracterizacao-adaptadores/tasks.md), o Codex escreveu primeiro os testes e depois a implementação. Cada cópia isolada recebeu a implementação por um script local na fase de implementação do EvoHarness. Os comandos de aceite e regressão foram executados pelo EvoHarness. As auditorias registraram uma aprovação por rodada.
+
+A regressão final em 24/12/2026 executou os 552 casos coletados da CLI em 56 lotes com diretórios temporários separados. Todos passaram. A validação dos arquivos `README.md` e `docs/fluxo-de-execucao.md` confirmou a sintaxe dos 11 diagramas Mermaid. Fora do repositório, a CLI instalada informou `0.36.0`. A comparação byte a byte confirmou os 12 módulos de produção desta entrega. O registro temporário funcionou e terminou ao sair do bloco.
+
+## MEL-22
+
+Na raiz do EvoHarness, execute `python -m pytest -q tests/test_planning_recovery.py tests/test_decomposition.py tests/test_telemetry.py tests/test_auditor.py` para verificar a [recuperação de planos](fluxo-de-execucao.md#recuperação-de-planos-inválidos). O teste integrado usa um repositório Git temporário e um agente simulado. Ele compara o diário e o relatório, a integridade do checkout e o estado da tarefa. Um plano corrigido após dois erros passa por `test_first` e `implementation` antes de mudar o checkbox.
+
+Na simulação com a mesma árvore, o limite de duas repetições descartaria a recuperação após duas falhas iguais. Quatro repetições consumiriam quatro chamadas idênticas ou oito alternadas. O limiar adotado de três exige respectivamente três e seis chamadas. Os casos verificam ainda períodos de três e quatro respostas, limite menor, mudança de conteúdo sob o mesmo diagnóstico e interrupção do padrão por erro do agente.
+
+Amostras de respostas longas, JSON incompleto e credenciais fictícias verificam o limite e a ausência dos valores nos registros, na saída da CLI e nos pedidos seguintes. O teste do plano multilinha exige que a estrutura externa seja validada. A auditoria cobre relatórios anteriores sem o novo campo. O [ensaio no Bomber](plano-de-validacao-modelos-locais.md#mel-22-no-bomber) é separado dos testes determinísticos.
+
+Em 24/12/2026, 577 testes passaram em 57 lotes da CLI. Um caso adicional de auditoria passou na repetição do grupo, totalizando 578 testes distintos aprovados. A seleção de planejamento, decomposição e telemetria voltou a passar após o ajuste da leitura do JSON. A instalação local informou `0.37.0` e os seis módulos Python alterados coincidiram byte a byte com os arquivos validados. Na CLI instalada, uma tarefa com agente de teste e `--max-retries 150` terminou com `PLANNING_CYCLE` após seis chamadas. O Git ficou limpo, o checkbox permaneceu pendente e a credencial fictícia não apareceu na saída, no diário, no relatório nem na cópia arquivada. A auditoria leu também uma cópia do relatório da versão `0.36.0`.

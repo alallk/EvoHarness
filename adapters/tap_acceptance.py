@@ -107,3 +107,10 @@ if __name__ == "__main__":
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
     raise SystemExit(main())
+
+
+def failure_identity(output: str) -> tuple[str, ...]:
+    """Identifica cenários TAP independentemente da duração e da ordem."""
+    if not re.search(r"(?m)^\s*TAP version \d+", output):
+        return ()
+    return tuple(sorted(re.findall(r"(?m)^[ \t]*not ok \d+ - ([^\r\n]+)", output)))

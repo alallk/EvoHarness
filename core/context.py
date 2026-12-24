@@ -10,7 +10,8 @@ e o feedback de erro da tentativa anterior dentro do orçamento de caracteres.
 import os
 import re
 from pathlib import Path
-from adapters.task_acceptance import node_reference_test, test_authoring_instructions
+from adapters.document_context import document_context, document_names
+from adapters.task_acceptance import acceptance_reference, test_authoring_instructions
 from core.acceptance_investigation import select_investigation_excerpts
 from core.internal_tasks import PREFIX, STATUS
 from core.locale import response_language
@@ -48,6 +49,8 @@ class ContextBuilder:
         candidate = Path(relative_path)
         target = candidate if candidate.is_absolute() else (self.repo_path / candidate)
         if not target.exists() or not target.is_file():
+            return None
+        if target.suffix.lower() == ".md" and not target.resolve().is_relative_to(self.repo_path.resolve()):
             return None
         return target.read_text(encoding="utf-8", errors="replace")
 
@@ -129,14 +132,8 @@ class ContextBuilder:
 
     def investigation_excerpts(self, task: Task, tracked: list[str], *, prefer_reference: bool = False) -> list[dict]:
         query = f"{task.objective}\n{self._criterion_spec_excerpt(task)}"
-        reference = (
-            node_reference_test(self.repo_path, task.id)
-            if prefer_reference and (self.repo_path / "package.json").is_file() else None
-        )
-        return select_investigation_excerpts(
-            self.repo_path, tracked, query,
-            node_reference=reference.relative_to(self.repo_path).as_posix() if reference else "",
-        )
+        reference = acceptance_reference(self.repo_path, task.id) if prefer_reference else None
+        return select_investigation_excerpts(self.repo_path, tracked, query, reference=reference)
 
     def investigation_prompt(
         self, task: Task, config: RunConfig, *, previous_error: str = "", paths: tuple[str, ...] = (),
@@ -333,7 +330,17 @@ class ContextBuilder:
         if guided_step and test_first:
             named = [name for name in context_files if Path(name).as_posix() in task.objective]
             context_files = named or context_files
-        context_text = self._collect_context_files(context_files, max(0, files_budget - len(spec_excerpt)))
+        references = ""
+        if task.source_format == "speckit" and task.origin and not scope_recovery:
+            origin = task.protected_files[0] if task.protected_files else task.origin.path
+            text = task.objective + "\n" + criteria
+            names = list(dict.fromkeys(task.document_references + document_names(text)))
+            references = document_context(self.repo_path, origin, names, text, min(6000, files_budget // 2))
+        context_text = self._collect_context_files(
+            context_files, max(0, files_budget - len(spec_excerpt) - len(references)),
+        )
+        if references:
+            context_text = references + "\n\n" + context_text
         if spec_excerpt:
             context_text = f"### Criterion references in spec.md\n\n```\n{spec_excerpt}\n```\n\n{context_text}"
 
@@ -358,7 +365,9 @@ class ContextBuilder:
             f'Text fields are abbreviated to {config.max_envelope_text_chars} characters for display.\n'
         )
         if len(rendered) + len(envelope) > config.max_context_chars:
-            rendered = rendered.replace(context_text, "Inspect relevant files in the workspace.", 1)
+            fallback = "Inspect relevant files in the workspace."
+            available = config.max_context_chars - len(envelope) - len(rendered) + len(context_text)
+            rendered = rendered.replace(context_text, references if references and len(references) <= available else fallback, 1)
         if len(rendered) + len(envelope) > config.max_context_chars:
             raise ContextBudgetExceeded("O contexto obrigatório excede max_context_chars.")
         return rendered + envelope

@@ -4,7 +4,7 @@ import re
 from collections import Counter
 from pathlib import Path
 
-from adapters.task_acceptance import node_reference_locations
+from core.acceptance_adapter import AcceptanceReference
 from core.internal_tasks import extract_envelope
 from core.redaction import redact
 
@@ -16,7 +16,7 @@ def _terms(text: str) -> set[str]:
 
 
 def select_investigation_excerpts(
-    repo: Path, paths: list[str], query: str, *, node_reference: str = "",
+    repo: Path, paths: list[str], query: str, *, reference: AcceptanceReference | None = None,
 ) -> list[dict]:
     """Find bounded excerpts, then look for shared identifiers in nearby files."""
     weights: Counter[str] = Counter()
@@ -29,7 +29,9 @@ def select_investigation_excerpts(
     files = {}
     matches = {}
     root = repo.resolve()
-    ordered_paths = list(dict.fromkeys([node_reference, *paths])) if node_reference in paths else paths
+    ordered_paths = paths
+    if reference and reference.path in paths:
+        ordered_paths = list(dict.fromkeys([reference.path, *paths]))
     for name in ordered_paths[:256]:
         relative = Path(name)
         if (
@@ -107,7 +109,12 @@ def select_investigation_excerpts(
                     break
 
     excerpts = []
-    anchored = node_reference_locations(root, node_reference, files) if node_reference else []
+    anchored = []
+    if reference and reference.path in files:
+        anchored = [
+            (name, index) for name, index in reference.locations(root, reference.path, files)
+            if name in files and 0 <= index < len(files[name])
+        ][:4]
     for name, index in anchored or [*primary, *related]:
         original = window(name, index)
         lines = redact("\n".join(original)).split("\n")

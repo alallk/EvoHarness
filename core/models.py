@@ -70,6 +70,7 @@ class Task:
     allowed_paths: list[str] = field(default_factory=list)
     source_format: str = ""
     original_text: str = ""
+    document_references: list[str] = field(default_factory=list)
 
     def acceptance_criteria(self) -> list[AcceptanceCriterion]:
         if self.criteria and (any(criterion.required for criterion in self.criteria) or self.acceptance_cmd):
@@ -169,6 +170,7 @@ class AttemptRecord:
     phase_attempt: int = 0
     phase_limit: int = 0
     failure_occurrence: int = 0
+    acceptance_review: bool = False
     permission_denials: int = 0
     permission_events: list[dict] = field(default_factory=list)
     task_id: str = ""
@@ -177,6 +179,9 @@ class AttemptRecord:
     investigation: dict | None = None
     investigation_context: list[dict] | None = None
     acceptance_context: list[dict] | None = None
+    diff_limit: dict[str, int] | None = None
+    red_check_outcome: str | None = None
+    planning_rejection: dict | None = None
 
 
 @dataclass

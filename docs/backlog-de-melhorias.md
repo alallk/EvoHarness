@@ -30,7 +30,25 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-17 | Avaliar decomposição semântica pelo agente | **A avaliar** | Comparar com a divisão atual por trechos. |
 | MEL-18 | Avaliar validação por tipo de tarefa | **Parcialmente implementada** | Preservar aceites obrigatórios. |
 | MEL-19 | Avaliar recuperação progressiva de falhas repetidas | **A avaliar** | Comparar com retentativas atuais e com MEL-16. |
-| MEL-22 | [P1 · Recuperar planos inválidos e interromper ciclos sem progresso](#mel-22) | Proposta | Evidência da T009. Integrações posteriores com MEL-17 e MEL-19. |
+| MEL-21 | [P1 · Separar adaptadores de tecnologia do núcleo](#mel-21) | **Implementada** | Sem pré-requisito externo. Integração posterior com MEL-18. |
+| MEL-22 | [P1 · Recuperar planos inválidos e interromper ciclos sem progresso](#mel-22) | **Implementada** | Evidência da T009. Integrações posteriores com MEL-17 e MEL-19. |
+
+<a id="mel-21"></a>
+
+## MEL-21 · Separar adaptadores de tecnologia do núcleo
+
+Desde a versão `0.36.0`, uma integração Python pode [registrar um adaptador de aceite](fluxo-de-execucao.md#registro-de-um-adaptador-de-aceite) sem alterar o núcleo nem os adaptadores instalados. A prioridade foi alta porque a preparação do contexto dependia de convenções de Node.js. Consulte o [diagnóstico](historico-de-problemas.md#acoplamento-na-descoberta-de-aceites).
+
+Cada adaptador declara as capacidades disponíveis para descobrir o comando nativo, orientar o agente e traduzir diagnósticos. Leitores de relatório como TAP permanecem reutilizáveis entre tecnologias. O EvoHarness mantém a autorização e a execução dos comandos, as decisões por critério, as retentativas, o Git e a telemetria. A MEL-18 poderá usar as capacidades para escolher evidências por tipo de tarefa. Em 24/12/2026, passaram os 552 casos da CLI. A [prova de extensão](cobertura-cli.md#mel-215) acrescentou somente dois arquivos de teste à versão com o registro disponível.
+
+| Ordem | Depende de | Resultado e critério de aceite | Decisão e evidência |
+| --- | --- | --- | --- |
+| MEL-21.1 | Nenhuma | Caracterizar Python, Node.js e TypeScript em testes da CLI. Registrar comandos, fases e resultados para sucesso, falha e ausência de runner. | Concluída em 24/12/2026. [15 casos e decisões](cobertura-cli.md#mel-211). |
+| MEL-21.2 | MEL-21.1 | Definir o contrato e a seleção de adaptadores. Testar projeto misto, comando explícito e ausência de suporte sem substituir o aceite obrigatório. | Concluída em 24/12/2026. [Seleção e regressão](cobertura-cli.md#mel-212). |
+| MEL-21.3 | MEL-21.2 | Extrair referências e instruções de Node.js do núcleo. Confirmar que os mesmos testes de referência entram no contexto. | Concluída em 24/12/2026. [Referências e escopo](cobertura-cli.md#mel-213). |
+| MEL-21.4 | MEL-21.3 | Separar a descoberta por tecnologia e reutilizar os leitores por formato. Repetir MEL-21.1 sem alterar decisões nem permissões. | Concluída em 24/12/2026. [Matriz e TAP](cobertura-cli.md#mel-214). |
+| MEL-21.5 | MEL-21.4 | Registrar um adaptador de teste independente e executar a CLI com ele. Verificar pelo diff que a extensão dispensa mudanças no núcleo e nos demais adaptadores. | Concluída em 24/12/2026. [Execução pela CLI e comparação Git](cobertura-cli.md#mel-215). |
+
 
 <a id="mel-20"></a>
 
@@ -546,28 +564,30 @@ Experimentar permitir que o agente formule unidades menores com objetivos observ
 
 ## MEL-18 · Avaliar validação por tipo de tarefa
 
+A integração futura com a [MEL-21](#mel-21) usará as capacidades declaradas pelo adaptador para selecionar evidências. Os controles atuais continuam independentes dessa entrega.
+
 A versão `0.21.0` acrescenta [controles para entradas textuais](fluxo-de-execucao.md#aceite-de-entradas-textuais-existentes) de configuração e documentação. A T004 mostrou que pedir para ignorar configurações estáticas podia excluir o próprio objeto da tarefa. O prompt agora distingue o artefato solicitado e a interface de integração. Os casos de `tests/test_declarative_acceptance.py` verificam a decisão por meio da CLI e do Git. Ainda faltam controles específicos para integrações, formatos estruturados e medição de falsos resultados com modelos locais.
 
 Avaliar como selecionar evidências adequadas para configuração, documentação, integração e comportamento executável. Preservar os critérios explícitos, usar os adaptadores e bloquear quando a evidência for insuficiente. Medir aprovações indevidas e bloqueios incorretos com casos conhecidos de cada tipo.
 
 ## MEL-19 · Avaliar recuperação progressiva de falhas repetidas
 
-Experimentar uma sequência de correções quando o mesmo erro persistir. Primeiro destacar a falha, depois reduzir o escopo e por fim rever o plano se houver orçamento. Preservar aceites aprovados e candidatas válidas da MEL-16. Comparar taxa de recuperação e custo por tarefa concluída com o fluxo atual, respeitando o limite de tentativas. A [MEL-22](#mel-22) avaliará a interrupção de ciclos apenas no planejamento. Comparar os resultados antes de estender a estratégia a outras etapas.
+Experimentar uma sequência de correções quando o mesmo erro persistir. Primeiro destacar a falha, depois reduzir o escopo e por fim rever o plano se houver orçamento. Preservar aceites aprovados e candidatas válidas da MEL-16. Comparar taxa de recuperação e custo por tarefa concluída com o fluxo atual, respeitando o limite de tentativas. A [MEL-22](#mel-22) interrompe ciclos confirmados apenas no planejamento. Comparar os resultados antes de estender a estratégia a outras etapas.
 
 <a id="mel-22"></a>
 
 ## MEL-22 · Recuperar planos inválidos e interromper ciclos sem progresso
 
-**Proposta P1.** Evitar que uma tarefa consuma o orçamento inteiro sem sair de `planning`. Na [T009 do Bomber](historico-de-problemas.md#t009-no-bomber-em-24122026), 150 chamadas alternaram entre dois diagnósticos por cerca de 4 horas e 8 minutos. A causa exata permanece em aberto. Priorizar a coleta de evidência antes de alterar o pedido de reparo ou a decisão de parada.
+**Prioridade P1.** Evitar que uma tarefa consuma o orçamento inteiro sem sair de `planning`. Na [T009 do Bomber](historico-de-problemas.md#t009-no-bomber-em-24122026), 150 chamadas alternaram entre dois diagnósticos por cerca de 4 horas e 8 minutos. A causa exata da execução original permanece em aberto. A versão `0.37.0` registra a estrutura rejeitada, reúne erros recentes no pedido de reparo e detecta ciclos por conteúdo. Consulte o [guia de recuperação](fluxo-de-execucao.md#recuperação-de-planos-inválidos).
 
-O escopo é a rejeição de formato do plano, registrada como `planning_format`. Preservar a validação dos critérios, o modo somente leitura e os limites de `max_retries`. Uma falha de ambiente, uma violação de escopo e uma resposta inválida exigem diagnósticos distintos. A proposta não altera as retentativas de escrita de testes ou implementação. A MEL-17 e a MEL-19 são integrações posteriores, sem dependência para iniciar.
+O escopo é a rejeição de formato do plano, registrada como `planning_format`. Preservar a validação dos critérios, o modo somente leitura e os limites de `max_retries`. Uma falha de ambiente, uma violação de escopo e uma resposta inválida exigem diagnósticos distintos. A regra não altera as retentativas de escrita de testes ou implementação. A MEL-17 e a MEL-19 são integrações posteriores, sem dependência para iniciar.
 
-| Ordem | Depende de | Resultado observável e critério de aceite proposto | Decisão e evidência |
+| Ordem | Depende de | Resultado observável e critério de aceite | Decisão e evidência |
 | --- | --- | --- | --- |
-| MEL-22.1 | Nenhuma | Reproduzir a sequência em uma tarefa mínima com agente simulado. Alternar um `kind` inválido e um plano com estrutura inválida. Conferir a ordem das chamadas, o estado final, a árvore Git e o checkbox pendente. | Pendente. Usar os diagnósticos da T009. Os planos simulados são exemplos. |
-| MEL-22.2 | MEL-22.1 | Registrar por tentativa o motivo, o campo rejeitado e uma amostra limitada da resposta após remover segredos. Conferir diário e relatório com JSON inválido, respostas longas e credenciais fictícias. Verificar que nenhum segredo aparece e que registros antigos continuam legíveis. | Pendente. A rodada original não permite reconstruir o conteúdo rejeitado. |
-| MEL-22.3 | MEL-22.2 | Mostrar exemplos completos de plano indivisível e dividido, incluindo `deliveries` e os valores válidos de `kind`. No reparo, indicar os erros recentes sem perder as restrições originais. Verificar que os exemplos passam pelo validador e que omissões, campos indevidos e referências inventadas continuam rejeitados. | Pendente. Manter compatibilidade com planos válidos anteriores. |
-| MEL-22.4 | MEL-22.2 e MEL-22.3 | Detectar repetição sem progresso na mesma tarefa e fase. Testar repetição simples, alternância, recuperação com plano válido e mudança real de evidência. Respeitar orçamentos menores e demonstrar que duas falhas seguidas de sucesso não causam bloqueio prematuro. | Pendente. Comparar limiares em simulação antes de escolher a regra. |
-| MEL-22.5 | MEL-22.4 | Executar a regressão da CLI e comparar com a T009 em cópia isolada da mesma base. Registrar modelo, chamadas, duração, motivo de parada e fases. Verificar que uma saída inválida nunca libera a implementação e que o projeto original permanece intacto. | Pendente. Separar resultados simulados dos observados com o modelo local. |
+| MEL-22.1 | Nenhuma | Reproduzir a sequência em uma tarefa mínima com agente simulado. Alternar um `kind` inválido e um plano com estrutura inválida. Conferir a ordem das chamadas, o estado final, a árvore Git e o checkbox pendente. | Concluída em 24/12/2026. Na versão `0.36.0`, a simulação reproduziu 75 pares de erros. A CLI confirmou quatro rejeições, árvore intacta e tarefa pendente em `tests/test_planning_recovery.py`. |
+| MEL-22.2 | MEL-22.1 | Registrar por tentativa o motivo, o campo rejeitado e uma amostra limitada da resposta após remover segredos. Conferir diário e relatório com JSON inválido, respostas longas e credenciais fictícias. Verificar que nenhum segredo aparece e que registros antigos continuam legíveis. | Concluída em 24/12/2026. Três casos falharam antes da mudança. Depois passaram 46 testes de planejamento, decomposição e telemetria. A amostra estrutural tem até 384 caracteres. |
+| MEL-22.3 | MEL-22.2 | Mostrar exemplos completos de plano indivisível e dividido, incluindo `deliveries` e os valores válidos de `kind`. No reparo, indicar os erros recentes sem perder as restrições originais. Verificar que os exemplos passam pelo validador e que omissões, campos indevidos e referências inventadas continuam rejeitados. | Concluída em 24/12/2026. Três testes reproduziram lacunas no prompt e na leitura do plano externo. Passaram 47 casos, incluindo planos anteriores e o reparo com dois erros distintos. |
+| MEL-22.4 | MEL-22.2 e MEL-22.3 | Detectar repetição sem progresso na mesma tarefa e fase. Testar repetição simples, alternância, recuperação com plano válido e mudança real de evidência. Respeitar orçamentos menores e demonstrar que duas falhas seguidas de sucesso não causam bloqueio prematuro. | Concluída em 24/12/2026. Comparamos dois, três e quatro ciclos. Três preservam a recuperação após duas rejeições e bloqueiam a alternância idêntica na sexta chamada. Seis regressões falharam antes da correção e passaram depois. |
+| MEL-22.5 | MEL-22.4 | Executar a regressão da CLI e comparar com a T009 em cópia isolada da mesma base. Registrar modelo, chamadas, duração, motivo de parada e fases. Verificar que uma saída inválida nunca libera a implementação e que o projeto original permanece intacto. | Concluída em 24/12/2026. Passaram 578 testes da CLI. Os dois [ensaios reais](plano-de-validacao-modelos-locais.md#mel-22-no-bomber) obtiveram o mesmo plano válido em duas chamadas cada. O Bomber original permaneceu intacto. |
 
-**Conclusão proposta.** A reprodução determinística com orçamento de 150 chamadas deve sair do ciclo antes de esgotá-lo, com diagnóstico e orientação de recuperação. O caso recuperável deve passar ao próximo estágio com plano válido. A rodada real deve documentar se houve recuperação ou bloqueio antecipado. Interromper o ciclo não equivale a aprovar a tarefa. Registrar a evidência de cada etapa antes de avançar.
+**Conclusão em 24/12/2026.** Com orçamento de 150 chamadas, a CLI instalada bloqueou o ciclo simulado na sexta chamada com `PLANNING_CYCLE`. No cenário recuperável, duas rejeições e um plano válido levaram à criação do teste e depois à implementação. Os dois ensaios reais recuperaram o planejamento da T009. A aprovação do produto permanece condicionada aos testes de aceite e à regressão. Consulte a [evidência de validação](cobertura-cli.md#mel-22).

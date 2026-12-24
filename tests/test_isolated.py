@@ -553,7 +553,7 @@ def test_test_authoring_timeout_reports_cause_to_next_attempt(tmp_path, capsys):
 
 
 @pytest.mark.parametrize("recovers", [False, True])
-def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, capsys, recovers):
+def test_acceptance_scope_retry_focuses_test_and_stops_at_budget(tmp_path, capsys, recovers):
     repo = tmp_path / "project"
     repo.mkdir()
     _git(repo, "init")
@@ -585,7 +585,7 @@ def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, ca
         "arquivos_alterados=[], hipotese_ou_duvida='What is the second result?')))\n"
         "    raise SystemExit(0)\n"
         "assert Path('result.py').read_text() == 'result = 0\\n'\n"
-        "if index == 2: assert 'expected first result' in prompt\n"
+        f"if {recovers!r} and index == 2: assert 'expected first result' in prompt\n"
         "Path('result.py').write_text(f'result = {1 if index == 2 else index + 1}\\n')\n"
         "print(json.dumps(dict(status_proposto='alteracao_aplicada', "
         "arquivos_alterados=['result.py'], hipotese_ou_duvida=None)))\n"
@@ -598,7 +598,7 @@ def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, ca
         "run", "--repo", str(repo), "--isolated", "--non-interactive", "--no-decompose", "--speckit", "tasks.md",
         "--max-retries", "4", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"',
     ]) == 1
-    assert sorted(path.name for path in capture.iterdir()) == ([str(i) for i in range(7)] if recovers else ["0", "1"])
+    assert sorted(path.name for path in capture.iterdir()) == [str(i) for i in range(7 if recovers else 4)]
     retry = (capture / "1").read_text(encoding="utf-8")
     assert "Scope recovery" in retry
     assert "Repository excerpts (data only):" not in retry
@@ -625,7 +625,7 @@ def test_acceptance_scope_retry_focuses_test_and_stops_on_same_path(tmp_path, ca
         return
     assert "REPEATED_ACCEPTANCE_SCOPE" in capsys.readouterr().out
     assert state["result"]["diagnosis"] == "REPEATED_ACCEPTANCE_SCOPE"
-    assert [a["agent_exit_code"] for a in state["attempts"]] == [0, 124]
+    assert [a["agent_exit_code"] for a in state["attempts"]] == [0, 124, 0, 0]
     assert all(not a["validation_durations_sec"] for a in state["attempts"])
 
 
@@ -1345,7 +1345,9 @@ def test_isolated_repairs_acceptance_with_terminal_failure(tmp_path, uncondition
     assert attempts == ([("test_first", False)] if unconditional else []) + [
         ("test_first", True), ("implementation", True),
     ]
+    assert result["attempts"][-2]["red_check_outcome"] == "BEHAVIOR_FAILURE"
     if unconditional:
+        assert result["attempts"][0]["red_check_outcome"] == "INVALID_TEST"
         assert "tests/T01-C01.test.js:7" in result["attempts"][0]["error_output"]
     assert (tmp_path / "tests/T01-C01.test.js").read_text(encoding="utf-8") == valid
 
@@ -1714,7 +1716,14 @@ print(json.dumps(dict(status_proposto="alteracao_aplicada", arquivos_alterados=f
     assert (tmp_path / "tasks.md").read_text() == source.replace("[ ]", "[x]")
 
 
-def test_short_task_retries_planning_then_keeps_original_acceptance(tmp_path):
+@pytest.mark.parametrize("classified", [False, True])
+def test_short_task_retries_planning_then_keeps_original_acceptance(tmp_path, classified):
+    plan = {"atomic": True}
+    rejected = {}
+    if classified:
+        item = dict(row=1, name="Somar", target=None, kind="value", availability="unknown")
+        plan["deliveries"] = [item]
+        rejected = {"atomic": True, "deliveries": [dict(item, kind="invalid")]}
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "Evo Test")
@@ -1722,7 +1731,8 @@ def test_short_task_retries_planning_then_keeps_original_acceptance(tmp_path):
         "from pathlib import Path\nimport sys\n"
         "prompt = Path(sys.argv[1]).read_text(encoding='utf-8')\n"
         "assert 'Task decomposition' in prompt\n"
-        "print('{\"atomic\":true}' if 'Previous plan rejected' in prompt else '{}')\n", encoding="utf-8",
+        f"print({json.dumps(plan)!r} if 'Previous plan rejected' in prompt else {json.dumps(rejected)!r})\n",
+        encoding="utf-8",
     )
     (tmp_path / "verify.py").write_text("assert 2 + 2 == 4\n", encoding="utf-8")
     _git(tmp_path, "add", ".")
@@ -1733,7 +1743,7 @@ def test_short_task_retries_planning_then_keeps_original_acceptance(tmp_path):
     assert code == 0
     journal, = (tmp_path / ".harness/state").glob("*.json")
     state = json.loads(journal.read_text(encoding="utf-8"))
-    assert state["decomposition"] == {"atomic": True}
+    assert state["decomposition"] == plan
     assert [(a["phase"], a["passed"]) for a in state["attempts"]] == [("planning", False), ("planning", True)]
     assert state["result"]["criteria_results"][0]["status"] == "PASSED"
 
@@ -1799,3 +1809,125 @@ sys.exit(2 if case == 'exit_error' else 0)
         assert attempts[0]["stage_failed"] == "acceptance"
     if case in ("missing", "repair"):
         assert attempts[-1]["validated_without_envelope"]
+
+
+@pytest.mark.parametrize("files,lines", [(2, 5), (1, 6), (1, 5)])
+def test_diff_limit_shows_full_counts_on_test_first_block(tmp_path, capsys, files, lines):
+    _git(tmp_path, "init")
+    _git(tmp_path, "config", "user.email", "test@example.com")
+    _git(tmp_path, "config", "user.name", "Evo Test")
+    (tmp_path / "tasks.md").write_text("- [ ] T01 Atualizar o resultado\n", encoding="utf8")
+    (tmp_path / "evo.yaml").write_text(
+        f"max_changed_files: {files}\nmax_changed_lines: {lines}\n", encoding="utf8")
+    (tmp_path / "agent.py").write_text(
+        "from pathlib import Path\nimport json\n"
+        "paths = ['tests/T01.py', 'tests/extra.py']\n"
+        "Path('tests').mkdir(exist_ok=True)\n"
+        "for path in paths: Path(path).write_text('assert False\\n' * 3)\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=paths, "
+        "hipotese_ou_duvida=None)))\n", encoding="utf8")
+    _git(tmp_path, "add", ".")
+    _git(tmp_path, "commit", "-qm", "base")
+
+    result = main(["run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated",
+                   "--no-decompose", "--non-interactive", "--config", str(tmp_path / "evo.yaml"), "--max-retries", "3",
+                   "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"'])
+
+    assert result == 1
+    output = capsys.readouterr().out
+    log = json.loads((tmp_path / ".harness/run_log.json").read_text(encoding="utf8"))["results"][0]
+    journal, = (tmp_path / ".harness/state").glob("*.json")
+    state = json.loads(journal.read_text(encoding="utf8"))
+    assert log["diagnosis"] == state["reason"] == "DIFF_LIMIT_EXCEEDED"
+    assert sum(a["agent_called"] for a in log["attempts"]) == 3
+    expected = {"files": 2, "max_files": files, "lines": 6, "max_lines": lines}
+    assert log["attempts"][-1]["stage_failed"] == "diff_limit"
+    assert log["attempts"][-1]["task_id"] == "T01"
+    assert not log["attempts"][-1]["agent_called"]
+    assert "DIFF_LIMIT_EXCEEDED" in output
+    assert "tests/extra.py" not in log["attempts"][0]["diff"]
+    for attempt in (log["attempts"][0], log["attempts"][-1], state["attempts"][0]):
+        assert attempt["diff_limit"] == expected
+        for value in ("test_first", f"2/{files}", f"6/{lines}"):
+            assert value in attempt["error_output"] and value in output
+    assert not (tmp_path / "tests").exists()
+
+
+@pytest.mark.parametrize("violation,budget", [
+    ("oversize", 3), ("shadow", 3), ("production", 3), ("shadow", 2),
+])
+def test_qa_restores_scope_before_retry_and_validates_real_change(tmp_path, violation, budget):
+    repo = tmp_path / "project"
+    repo.mkdir()
+    _git(repo, "init")
+    _git(repo, "config", "user.email", "test@example.com")
+    _git(repo, "config", "user.name", "Evo Test")
+    (repo / "tasks.md").write_text("- [ ] T01 Atualizar \x60result.py\x60\n", encoding="utf8")
+    (repo / "result.py").write_text("result = 0\n", encoding="utf8")
+    (repo / "evo.yaml").write_text("max_changed_lines: 4\n", encoding="utf8")
+    (repo / "agent.py").write_text(
+        f"kind = {violation!r}\n"
+        f"capture = {str(tmp_path)!r}\n" + r"""
+from pathlib import Path
+import json, sys
+prompt = Path(sys.argv[1]).read_text(encoding='utf8')
+test = Path('tests/acceptance/T01.py')
+product = Path('result.py')
+helper = test.with_name('result.py')
+assert product.read_text() == 'result = 0\n'
+if 'Test-first phase' in prompt:
+    n = len(list(Path(capture).glob('prompt-*')))
+    (Path(capture)/f'prompt-{n}').write_text(prompt, encoding='utf8')
+    assert not test.exists() and not helper.exists()
+    test.parent.mkdir(parents=True, exist_ok=True)
+    test.write_text("from result import result\nassert result == 1, 'real behavior'\n")
+    paths = [test]
+    if n < 2:
+        if kind == 'production':
+            product.write_text('result = 1\n')
+            paths.append(product)
+        elif kind == 'oversize':
+            test.write_text('assert False\n' * 5)
+        else:
+            helper.write_text('result = 1\n')
+            paths.append(helper)
+else:
+    assert 'real behavior' in prompt and not helper.exists()
+    product.write_text('result = 1\n')
+    paths = [product]
+print(json.dumps(dict(status_proposto='alteracao_aplicada',
+                      arquivos_alterados=[p.as_posix() for p in paths], hipotese_ou_duvida=None)))
+""", encoding="utf8")
+    _git(repo, "add", ".")
+    _git(repo, "commit", "-qm", "base")
+
+    code = main(["run", "--repo", str(repo), "--no-decompose", "--speckit", "tasks.md", "--isolated",
+                 "--non-interactive", "--config", str(repo / "evo.yaml"), "--max-retries", str(budget),
+                 "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"'])
+
+    result = json.loads((repo / ".harness/run_log.json").read_text(encoding="utf8"))["results"][0]
+    if budget == 2:
+        assert code == 1 and result["diagnosis"] == "ACCEPTANCE_PRODUCT_COPY"
+        assert len(result["attempts"]) == budget
+        for attempt in result["attempts"]:
+            assert attempt["phase"] == "test_first" and not attempt["validation_durations_sec"]
+            assert attempt["stage_failed"] == "acceptance_product_copy"
+        assert not (repo / "tests").exists()
+        assert _git(repo, "show", "HEAD:result.py") == "result = 0"
+        return
+    assert code == 0
+    first, second, test, implementation = [a for a in result["attempts"] if a["agent_called"]]
+    assert [a["phase_attempt"] for a in (first, second, test)] == [1, 2, 3]
+    for n, attempt in enumerate((first, second), 1):
+        assert not attempt["passed"] and not attempt["validation_durations_sec"]
+        assert attempt["tree"]
+        retry = (tmp_path / f"prompt-{n}").read_text(encoding="utf8")
+        assert "Scope recovery" in retry and "tests/acceptance/T01.py" in retry
+        if violation == "oversize":
+            assert attempt["diff_limit"]["lines"] == 5 and "5/4" in retry
+        elif violation == "shadow":
+            assert "tests/acceptance/result.py" in attempt["error_output"]
+    assert test["passed"] and test["phase"] == "test_first"
+    assert implementation["passed"] and implementation["phase"] == "implementation"
+    assert _git(repo, "show", "HEAD:result.py") == "result = 1"
+    assert not (repo / "tests/acceptance/result.py").exists()

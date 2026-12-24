@@ -13,6 +13,7 @@ import subprocess
 import sys
 from pathlib import Path
 import yaml
+from adapters.document_context import document_names
 from adapters.protected_paths import preserve_specifications
 from core.models import AcceptanceCriterion, SourceReference, Task
 
@@ -223,14 +224,14 @@ def from_speckit(feature_dir: Path, default_verify_cmd: str = "") -> list[Task]:
     )
     file_pattern = re.compile(r"`([^`]+\.[a-zA-Z0-9]+)`")
 
-    for line in tasks_md.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(tasks_md.read_text(encoding="utf-8").splitlines(), 1):
         match = checkbox_pattern.match(line)
         if not match:
             continue
 
         task_id = match.group("id") or match.group("id_plain") or f"T{len(tasks) + 1:02d}"
         desc = match.group("desc").strip()
-        mentioned_files = file_pattern.findall(desc)
+        mentioned_files = [name for name in file_pattern.findall(desc) if not name.lower().endswith(".md")]
         combined_files = list(dict.fromkeys(shared_context + mentioned_files))
 
         tasks.append(
@@ -239,6 +240,8 @@ def from_speckit(feature_dir: Path, default_verify_cmd: str = "") -> list[Task]:
                 title=desc[:60],
                 objective=desc,
                 context_files=combined_files,
+                document_references=document_names(desc),
+                origin=SourceReference(str(tasks_md), task_id, number, line),
                 acceptance_cmd=default_verify_cmd,
                 source_format="speckit",
                 original_text=line,
