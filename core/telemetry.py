@@ -40,6 +40,12 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
     last_fail = failed_attempts[-1]
     err = last_fail.error_output.lower()
 
+    if last_fail.stage_failed == "context_limit":
+        return "CONTEXT_LIMIT"
+    if last_fail.stage_failed == "weak_acceptance":
+        return "WEAK_ACCEPTANCE"
+    if last_fail.stage_failed == "control_error":
+        return "INCONCLUSIVE_ACCEPTANCE"
     if last_fail.stage_failed == "planning_cycle":
         return "PLANNING_CYCLE"
     if last_fail.stage_failed == "diff_limit" or last_fail.diff_limit:

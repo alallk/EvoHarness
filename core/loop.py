@@ -25,11 +25,12 @@ from adapters.profile_files import metadata as invocation_metadata
 from adapters.runner import AgentResult, AgentRunner
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.task_acceptance import (
-    failure_identity, prefers_reference, select_acceptance, discovery_hint, new_test_has_assertion, sibling_acceptance_paths,
+    runner_diagnostics, failure_identity, preserves_cases, prefers_reference, select_acceptance, discovery_hint, new_test_has_assertion, sibling_acceptance_paths,
 )
 from adapters.verifier import CheckResult, Verifier
+from core.candidate_controls import check_sensitivity, unexpected_artifacts
 from core.validation_outcome import classify_validation
-from core.acceptance_investigation import parse_investigation
+from core.acceptance_investigation import failure_origin_prompt, parse_investigation, parse_failure_origin
 from core.decomposition import parse_plan, planned_criteria, planning_prompt
 from core.planning_recovery import PlanError, PlanningCycles, rejection_evidence
 from core.context import ContextBuilder, ContextBudgetExceeded
@@ -37,6 +38,7 @@ from core.internal_tasks import ENVELOPE_FIELDS, InternalTaskProposal, extract_e
 from core.learning import ProjectLearning, detect_signals
 from core.models import AcceptanceCriterion, AttemptRecord, CriterionEvidence, RunConfig, Task, TaskResult
 from core.redaction import redact
+from core.retry_memory import RetryMemory
 from core.locale import tr
 from core.telemetry import TelemetryStore, classify_failure
 
@@ -70,6 +72,18 @@ class _InternalTaskFinished(Exception):
 
 class _InternalTaskBlocked(Exception):
     """Um pré-requisito interno impediu o prosseguimento."""
+
+
+def _lost_progress(previous: AttemptRecord, current: AttemptRecord, required: set[str]) -> bool:
+    """Compare apenas os mesmos critérios e comandos, sem pontuar falhas distintas."""
+    def evidence(attempt):
+        return {(c.criterion_id, c.command): c.status for c in attempt.criteria_results
+                if c.criterion_id in required}
+
+    before, after = evidence(previous), evidence(current)
+    if before.keys() != after.keys() or {key[0] for key in before} != required:
+        return False
+    return {k for k in after if after[k] == "PASSED"} < {k for k in before if before[k] == "PASSED"}
 
 
 def _agent_envelope(
@@ -109,8 +123,16 @@ def _agent_envelope(
         return "agent_format", tr(f"Campos com valores inválidos no envelope: {names}.",
                                   f"Envelope fields with invalid values: {names}.")
     if len(files) != len(changed) or set(files) != changed:
-        return "agent_scope", tr("Os arquivos declarados divergem do diff real.",
-                                 "The declared files differ from the actual Git diff.")
+        def paths(names):
+            return _abbreviate(redact(json.dumps(sorted(names)[:10], ensure_ascii=False)), 320)
+
+        missing_paths, extra = paths(changed - set(files)), paths(set(files) - changed)
+        return "agent_scope", tr(
+            f"Os arquivos declarados divergem do diff real. Faltam {missing_paths}. Sobram {extra}. "
+            "Declare cada caminho do diff acumulado uma única vez.",
+            f"The declared files differ from the actual Git diff. Missing {missing_paths}. Extra {extra}. "
+            "Declare each path in the cumulative diff exactly once.",
+        )
     summary = _abbreviate(redact(summary), max_text_chars)
     if doubt:
         doubt = _abbreviate(redact(doubt), max_text_chars)
@@ -418,13 +440,14 @@ class OrchestratorLoop:
     ) -> AttemptRecord:
         errors = set()
         previous_error = ""
+        memory = RetryMemory(self.repo_path, task, "acceptance_investigation", self.config)
         tracked = self._acceptance_paths(task, protected_tests)
         excerpts = self.context_builder.investigation_excerpts(task, tracked)
         max_attempts = max(1, self.config.max_retries)
         for attempt_num in range(1, max_attempts + 1):
             attempt = self._investigation_attempt(
                 task, attempts, attempt_num, max_attempts, previous_error=previous_error,
-                paths=tuple(tracked[:30]) if previous_error else (), excerpts=excerpts,
+                paths=tuple(tracked[:30]) if previous_error else (), excerpts=excerpts, memory=memory,
             )
             if attempt.stage_failed != "investigation_format" or attempt_num == max_attempts:
                 return attempt
@@ -439,19 +462,31 @@ class OrchestratorLoop:
 
     def _investigation_attempt(
         self, task: Task, attempts: list[AttemptRecord], attempt_num: int, max_attempts: int,
-        *, previous_error: str, paths: tuple[str, ...], excerpts: list[dict],
+        *, previous_error: str, paths: tuple[str, ...], excerpts: list[dict], memory: RetryMemory,
     ) -> AttemptRecord:
         prompt, included = self.context_builder.investigation_prompt(
             task, self.config, previous_error=previous_error, paths=paths, excerpts=excerpts,
         )
-        before = self.verifier.snapshot_tree()
-        number = len(attempts) + 1
-        if self.on_state:
-            self.on_state("running_agent", phase="acceptance_investigation", attempt_number=number, checkpoint=before)
         activity = self._activity(task.id, tr(
             f"Investigando o aceite | tentativa {attempt_num}/{max_attempts}",
             f"Investigating acceptance | attempt {attempt_num}/{max_attempts}",
         ))
+        return self._run_investigation(
+            task, attempts, prompt, activity, lambda output: parse_investigation(output, self.repo_path),
+            included=included, memory=memory,
+        )
+
+    def _run_investigation(
+        self, task: Task, attempts: list[AttemptRecord], prompt: str, activity: str,
+        parse: Callable[[str], dict], *, included=None, candidate: str = "", restart: int = 0,
+        memory: RetryMemory | None = None,
+    ) -> AttemptRecord:
+        if memory is not None:
+            prompt = memory.prepare(prompt)
+        before = candidate or self.verifier.snapshot_tree()
+        number = len(attempts) + 1
+        if self.on_state:
+            self.on_state("running_agent", phase="acceptance_investigation", attempt_number=number, checkpoint=before)
         with self.command_guard(), self._report_stage(activity):
             response = self.planning_runner.run(prompt)
         investigation = None
@@ -462,33 +497,41 @@ class OrchestratorLoop:
             stage, error = "investigation_agent", self.verifier.sanitize_output(response.output)
         else:
             try:
-                investigation = parse_investigation(response.output, self.repo_path)
+                investigation = parse(response.output)
             except (OSError, ValueError) as exc:
                 stage, error = "investigation_format", str(exc)
             else:
                 error = investigation.get("missing_contract", "")
                 stage = "investigation_missing_contract" if error else ""
+                if investigation.get("origin") == "unknown":
+                    stage, error = "investigation_inconclusive", investigation["reason"]
         attempt = AttemptRecord(
             number, not stage, stage, error, response.duration_sec, phase="acceptance_investigation",
             task_id=task.id, agent_duration_sec=response.duration_sec, agent_exit_code=response.exit_code,
-            **invocation_metadata(self.planning_runner, response.output, getattr(response, "session_id", "")), reported_model=response.reported_model, investigation=investigation, investigation_context=included,
+            **invocation_metadata(self.planning_runner, response.output, getattr(response, "session_id", "")),
+            reported_model=response.reported_model, investigation=investigation, investigation_context=included,
+            tree=candidate, restart=restart, criteria_results=attempts[-1].criteria_results if candidate else [],
         )
+        if memory is not None:
+            memory.record(attempt)
         attempts.append(attempt)
         if self.on_state:
             self.on_state("recording_evidence", attempt=attempt)
         return attempt
 
     def _plan_task(self, task: Task, attempts: list[AttemptRecord]) -> bool:
+        memory = RetryMemory(self.repo_path, task, "planning", self.config)
         feedback: list[str] = []
         cycles = PlanningCycles()
         limit = max(1, self.config.max_retries)
         for number in range(1, limit + 1):
-            prompt = planning_prompt(task, "\n".join(feedback))
+            prompt = planning_prompt(task, "\n".join(feedback), budget=self.config.max_context_chars)
             while len(prompt) > self.config.max_context_chars and len(feedback) > 1:
                 feedback.pop(0)
-                prompt = planning_prompt(task, "\n".join(feedback))
+                prompt = planning_prompt(task, "\n".join(feedback), budget=self.config.max_context_chars)
             if len(prompt) > self.config.max_context_chars:
                 raise ValueError(tr("Plano excede o orçamento de contexto.", "Planning exceeds context budget."))
+            prompt = memory.prepare(prompt)
             before = self.verifier.snapshot_tree()
             if self.on_state:
                 self.on_state(
@@ -539,6 +582,7 @@ class OrchestratorLoop:
                 task_id=task.id, agent_duration_sec=response.duration_sec, agent_exit_code=response.exit_code,
                 **invocation_metadata(self.planning_runner, response.output, getattr(response, "session_id", "")), reported_model=response.reported_model, decomposition=plan,
             )
+            memory.record(attempt)
             attempts.append(attempt)
             if self.on_state:
                 self.on_state("recording_evidence", attempt=attempt)
@@ -628,10 +672,18 @@ class OrchestratorLoop:
             if attempt.task_id == current_id and attempt.phase == "implementation"
             and attempt.stage_failed in {"acceptance", "verify_suite"} and attempt.tree
         )
+        if checkpoint.restored_tree:
+            checkpoint = next(
+                a for a in reversed(attempts)
+                if a.task_id == current_id and a.tree == checkpoint.restored_tree
+                and (a.phase == "implementation" or (a.phase == "revalidation" and a.acceptance_review))
+                and a.stage_failed in {"acceptance", "verify_suite"}
+            )
         baseline = next((
             attempt.tree for attempt in reversed(attempts)
             if attempt.task_id == current_id and attempt.tree and (
-                (attempt.phase == "test_first" and attempt.passed) or attempt.phase == "revalidation"
+                (attempt.phase == "test_first" and attempt.passed)
+                or (attempt.phase == "revalidation" and not attempt.acceptance_review)
             )
         ), "")
         if not baseline:
@@ -1007,17 +1059,36 @@ class OrchestratorLoop:
             criteria_results=attempts[-1].criteria_results or self._unevaluated(task),
         )
 
+    def _investigate_recurring_failure(self, task, attempts, restart, base, tests, candidate, output):
+        def additions(start, end):
+            diff = self.verifier.git_output("diff", "--no-ext-diff", "--unified=0", start, end)
+            return "\n".join(line[1:] for line in diff.splitlines()
+                             if line.startswith("+") and not line.startswith("+++"))
+
+        test_source = additions(base, tests)
+        product_source = additions(tests, candidate)
+        paths = ", ".join(sorted(self.verifier.changed_paths(base, candidate)))
+        prompt = failure_origin_prompt(task.objective, paths, output, test_source, product_source,
+                                       self.config.max_context_chars)
+        activity = self._activity(task.id, tr("Investigando falha recorrente", "Investigating recurring failure"))
+        record = self._run_investigation(
+            task, attempts, prompt, activity,
+            lambda response: parse_failure_origin(response, test_source, product_source),
+            candidate=candidate, restart=restart,
+        )
+        return record.investigation if record.passed else None
+
     def _review_generated_test(self, task, attempts, restart, base, test_tree, candidate, paths, output):
         self._report(self._activity(task.id, tr(
-            "Falha recorrente em teste aparentemente isolado do produto. Solicitando revisão ao QA.",
-            "Recurring failure in a potentially disconnected test. Requesting QA review.",
+            "Solicitando revisão do teste de aceite ao QA.",
+            "Requesting QA review of the acceptance test.",
         )))
         self.verifier.restore_tree(test_tree)
         try:
             review = replace(task, criteria=[], acceptance_cmd="", auto_acceptance=True)
             prompt = (
-                f"Review the preserved acceptance in {next(iter(paths))}. The same scenarios failed repeatedly. "
-                "Exercise the real project API instead of local data. Preserve all requirements and assertions. "
+                f"Review the preserved acceptance in {next(iter(paths))}. "
+                "Correct only the demonstrated test defect. Use the real product. Preserve all cases, requirements and assertions. "
                 "Edit only this test. It must fail on the original product.\n" + output
             )
             if not self._attempt_round(
@@ -1048,6 +1119,7 @@ class OrchestratorLoop:
         validation_task = replace(task, criteria=[*task.criteria, *previous]) if previous else task
         max_attempts = 1 if diagnostic and not self.config.isolated else max(1, self.config.max_retries)
         phase = "diagnostic" if diagnostic else "test_first" if test_first else "implementation"
+        memory = RetryMemory(self.repo_path, validation_task, phase, self.config)
         recovered = self.previous_feedback.pop((task.id, phase), "")
         stage_label = {
             "diagnostic": tr("Diagnosticando aceite", "Diagnosing acceptance"),
@@ -1064,6 +1136,7 @@ class OrchestratorLoop:
 
         learned_rules = self.learning.active(phase)
         failures = {}
+        investigated_products = set()
         next_hint = ""
         previous_scope_paths: tuple[str, ...] = ()
         recover_scope = False
@@ -1073,6 +1146,11 @@ class OrchestratorLoop:
         } if test_first else set()
         repair_checkpoint = implementation_baseline
         preserved_implementation = implementation_candidate
+        best = next((a for a in reversed(attempts) if implementation_candidate and a.task_id == task.id
+                     and (a.phase == phase or (a.phase == "revalidation" and a.acceptance_review))
+                     and a.tree == implementation_candidate
+                     and a.stage_failed in {"acceptance", "verify_suite"}), None)
+        required_ids = self._required_automated_criteria(validation_task)
         failed_implementation_trees = {implementation_candidate} if implementation_candidate else set()
         can_restart = not (guided_step or diagnostic) and self.config.agent_restart and sum(
             attempt.stage_failed == "agent_restart" for attempt in attempts
@@ -1141,6 +1219,7 @@ class OrchestratorLoop:
                 prompt, included_excerpts = self.context_builder.add_repository_excerpts(
                     prompt, self.config.max_context_chars, excerpts,
                 )
+            prompt = memory.prepare(prompt)
             protected_files = {Path(name): Path(name).read_bytes() for name in task.protected_files}
             before_call = self.verifier.snapshot_tree() if self.config.isolated else ""
             tree = repair_checkpoint or before_call
@@ -1203,6 +1282,7 @@ class OrchestratorLoop:
             timed_out = not agent_res.success and agent_res.exit_code == 124
             criteria_results = self._unevaluated(task)
             scope_errors = []
+            artifacts = []
             agent_stage = agent_error = ""
             candidate = ""
             candidate_paths = None
@@ -1230,6 +1310,9 @@ class OrchestratorLoop:
                 candidate = self.verifier.snapshot_tree()
                 changed = self.verifier.changed_paths(tree, candidate)
                 candidate_paths = changed
+                artifacts = unexpected_artifacts(task, self.verifier, tree, changed)
+                if artifacts:
+                    scope_errors.append("Arquivos temporários não solicitados: " + ", ".join(artifacts))
                 if review_paths and (changed != review_paths or candidate == before_call):
                     scope_errors.append("Revise somente o arquivo de aceite indicado.")
                 if protected_tests and changed & protected_tests:
@@ -1363,7 +1446,7 @@ class OrchestratorLoop:
                             "Agent stopped when the scope change was detected.",
                         ))
             repeated_scope = bool(tree and test_first and scope_paths and scope_paths == previous_scope_paths)
-            recover_scope = bool(tree and test_first and (scope_paths or diff_limit or shadows))
+            recover_scope = bool(tree and test_first and (scope_paths or diff_limit or shadows or artifacts))
             if scope_errors:
                 failed_stage = "repeated_acceptance_scope" if repeated_scope else "agent_scope"
                 if shadows and not diff_limit and not scope_paths:
@@ -1460,7 +1543,15 @@ class OrchestratorLoop:
                 if test_first:
                     task.acceptance_cmd = ""
 
+            if tree and passed and phase == "implementation" and self.config.isolated:
+                check_sensitivity(self.repo_path, self.verifier, self.command_guard,
+                                  validation_task, candidate, candidate_paths, validation, report=self._report)
+                passed, failed_stage, error_out = validation.passed, validation.failed_stage, validation.error
             signature = (failed_stage, candidate, re.sub(r"\s+", " ", error_out).strip())
+            if phase == "implementation" and failed_stage == "verify_suite":
+                identity = runner_diagnostics(error_out)
+                if identity or error_out.strip():
+                    signature = (failed_stage, self.config.verify_suite, identity or " ".join(error_out.split()))
             if phase == "implementation" and failed_stage == "acceptance":
                 failed_cases = tuple(
                     (c.criterion_id, failure_identity(c.output) or " ".join(c.output.split()))
@@ -1497,8 +1588,31 @@ class OrchestratorLoop:
                     existing_behavior=passed and acceptance_repair == "existing_behavior",
                 )
             )
+            current = attempts[-1]
+            if (best and tree and phase == "implementation" and failed_stage == "acceptance"
+                    and _lost_progress(best, current, required_ids)):
+                current.restored_tree = best.tree
+            memory.record(current, agent_res.output, candidate_paths)
             if self.on_state:
                 self.on_state("recording_evidence", attempt=attempts[-1])
+            if current.restored_tree:
+                if self.on_state:
+                    self.on_state("restoring_step", checkpoint=best.tree)
+                self.verifier.restore_tree(best.tree)
+                if self.verifier.snapshot_tree() != best.tree:
+                    raise ValueError("A restauração divergiu da candidata registrada.")
+                self._report(tr(
+                    f"Perda de aceite. Restaurei a candidata da tentativa {best.attempt}.",
+                    f"Acceptance regressed. Restored candidate from attempt {best.attempt}.",
+                ))
+                previous_error = (
+                    "Continue from the preserved implementation. The last edit regressed acceptance "
+                    "and was reverted. Keep tests unchanged. Declare all paths in the existing diff. "
+                    f"Repair {best.stage_failed} from attempt {best.attempt}.\n" + best.error_output
+                )
+                if signature in investigated_products:
+                    return False
+                continue
             if failed_stage == "agent_restart":
                 raise _RestartRequested
             if failed_stage == "internal_task_blocked":
@@ -1508,7 +1622,10 @@ class OrchestratorLoop:
                 raise _InternalTaskFinished
             if passed or diagnosis_conclusive:
                 return True
-            if failed_stage == "validation_timeout":
+            if failed_stage in {"validation_timeout", "control_error"}:
+                return False
+            if artifacts and failures[signature] > 1:
+                self.verifier.restore_tree(before_call)
                 return False
             if attempt_num < max_attempts and (failures[signature] > 1 or failed_stage == "agent_blocked") and not recover_scope and not diff_limit:
                 next_hint = (
@@ -1520,6 +1637,9 @@ class OrchestratorLoop:
                     f"Erro registrado ({failed_stage}). Restam {max_attempts-attempt_num} tentativa(s) nesta etapa.",
                     f"Recorded failure ({failed_stage}). Remaining attempts in this phase: {max_attempts-attempt_num}.",
                 )))
+            if failed_stage == "verify_suite" and failures[signature] >= 3:
+                self._report(tr("Falha recorrente na suíte de regressão.", "Recurring regression suite failure."))
+                next_hint += " Repeated suite failure. Isolate the cause before changing the implementation again."
             if tree and failed_stage == "agent_blocked" and candidate == before_call:
                 previous_error = self.verifier.sanitize_output(
                     f"Agent reported: {error_out}\n" + previous_error[:1200]
@@ -1597,31 +1717,53 @@ class OrchestratorLoop:
                 continue
             if (
                 tree and phase == "implementation"
-                and (failed_stage == "acceptance" or (guided_step and failed_stage == "verify_suite"))
+                and (failed_stage in {"acceptance", "weak_acceptance"} or (required_ids and failed_stage == "verify_suite"))
                 and candidate != tree and not outside and not reserved
             ):
+                weak = failed_stage == "weak_acceptance"
                 required = self._required_automated_criteria(validation_task)
                 first_failure = next(
-                    (item for item in criteria_results if item.criterion_id in required and item.status == "FAILED"),
+                    (item for item in criteria_results if item.criterion_id in required and item.status == ("INCONCLUSIVE" if weak else "FAILED")),
                     None,
                 )
-                if failed_stage == "verify_suite" or (
+                if weak or failed_stage == "verify_suite" or (
                     first_failure and not self._missing_evidence(validation_task, criteria_results)
                 ):
                     repair_checkpoint = tree
                     preserved_implementation = candidate
-                    if (generated_base and first_failure and failed_stage == "acceptance"
-                            and failures[signature] >= 3 and self.config.isolated
+                    best = current if not weak else None
+                    if signature in investigated_products:
+                        self._report(tr("A mesma falha persistiu após a investigação. Candidata preservada.",
+                                        "The same failure persisted after investigation. Candidate preserved."))
+                        return False
+                    if (generated_base and first_failure and (weak or failures[signature] == 3)
+                            and self.config.isolated
                             and first_failure.criterion_id in self._required_automated_criteria(task)
                             and sum(a.phase == "test_first" and a.task_id == task.id for a in attempts) < max_attempts):
                         paths_to_review = self.verifier.changed_paths(generated_base, tree)
                         if (paths_to_review.isdisjoint(candidate_paths)
                                 and all(path.startswith("tests/") for path in paths_to_review)
-                                and disconnected_test(self.repo_path, paths_to_review)
+                                and len(paths_to_review) == 1
                                 and not self.verifier.git_output("--literal-pathspecs", "ls-tree", "-r", "--name-only",
                                                                  generated_base, "--", *paths_to_review)):
+                            feedback = error_out if weak else first_failure.output
+                            needs_review = weak or disconnected_test(self.repo_path, paths_to_review)
+                            if not needs_review and self.config.planning_agent_cmd:
+                                finding = self._investigate_recurring_failure(
+                                    task, attempts, restart, generated_base, tree, candidate, feedback,
+                                )
+                                if not finding:
+                                    return False
+                                needs_review = finding["origin"] == "test"
+                                feedback = json.dumps(finding, ensure_ascii=False) + "\n" + feedback
+                                if not needs_review:
+                                    investigated_products.add(signature)
+                                    next_hint = feedback
+                        else:
+                            needs_review = False
+                        if needs_review:
                             reviewed = self._review_generated_test(
-                                task, attempts, restart, generated_base, tree, candidate, paths_to_review, first_failure.output,
+                                task, attempts, restart, generated_base, tree, candidate, paths_to_review, feedback,
                             )
                             if not reviewed:
                                 return False
@@ -1629,26 +1771,41 @@ class OrchestratorLoop:
                             repair_checkpoint = reviewed
                             preserved_implementation = self.verifier.snapshot_tree()
                             check = self._run_validation_stages(validation_task, internal=internal)
+                            check_sensitivity(self.repo_path, self.verifier, self.command_guard, validation_task,
+                                              preserved_implementation, candidate_paths, check, report=self._report)
                             if self.verifier.snapshot_tree() != preserved_implementation:
                                 self.verifier.restore_tree(preserved_implementation)
                                 check = replace(check, failed_stage="agent_scope",
                                                 error="A validação alterou a candidata.")
+                            reviewed_output = next(
+                                (item.output for item in check.criteria
+                                 if item.criterion_id == first_failure.criterion_id), None,
+                            )
+                            if reviewed_output is not None and not preserves_cases(first_failure.output, reviewed_output):
+                                self.verifier.restore_tree(candidate)
+                                preserved_implementation = candidate
+                                check = replace(check, failed_stage="agent_scope", criteria=criteria_results,
+                                                error="A revisão perdeu cenários do aceite original.")
                             evidence = AttemptRecord(
                                 attempt=len(attempts)+1, passed=check.passed, stage_failed=check.failed_stage,
                                 error_output=check.error, criteria_results=check.criteria, task_id=task.id,
                                 validation_durations_sec=check.durations, phase="revalidation", agent_called=False,
-                                tree=preserved_implementation, restart=restart,
+                                tree=preserved_implementation, restart=restart, acceptance_review=True,
                             )
                             attempts.append(evidence)
                             if self.on_state:
                                 self.on_state("recording_evidence", attempt=evidence)
                             if check.passed or check.timed_out or check.failed_stage not in {"acceptance", "verify_suite"}:
                                 return check.passed
+                            best = evidence
                             failures.clear()
+                            investigated_products.clear()
                             next_hint = ""
                             previous_error = ("Continue from the preserved implementation. Keep tests unchanged. "
                                               "Declare all paths in the existing diff.\n" + check.error)
                             continue
+                    if weak:
+                        return False
                     if candidate in failed_implementation_trees:
                         self._report(self._activity(task.id, tr(
                             "A validação voltou a falhar em uma candidata já verificada.",
@@ -1708,6 +1865,12 @@ class OrchestratorLoop:
             previous_error = self.verifier.sanitize_output(
                 "\n".join(filter(None, (initial_diagnostic, error_out))),
             )
+            if tree and phase == "implementation" and agent_stage == "agent_scope" and not scope_errors:
+                retained = sorted(self.verifier.changed_paths(tree, target))
+                previous_error += (
+                    "\nThe rejected edit was rolled back. Current changed paths: "
+                    + redact(json.dumps(retained)) + ". Recheck edits and declare the resulting cumulative diff."
+                )
             if failed_stage == "acceptance_not_delivered":
                 previous_error += (
                     "\nNo acceptance test was delivered. Save one minimal test under tests/ that calls "

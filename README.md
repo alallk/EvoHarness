@@ -72,6 +72,8 @@ No TDD isolado, o EvoHarness pede ao agente um plano para **cada tarefa**, mesmo
 
 Desde a versão `0.37.0`, o EvoHarness interrompe o planejamento com `PLANNING_CYCLE` quando um padrão de até quatro planos inválidos se repete três vezes consecutivas sem mudança de evidência. Consulte `attempts[].planning_rejection` no diário para identificar os campos rejeitados antes de tentar novamente. [Como diagnosticar e corrigir](docs/fluxo-de-execucao.md#recuperação-de-planos-inválidos).
 
+Desde a versão `0.37.1`, quando o agente erra o nome de um símbolo ou seu trecho, o EvoHarness inclui sugestões da própria tarefa no pedido de correção se houver espaço no contexto.
+
 Na raiz do projeto, use `evoharness run --speckit --isolated --tdd --batch-size 1` para planejar e executar a próxima tarefa. Para comparar com o fluxo anterior, use `--no-decompose`. O diário pode incluir a [classificação dos símbolos públicos](docs/fluxo-de-execucao.md#classificação-das-entregas) sugerida pelo planejador. A opção `--plan-only` continua exibindo apenas a seleção do lote, sem chamar o agente.
 
 Na execução isolada com TDD, o EvoHarness usa cada critério já escrito, recorta as referências da especificação e orienta o agente a localizar o ponto de entrada e o resultado observável no projeto. O EvoHarness executa o teste no runner do projeto. Uma falha funcional confirmada ou a [ausência comprovada de um tipo planejado](docs/fluxo-de-execucao.md#resultado-do-teste-antes-da-implementação) permite iniciar a implementação. Se faltar uma decisão de produto, o Evo mostra a dúvida junto ao critério. Comandos antigos com `--require-readiness` continuam aceitos e seguem o mesmo fluxo.
@@ -246,7 +248,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `agent_restart` | Permite que o agente peça reinícios da tarefa. O padrão é `false`. |
 | `max_agent_restarts` | Limite de pedidos de reinício aceitos por tarefa. O padrão é `1`. |
 | `max_internal_tasks` | Total de atividades internas por tarefa original, incluindo as encadeadas. O padrão é `3`. Use `0` para desativar. |
-| `max_context_chars` | Tamanho do contexto que vai para o agente. |
+| `max_context_chars` | Orçamento do prompt em caracteres, incluindo a memória opcional das tentativas. |
 | `max_envelope_text_chars` | Limite de exibição por campo de texto livre no envelope da execução isolada. Padrão `500`; aceita inteiro positivo no YAML. |
 | `locale` | Idioma das mensagens do EvoHarness e das explicações solicitadas ao agente para o usuário. Aceita `pt-BR` (padrão) ou `en`. |
 | `max_log_lines` | Quantas linhas da saída de cada erro são mantidas. |
@@ -294,6 +296,14 @@ Nesse exemplo, o EvoHarness seleciona uma tarefa, tenta até três vezes por rod
 Veja todas as opções em `evoharness run --help` ou consulte o [exemplo de configuração](core/assets/config.example.yaml).
 
 ## Ver logs e melhorar as próximas rodadas
+
+Na versão `0.41.0`, se uma tentativa isolada perder aprovações obrigatórias sem ganhar nenhuma, o EvoHarness restaura a implementação anterior para os mesmos critérios e comandos. O campo `restored_tree` identifica a árvore recuperada. A tarefa continua pendente até passar pelas validações. A opção `--no-reuse-candidate` só afeta o reaproveitamento entre execuções. Consulte a [recuperação de progresso](docs/fluxo-de-execucao.md#recuperação-de-progresso).
+
+Desde `0.40.0`, o EvoHarness inclui no prompt novo até três falhas distintas da mesma etapa, quando há espaço. Consulte `retry_memory` em `.harness/run_log.json` para identificar as tentativas usadas, as evidências do runner e as hipóteses do agente. Veja [memória entre tentativas](docs/fluxo-de-execucao.md#memória-entre-tentativas).
+
+Desde `0.39.0`, a execução isolada verifica se o teste detecta a remoção de campos explícitos como `Item.código` em interfaces TypeScript suportadas. O EvoHarness também bloqueia arquivos temporários não solicitados antes da publicação. Consulte os [controles da candidata](docs/fluxo-de-execucao.md#controles-da-candidata-isolada) para entender o escopo e os diagnósticos.
+
+Desde `0.38.0`, a [revisão do teste de aceite](docs/fluxo-de-execucao.md#revisão-do-teste-de-aceite) pode usar `planning_agent_cmd` para investigar a terceira falha igual em uma execução isolada. Consulte `investigation` e `acceptance_review` no log. O relatório de `evoharness audit` conta tarefas interrompidas e só indica execução limpa quando todas passaram de primeira.
 
 Use `evoharness audit --history` para consolidar falhas recorrentes por fase e levantar hipóteses com base nas execuções arquivadas. O relatório fica em `.harness/history-audit.md`.
 

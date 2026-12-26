@@ -15,6 +15,7 @@ from uuid import uuid4
 
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
+from core.candidate_controls import check_sensitivity, unexpected_artifacts
 from core.candidates import previous_runs, restore_candidate
 from core.decomposition import planned_criteria
 from core.harness_files import write_snapshot
@@ -383,7 +384,14 @@ class IsolatedLoop(OrchestratorLoop):
                 ]
                 if outside:
                     raise ValueError(f"Arquivos fora do escopo autorizado: {', '.join(outside)}.")
+            artifacts = unexpected_artifacts(task, worker.verifier, base, paths)
+            if artifacts:
+                raise ValueError("Arquivos temporários não solicitados: " + ", ".join(artifacts))
             verification = worker._run_validation_stages(isolated_task)
+            check_sensitivity(worktree, worker.verifier, worker.command_guard, isolated_task,
+                              expected_tree, paths, verification, report=self._report)
+            if verification.failed_stage in {"weak_acceptance", "control_error"}:
+                result = replace(result, criteria_results=verification.criteria)
             unchanged = worker.verifier.snapshot_tree() == expected_tree
             if unchanged and verification.timed_out:
                 result = replace(result, status="PARTIAL", diagnosis="VALIDATION_TIMEOUT",
@@ -650,7 +658,15 @@ def _resume_partial(
             or (not config.decompose and (task.acceptance_cmd or task.source_format != "speckit")) or not candidates
         ):
             raise ValueError("Falta uma candidata com falha de validação registrada para continuar a implementação.")
-        checkpoint = candidates[-1]["tree"]
+        checkpoint = candidates[-1].get("restored_tree") or candidates[-1]["tree"]
+        if not any(
+            a.get("tree") == checkpoint and a.get("task_id") == current_id
+            and a.get("stage_failed") in {"acceptance", "verify_suite"}
+            and (a.get("phase") == "implementation" or
+                 (a.get("phase") == "revalidation" and a.get("acceptance_review")))
+            for a in state["attempts"]
+        ):
+            raise ValueError("Falta a evidência da candidata restaurada.")
         history = [
             AttemptRecord(**{
                 **attempt, "criteria_results": [CriterionEvidence(**item) for item in attempt.get("criteria_results", [])],

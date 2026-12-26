@@ -106,6 +106,18 @@ def new_test_has_assertion(repo: Path, paths: set[str], task_id: str = "") -> bo
     return False
 
 
+def preserves_cases(original: str, reviewed: str) -> bool:
+    return all(adapter.preserves_cases(original, reviewed)
+               for adapter in registered_adapters() if adapter.preserves_cases)
+
+
+def runner_diagnostics(output: str) -> tuple[str, ...]:
+    for adapter in registered_adapters():
+        if adapter.diagnostics and (messages := adapter.diagnostics(output)):
+            return messages
+    return failure_identity(output)
+
+
 def failure_identity(output: str) -> tuple[str, ...]:
     for adapter in registered_adapters():
         if adapter.failure_identity and (identity := adapter.failure_identity(output)):

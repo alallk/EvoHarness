@@ -17,7 +17,7 @@ BAD_LAYOUT = json.dumps({"atomic": True, "units": [[1]]})
 VALID = '{"atomic":true,"deliveries":[]}'
 
 
-def simulate(tmp_path, responses, limit=150):
+def simulate(tmp_path, responses, limit=150, task=None):
     prompts = []
     outputs = iter(responses)
 
@@ -30,7 +30,7 @@ def simulate(tmp_path, responses, limit=150):
     loop = OrchestratorLoop(tmp_path, RunConfig(isolated=True, decompose=True, max_retries=limit), runner=runner)
     loop.verifier.snapshot_tree = lambda: "unchanged"
     attempts = []
-    passed = loop._plan_task(Task("T01", "Result", "Create Result"), attempts)
+    passed = loop._plan_task(task or Task("T01", "Result", "Create Result"), attempts)
     return passed, attempts, prompts
 
 
@@ -236,6 +236,8 @@ def test_corrected_plan_hands_off_to_test_before_implementation(tmp_path, monkey
     assert [a["phase"] for a in attempts] == ["planning"] * 3 + ["test_first", "implementation"]
     assert [a["passed"] for a in attempts] == [False, False, True, True, True]
     assert attempts[3]["red_check_outcome"] == "BEHAVIOR_FAILURE"
+    assert attempts[2]["retry_memory"]["included"] == [2, 1]
+    assert all(a["retry_memory"]["included"] == [] for a in attempts[3:])
     assert (tmp_path / "value.txt").read_text() == "Result"
     assert "[x] T01" in (tmp_path / "tasks.md").read_text()
 
@@ -260,3 +262,29 @@ def test_row_repair_uses_the_source_without_echoing_untrusted_symbol(tmp_path):
     with pytest.raises(PlanError) as error:
         planned_criteria(task, {"atomic": True, "deliveries": [dict(ITEM, name="not-a-real-name")]})
     assert "not-a-real-name" not in str(error.value)
+
+
+def test_symbol_candidates_only_reach_repair_prompt(tmp_path):
+    task = Task("T01", "Export", "Create in `lib/file.ext`: `Entry`, `EntryState` and `Entry`")
+    bad = json.dumps({"atomic": True, "deliveries": [dict(ITEM, name="Invented", kind="type")]})
+    good = json.dumps({"atomic": True, "deliveries": [dict(ITEM, row=2, name="Entry", kind="type")]})
+    passed, attempts, prompts = simulate(tmp_path, [bad, good], task=task)
+    assert passed and len(attempts) == 2
+    assert "symbol_candidates" not in prompts[0]
+    context = json.loads(prompts[1].splitlines()[-1])
+    assert context["symbol_candidates"] == [[2, "Entry"], [3, "EntryState"], [4, "Entry"]]
+    assert "Invented" not in prompts[1]
+    assert "EntryState" not in json.dumps(attempts[0].planning_rejection)
+
+
+def test_symbol_hints_preserve_errors_and_context_budget():
+    from core.decomposition import planning_prompt
+
+    task = Task("T01", "Export", " ".join(f"`Item{i}`" for i in range(30)))
+    error = "deliveries[0].kind: invalid\ndeliveries[1].name: invalid"
+    full = planning_prompt(task, error)
+    assert len(json.loads(full.splitlines()[-1])["symbol_candidates"]) == 24
+    small = planning_prompt(task, error, budget=len(full) - 1)
+    assert error in small and "symbol_candidates" not in small
+    assert "symbol_candidates" not in planning_prompt(task, error.splitlines()[0])
+    assert "symbol_candidates" not in planning_prompt(Task("T02", "Export", "Create `src/x`"), error)

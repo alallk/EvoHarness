@@ -1427,7 +1427,8 @@ def test_isolated_implementation_retries_from_valid_partial_diff(tmp_path, outco
     assert (tmp_path / "second.txt").exists() is repaired
 
 
-def test_guided_criterion_repairs_project_regression_before_next_criterion(tmp_path):
+@pytest.mark.parametrize("regress", [False, True, "reviewed"])
+def test_guided_criterion_repairs_project_regression_before_next_criterion(tmp_path, regress):
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "Evo Test")
@@ -1458,6 +1459,11 @@ def test_guided_criterion_repairs_project_regression_before_next_criterion(tmp_p
         "    first.write_text('preserved')\n"
         "    existing.write_text('broken')\n"
         "    files = ['first.txt', 'existing.txt']\n"
+        f"elif {bool(regress)} and not Path('.harness/once').exists():\n"
+        "    Path('.harness').mkdir(exist_ok=True)\n"
+        "    Path('.harness/once').touch()\n"
+        "    first.unlink()\n"
+        "    files = ['existing.txt']\n"
         "elif existing.read_text() == 'broken':\n"
         "    assert 'Continue from the preserved implementation' in prompt\n"
         "    assert 'existing behavior regressed' in prompt\n"
@@ -1477,12 +1483,23 @@ def test_guided_criterion_repairs_project_regression_before_next_criterion(tmp_p
         "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
         "--max-retries", "2", "--verify-suite", f'"{sys.executable}" verify.py',
         "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"',
-    ]) == 0
+    ]) == int(bool(regress))
+    if regress:
+        journal, = (tmp_path / ".harness/state").glob("*.json")
+        before = json.loads(journal.read_text(encoding="utf-8"))
+        assert before["attempts"][-1]["stage_failed"] == "acceptance"
+        assert before["checkpoint"] == before["attempts"][1]["tree"]
+        if regress == "reviewed":
+            # Simula a evidência do runner após a revisão do teste pelo QA.
+            before["attempts"][1].update(phase="revalidation", agent_called=False, acceptance_review=True)
+            journal.write_text(json.dumps(before), encoding="utf-8")
+        assert main(["run", "--repo", str(tmp_path), "--resume", journal.stem, "--continue-implementation"]) == 0
     journal, = (tmp_path / ".harness/state").glob("*.json")
     attempts = json.loads(journal.read_text(encoding="utf-8"))["attempts"]
     assert [(item["task_id"], item["phase"], item["stage_failed"]) for item in attempts] == [
         ("T01-C01", "test_first", ""),
-        ("T01-C01", "implementation", "verify_suite"),
+        ("T01-C01", "revalidation" if regress == "reviewed" else "implementation", "verify_suite"),
+        *([("T01-C01", "implementation", "acceptance")] if regress else []),
         ("T01-C01", "implementation", ""),
         ("T01-C02", "test_first", ""),
         ("T01-C02", "implementation", ""),

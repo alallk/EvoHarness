@@ -172,8 +172,8 @@ def test_empty_exception_callback_rejected(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node indisponível")
-@pytest.mark.parametrize("case",["repair","bad_qa","real","real_failure"])
-def test_recurring_failure_keeps_product_and_routes_only_disconnected_test(tmp_path,case):
+@pytest.mark.parametrize("case",["repair","bad_qa","real","real_failure","reader","uncertain","scope","removed","product"])
+def test_recurring_failure_protects_product_and_requires_evidence(tmp_path,case):
     def git(*args):
         subprocess.check_call(["git",*args],cwd=tmp_path)
     git("init","-q")
@@ -190,9 +190,23 @@ role=sys.argv[1]
 prompt=Path(sys.argv[2]).read_text(encoding="utf8")
 path=Path("tests/T01-C01.test.js")
 product=Path("product.js")
+if role=="planner":
+    assert "Investigate" in prompt
+    if case=="product":
+        print(json.dumps(dict(origin="product",test_evidence="equal(total,1)",
+                              product_evidence="total=2",reason="Wrong value in product")))
+        sys.exit()
+    assert "total=1" in product.read_text()
+    if case=="scope":
+        product.write_text("corrupt")
+    print(json.dumps(dict(origin="test",test_evidence="unknown" if case=="uncertain" else "total * 0",
+                          product_evidence="total=1",reason="Multiplication discards the real result")))
+    sys.exit()
 if role=="qa":
     header="import assert from 'node:assert/strict';\nimport {test} from 'node:test';\n"
     body="test('T01-C01: total',()=>{\n  assert.equal(total,1);\n});\n"
+    if case=="removed" and not path.exists():
+        body+="test('T01-C01: previous',()=>{ assert.equal(typeof total,'number'); });\n"
     if path.exists():
         assert 'Review the preserved acceptance' in prompt
         assert case!="real" and "total=0" in product.read_text()
@@ -201,13 +215,17 @@ if role=="qa":
         source="import {total} from '../product.js';\n"
     else:
         path.parent.mkdir()
-        source="import {total} from '../product.js';\n" if case.startswith("real") else "const total=0;\n"
+        source="import {total} from '../product.js';\n" if case.startswith("real") or case in {"reader","uncertain","scope","removed","product"} else "const total=0;\n"
+        if case in {"reader","uncertain","scope","removed"}:
+            body=body.replace("equal(total,", "equal(total * 0,")
     path.write_text(header+source+body)
 else:
     assert role=="dev"
     path=product
     previous=product.read_text()
-    product.write_text("export const total="+("2" if case=="real_failure" else "1")+";\n//"+str(len(previous))+"\n"+("/"* (len(previous)+1)).replace("/"," "))
+    if case=="product" and "Wrong value in product" in prompt:
+        Path("../../feedback-seen").touch()
+    product.write_text("export const total="+("2" if case in {"real_failure","product"} else "1")+";\n//"+str(len(previous))+"\n"+("/"* (len(previous)+1)).replace("/"," "))
 print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=[path.as_posix()],hipotese_ou_duvida=None)))
 """)
     cfg=tmp_path/".harness/config.yaml"
@@ -215,12 +233,41 @@ print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=[p
     cfg.write_text(f"""test_agent_cmd: '"{sys.executable}" .agent.py qa "{{prompt_file}}"'
 agent_cmd: '"{sys.executable}" .agent.py dev "{{prompt_file}}"'
 """)
+    if case in {"reader","uncertain","scope","removed","product"}:
+        with cfg.open("a") as f:
+            print(f"""planning_agent_cmd: '"{sys.executable}" .agent.py planner "{{prompt_file}}"'""",file=f)
     git("add",".")
     git("commit","-qm","base")
     result=main(["run","--repo",str(tmp_path),"--isolated","--non-interactive","--no-decompose",
-                 "--speckit","tasks.md","--max-retries","4"])
+                 "--speckit","tasks.md","--max-retries","6" if case=="product" else "4"])
     state=json.loads(next((tmp_path/".harness/state").glob("*.json")).read_text(encoding="utf8"))
     attempts=state["attempts"]
+    if case in {"reader","uncertain","scope","removed","product"}:
+        assert attempts[4]["phase"]=="acceptance_investigation"
+        assert attempts[4]["criteria_results"]==attempts[3]["criteria_results"]
+        assert attempts[4]["agent_duration_sec"]>0
+        if case=="scope":
+            from pathlib import Path
+            assert "total=1" in (Path(state["worktree"])/"product.js").read_text()
+        if case=="removed":
+            assert result==1 and attempts[-1]["stage_failed"]=="agent_scope"
+            assert "total=0" in (tmp_path/"product.js").read_text()
+            return
+        if case=="product":
+            assert (tmp_path/".harness/feedback-seen").exists()
+            assert result==1 and len(attempts)==6
+            assert attempts[-1]["phase"]=="implementation"
+            assert not any(a["acceptance_review"] for a in attempts)
+            return
+        if case!="reader":
+            assert result==1 and len(attempts)==5
+            assert attempts[-1]["stage_failed"]==("investigation_scope" if case=="scope" else "investigation_format")
+            assert "total=0" in (tmp_path/"product.js").read_text()
+            return
+        assert attempts[5]["acceptance_review"] and attempts[6]["phase"]=="revalidation"
+        assert attempts[6]["acceptance_review"] and not attempts[6]["agent_called"]
+        assert attempts[6]["passed"] and result==0
+        return
     assert result==int(case in {"bad_qa","real_failure"})
     if case.startswith("real"):
         assert sum(a["phase"]=="implementation" and a["agent_called"] for a in attempts)==(4 if case=="real_failure" else 1)
@@ -236,3 +283,42 @@ agent_cmd: '"{sys.executable}" .agent.py dev "{{prompt_file}}"'
     else:
         assert "total=1" in (tmp_path/"product.js").read_text()
         assert "../product.js" in (tmp_path/"tests/T01-C01.test.js").read_text()
+
+def test_interrupted_audit_never_reports_clean(tmp_path):
+    from core.auditor import HarnessAuditor
+    (tmp_path/".harness").mkdir()
+    (tmp_path/".harness/run_log.json").write_text(json.dumps({
+        "summary":{"total_tasks":1,"interrupted_tasks":1},
+        "results":[{"task_id":"T01","status":"INTERRUPTED","diagnosis":"Ctrl+C"}]}))
+    report=HarnessAuditor(tmp_path).generate_heuristic_report().read_text(encoding="utf8")
+    assert "Execução Limpa" not in report and "Clean Run" not in report
+    assert "Interrompidas: **1**" in report or "Interrupted: **1**" in report
+
+
+def test_investigation_uses_available_context_for_test_reader():
+    from core.acceptance_investigation import failure_origin_prompt
+    source = "start\n" + "x" * 7200 + "\nreader\n" + "y" * 8200 + "\nend"
+    for budget in (32000, 2000):
+        prompt = failure_origin_prompt("goal", "tests/a", "failure", source, "product", budget)
+        assert len(prompt) <= budget
+        assert all(value in prompt for value in ("goal", "tests/a", "failure", "start", "end", "product"))
+        if budget == 32000:
+            assert "reader" in prompt
+
+
+@pytest.mark.parametrize("invalid", [{"origin":"other"}, {"reason":""}, {"product_evidence":"made up"}])
+def test_unverified_diagnosis_cannot_authorize_test_review(invalid):
+    from core.acceptance_investigation import parse_failure_origin
+    data = dict(origin="test", reason="wrong reader", test_evidence="read()", product_evidence="value")
+    with pytest.raises(ValueError):
+        parse_failure_origin(json.dumps(data | invalid), "read()", "value")
+
+
+def test_diagnosis_requests_quotes_before_conclusion_and_bounds_reason():
+    from core.acceptance_investigation import failure_origin_prompt
+    prompt = failure_origin_prompt("goal", "tests/a", "failure", "reader", "actual", 32000)
+    tail = prompt.split("Product: actual")[-1]
+    assert tail.index('"test_evidence"') < tail.index('"reason"') < tail.index('"origin"')
+    assert "one sentence" in tail
+    assert "No prose" in tail and "verbatim" in tail
+    assert "Never quote Failure" in tail

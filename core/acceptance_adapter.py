@@ -44,6 +44,9 @@ class AcceptanceAdapter:
     execution_error: Callable[[str, str], bool] | None = None
     contract: Callable[[Path, str, list[dict], set[str]], ContractEvidence | None] | None = None
     failure_identity: Callable[[str], tuple[str, ...]] | None = None
+    preserves_cases: Callable[[str, str], bool] | None = None
+    mutations: Callable[[str, bytes, str], Iterable[tuple[str, bytes]]] | None = None
+    diagnostics: Callable[[str], tuple[str, ...]] | None = None
 
 
 @dataclass(frozen=True)

@@ -139,6 +139,8 @@ A regressão final em 24/12/2026 executou os 552 casos coletados da CLI em 56 lo
 
 ## MEL-22
 
+Em `tests/test_planning_recovery.py`, `test_symbol_candidates_only_reach_repair_prompt` simula um nome inventado e um plano corrigido. O teste verifica a origem dos pares, a repetição de um nome em trechos diferentes e a ausência das sugestões na primeira chamada e no diagnóstico. `test_symbol_hints_preserve_errors_and_context_budget` cobre o limite da lista, o orçamento de contexto e os casos sem sugestões.
+
 Na raiz do EvoHarness, execute `python -m pytest -q tests/test_planning_recovery.py tests/test_decomposition.py tests/test_telemetry.py tests/test_auditor.py` para verificar a [recuperação de planos](fluxo-de-execucao.md#recuperação-de-planos-inválidos). O teste integrado usa um repositório Git temporário e um agente simulado. Ele compara o diário e o relatório, a integridade do checkout e o estado da tarefa. Um plano corrigido após dois erros passa por `test_first` e `implementation` antes de mudar o checkbox.
 
 Na simulação com a mesma árvore, o limite de duas repetições descartaria a recuperação após duas falhas iguais. Quatro repetições consumiriam quatro chamadas idênticas ou oito alternadas. O limiar adotado de três exige respectivamente três e seis chamadas. Os casos verificam ainda períodos de três e quatro respostas, limite menor, mudança de conteúdo sob o mesmo diagnóstico e interrupção do padrão por erro do agente.

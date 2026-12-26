@@ -1,6 +1,8 @@
 """Descoberta do compilador e aceite estático de tipos."""
 from pathlib import Path
+import re
 
+from adapters.typescript_mutations import field_mutations
 from adapters.typescript_evidence import missing_type
 from adapters.validation_defaults import _quote
 from core.acceptance_adapter import AcceptanceAdapter, AcceptanceRequest, Unavailable
@@ -40,6 +42,17 @@ def sibling(prefix: str, task_id: str, name: str) -> bool:
             and name.endswith(".ts") and name != f"tests/acceptance/{task_id}.ts")
 
 
+def diagnostics(output: str) -> tuple[str, ...]:
+    """Preserva origem e mensagem do compilador mesmo se a edição mover a linha."""
+    messages = set()
+    for line in output.splitlines():
+        match = re.fullmatch(r"(?:(.+?)\(\d+,\d+\):\s*)?error (TS\d+: .+)", line.strip())
+        if match:
+            path, message = match.groups()
+            messages.add(f"{path}: {message}" if path else message)
+    return tuple(sorted(messages))
+
+
 ADAPTER = AcceptanceAdapter(
-    "typescript", _typescript, supplement=supplement, sibling=sibling, contract=missing_type,
+    "typescript", _typescript, diagnostics=diagnostics, supplement=supplement, sibling=sibling, contract=missing_type, mutations=field_mutations,
 )

@@ -200,6 +200,20 @@ class HarnessAuditor:
                    "antes de retomar.",
                    "- **Inconclusive Acceptance:** Review the blocked criteria and attach or repair their checks before resuming.")
             )
+        interrupted = summary.get("interrupted_tasks", 0) or sum(
+            item.get("status") == "INTERRUPTED" for item in friction
+        )
+        if interrupted:
+            recommendations.append(tr(
+                "- **Rodada interrompida.** Confira a última tentativa antes de retomar.",
+                "- **Interrupted run.** Review the last attempt before resuming.",
+            ))
+        if not recommendations and (not summary.get("total_tasks") or
+                                    summary.get("first_try_passed") != summary.get("total_tasks")):
+            recommendations.append(tr(
+                "- Confira os resultados e as tentativas de cada tarefa.",
+                "- Review each task's results and attempts.",
+            ))
         if not recommendations:
             recommendations.append(
                 tr("- **Execução Limpa:** Todas as tarefas passaram de primeira. Nenhuma alteração estrutural necessária.",
@@ -210,6 +224,7 @@ class HarnessAuditor:
             tr("# Relatório de Auditoria do EvoHarness", "# EvoHarness audit report"),
             "",
             tr("## Métricas da Rodada", "## Run metrics"),
+            tr(f"- Interrompidas: **{interrupted}**", f"- Interrupted: **{interrupted}**"),
             tr(f"- Total de tarefas: **{summary.get('total_tasks', 0)}**", f"- Total tasks: **{summary.get('total_tasks', 0)}**"),
             tr(f"- Aprovadas: **{summary.get('passed_tasks', 0)}** (de primeira: **{summary.get('first_try_passed', 0)}**)", f"- Passed: **{summary.get('passed_tasks', 0)}** (first attempt: **{summary.get('first_try_passed', 0)}**)"),
             tr(f"- Falhas: **{summary.get('failed_tasks', 0)}**", f"- Failed: **{summary.get('failed_tasks', 0)}**"),

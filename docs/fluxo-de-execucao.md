@@ -115,7 +115,7 @@ flowchart TD
     VERIFY -->|"Formato inválido"| CYCLE{"Mesmo padrão de 1 a 4 rejeições repetido três vezes?"}
     CYCLE -->|"Sim"| PCSTOP["Registrar PLANNING_CYCLE e orientar a revisão"] --> J
     CYCLE -->|"Não"| PBUDGET{"Restam tentativas de planejamento?"}
-    PBUDGET -->|"Sim"| REPAIRPLAN["Reenviar tarefa e erros recentes"] --> PROPOSE
+    PBUDGET -->|"Sim"| REPAIRPLAN["Reenviar tarefa e erros recentes com sugestões de símbolos quando aplicável"] --> PROPOSE
     PBUDGET -->|"Não"| J
     VERIFY -->|"Erro do agente, reiniciar contagem do ciclo"| PBUDGET
     VERIFY -->|"Editou arquivos, restaurar árvore"| J
@@ -158,16 +158,28 @@ flowchart TD
     GT -->|"Falha funcional ou ausência de contrato confirmada"| GC["Implementar e validar a unidade e os aceites anteriores do plano"]
     GT -->|"Aceite inconclusivo com tentativa disponível"| GB
     GT -->|"Tentativas esgotadas"| J
+    GC -->|"Perda estrita de aprovações para os mesmos comandos"| BACK["Restaurar a árvore anterior e registrar restored_tree"]
+    BACK -->|"Há saldo e não persiste falha já investigada no produto"| GC
+    BACK -->|"Sem saldo ou falha já investigada no produto"| J
     GC -->|"Aceite aprovado"| GV["Executar a suíte de regressão quando configurada"]
     GV -->|"Regressão falhou e há tentativa disponível"| GR["Preservar candidata e fornecer a saída da falha"]
     GR --> GC
-    GV -->|"Há outro critério pendente"| GA
-    GV -->|"Último critério aprovado"| L
+    GV -->|"Regressão aprovada ou sem suíte"| MUT["Conferir sensibilidade em cópias temporárias quando aplicável"]
+    MUT -->|"Unidade aprovada e há outro critério"| GA
+    MUT -->|"Última unidade aprovada"| L
+    MUT -->|"Aceite fraco com teste novo elegível e saldo"| QARev
+    MUT -->|"Controle inconclusivo ou revisão indisponível"| J
     GV -->|"Tentativas esgotadas"| J
     GC -->|"Aceite recorrente com indícios de teste desconectado e saldo do QA"| QARev["Preservar implementação e revisar apenas o teste novo na base original"]
+    GC -->|"Terceira falha igual, teste novo elegível e planejador configurado"| INVQA["Investigar teste e produto sem editar"]
+    INVQA -->|"Evidências apontam o teste"| QARev
+    INVQA -->|"Produto e saldo disponível"| GC
+    INVQA -->|"Inconclusiva, escopo violado ou sem saldo"| J
+    GC -->|"Mesma falha após diagnóstico do produto"| J
     QARev -->|"Falha funcional confirmada na base"| QAVal["Reaplicar teste e validar candidata preservada"]
     QARev -->|"Revisão sem sucesso"| J
-    QAVal -->|"Aceite aprovado"| GV
+    QAVal -->|"Perdeu cenários TAP ou controle reprovado"| J
+    QAVal -->|"Aceite, regressão e controles aprovados"| NEXT
     QAVal -->|"Aceite falhou e há saldo de implementação"| GC
     QAVal -->|"Sem saldo ou falha impeditiva"| J
     GC -->|"Implementação bloqueada"| J
@@ -177,7 +189,7 @@ flowchart TD
     B -->|"Não, descoberta automática habilitada"| DA["Preparar contexto com referências locais quando houver"]
     DA --> D["Pedir ao agente apenas o teste"]
     B -->|"Não, sem teste a gerar"| J["Registrar bloqueio"]
-    D -->|"Excesso, possível cópia ou edição fora de tests/"| DL
+    D -->|"Excesso, temporário, possível cópia ou edição fora de tests/"| DL
     D --> RC["Classificar o resultado do teste executado antes da implementação"]
     RC --> E{"Teste confirma falha funcional ou ausência do contrato planejado?"}
     D -->|"Erro de formato e diff dentro do escopo"| V["Preservar diff e pedir correção do envelope"]
@@ -222,10 +234,16 @@ flowchart TD
     S -->|"Aceite aprovado"| T["Recomeçar pela validação inicial da atividade pai"]
     S -->|"Aceite sem aprovação"| J
     T --> A
-    L -->|"Passou"| K
-    L -->|"Aceite reprovado e candidata isolada dentro do escopo"| RE["Preservar a candidata e orientar a correção da primeira falha"]
-    RE -->|"Candidata nova e há tentativa"| G
-    RE -->|"Candidata já verificada ou limite atingido"| M
+    L -->|"Passou"| MC["Verificar mutações aplicáveis na execução isolada"]
+    MC -->|"Controles aprovados ou sem mutações"| K
+    MC -->|"Aceite fraco com teste novo elegível e saldo"| QARev
+    MC -->|"Controle inconclusivo ou revisão indisponível"| J
+    L -->|"Perda estrita de aprovações na implementação isolada"| RB["Restaurar o progresso anterior"]
+    RB -->|"Há saldo e não persiste falha já investigada no produto"| G
+    RB -->|"Sem saldo ou falha já investigada no produto"| M
+    L -->|"Outra falha de aceite reparável ou suíte reprovada após aceite obrigatório"| RE["Preservar a candidata isolada dentro do escopo e orientar a correção"]
+    RE -->|"Há tentativa disponível"| G
+    RE -->|"Limite atingido"| M
     M -->|"Retomar implementação com candidata verificada"| RI["Recuperar o aceite e voltar ao critério registrado"]
     RI --> GC
     L -->|"Outra falha com tentativas disponíveis"| G
@@ -235,7 +253,8 @@ flowchart TD
     RV -->|"Aceites aprovados"| PUB
     RV -->|"Timeout ou falha"| RP["Manter a execução parcial"]
     L -->|"Falha com tentativas esgotadas"| M["Registrar reprovação"]
-    K -->|"Execução isolada"| PUB["Revalidar a candidata e coletar revisão humana quando exigida"]
+    K -->|"Execução isolada"| PUB["Conferir arquivos, revalidar a candidata e os controles e coletar revisão humana quando exigida"]
+    PUB -->|"Temporário novo não solicitado ou controle reprovado"| J
     PUB -->|"Aprovada com Spec Kit"| MARK["Marcar somente a tarefa aprovada na worktree"]
     MARK --> INTEGRATE["Criar commit das mudanças e integrar por fast-forward"]
     PUB -->|"Aprovada sem Spec Kit"| INTEGRATE
@@ -426,6 +445,49 @@ flowchart TD
 ```
 
 O diário isolado armazena etapa, número da tentativa e resultado em `agent_cancellations`. Se a preparação da API falhar, o adaptador usa o comando original e mantém o encerramento local. O cancelamento confirmado descreve a sessão no OpenCode. A liberação da vaga no provedor depende do serviço que recebeu a requisição.
+
+### Recuperação de progresso
+
+Na versão `0.41.0`, o EvoHarness compara os critérios automatizados obrigatórios durante o reparo de uma implementação isolada. Se o conjunto de aprovações diminuir sem nenhuma aprovação nova, com os mesmos identificadores e comandos, ele restaura a candidata preservada. Uma falha de `verify_suite` após o aceite obrigatório também permite guardar a implementação fora do fluxo guiado. Empates seguem com a candidata mais recente. Uma troca de aprovações entre critérios diferentes não estabelece qual versão é melhor.
+
+Confira `results[].attempts[]` em `.harness/run_log.json`. O campo `tree` identifica a árvore avaliada e `restored_tree` indica qual árvore o EvoHarness recuperou após a perda. O resultado da tentativa registra a falha observada. A restauração não aprova a tarefa. Com saldo, a próxima chamada recebe a falha da candidata recuperada. Se o limite terminar, confira a árvore preservada no diário. A retomada guiada com `--continue-implementation` confere a árvore e usa a evidência correspondente. Se o runner validou a candidata após revisão do teste pelo QA, a tentativa de `revalidation` traz `acceptance_review` ativo. A árvore que contém apenas a revisão do teste continua como base do reparo. A opção `--no-reuse-candidate` continua restrita à busca em execuções anteriores.
+
+Em `verify_suite` e `fast_check`, `retry_memory.observation.diagnostics` contém até duas mensagens reconhecidas pelo adaptador, mascaradas e abreviadas. O adaptador TypeScript mantém o caminho, o código e o texto do erro e ignora as coordenadas. O leitor TAP identifica cenários reprovados. Sem diagnóstico reconhecido, a contagem da suíte compara a saída com espaços normalizados. Na terceira ocorrência na etapa, mesmo em árvores distintas, o EvoHarness sinaliza o ciclo e orienta outra abordagem se houver saldo. O limite de tentativas continua valendo.
+
+Quando a lista `arquivos_alterados` diverge do Git, confira os caminhos ausentes e excedentes. Após a reversão da edição rejeitada, revise os arquivos que permaneceram e declare cada caminho do diff acumulado uma única vez.
+
+### Memória entre tentativas
+
+Desde a versão `0.40.0`, o EvoHarness pode incluir até três falhas distintas da mesma etapa no próximo prompt. O processo é automático e independe do fornecedor. Cada chamada recebe um prompt novo. A integração do agente continua responsável pela política de sessão da CLI.
+
+O EvoHarness cria uma memória local ao iniciar uma sequência de tentativas de planejamento, investigação do aceite, criação ou revisão do teste, diagnóstico ou implementação. Uma nova sequência começa vazia, inclusive ao trocar de critério no fluxo guiado, reiniciar a tarefa ou passar da implementação para a revisão pelo QA. As demais etapas ainda recebem os resultados necessários pelo fluxo de validação normal.
+
+| Informação | Origem e interpretação |
+|---|---|
+| `agent_approach` e `agent_hypothesis` | Resumo e hipótese do agente em `resumo_alteracao` e `hipotese_ou_duvida`. São relatos opcionais. O EvoHarness não deduz a causa de uma falha a partir deles. |
+| `changed_files` e `referenced_files` | Até quatro caminhos do diff observado e três arquivos locais citados entre crases no relato. A existência do arquivo não comprova que o agente o leu. O diff pode ter sido revertido depois. |
+| `checks`, `confirmed_passes` e `red_check` | Até três resultados sem aprovação com identificador, código de saída e evidência abreviada, até quatro aprovações anteriores e o resultado do teste antes da implementação, quando disponível. Cada critério ainda precisa passar na validação atual. |
+| `stage`, `timeout`, `rejected_field` e `next_step` | Etapa que falhou, indicação de prazo excedido, campo rejeitado pelo planejador quando disponível e próxima verificação sugerida pelo EvoHarness. |
+
+O diagnóstico imediato e o conteúdo obrigatório têm prioridade. A memória usa apenas o espaço restante de `max_context_chars`, até 2.400 caracteres por chamada. Cada registro entra por inteiro ou fica de fora. O EvoHarness mascara valores sensíveis reconhecidos antes de abreviar textos. A memória não inclui a transcrição da sessão e não cria regras de aprendizado.
+
+```mermaid
+flowchart TD
+    A["Montar prompt da etapa com o diagnóstico atual"] --> B{"Há falha anterior na mesma sequência?"}
+    B -->|"Sim"| C["Comparar contrato, comandos, regras e arquivos citados"]
+    C --> D["Selecionar registros compatíveis que cabem no orçamento"]
+    D --> E["Enviar prompt novo ao agente"]
+    B -->|"Não"| E
+    E --> F["Validar a resposta e executar os comandos aplicáveis"]
+    F --> OBS["Extrair diagnósticos reconhecidos e contar recorrências da suíte"]
+    OBS --> G["Registrar resultado e seleção em retry_memory"]
+    G -->|"Falha com nova tentativa na etapa"| A
+    G -->|"Etapa encerrada"| H["Encerrar a memória local da etapa"]
+```
+
+Na raiz do projeto, abra `.harness/run_log.json` após a execução e procure `results[].attempts[].retry_memory`. Na execução isolada, o diário em `.harness/state/` também contém esses registros. Por exemplo, `included: [2, 1]` indica que a chamada recebeu informações das tentativas 2 e 1, nessa ordem. Consulte `observation` nas tentativas de origem para ver os dados e `chars` na tentativa atual para medir o acréscimo. Uma tentativa sem chamada ao agente pode não ter memória.
+
+O campo `scope` identifica a combinação de tarefa, critérios, comandos e revisões locais das regras e dos arquivos de contexto. Para arquivos com até 1 MiB, o EvoHarness compara o conteúdo. Acima disso, compara tamanho e data de modificação. Em `omitted`, procure `context_changed` para contexto incompatível, `duplicate` para registro repetido, `history_limit` para o limite de três registros e `budget` para falta de espaço. O arquivo de log serve para auditoria. A próxima execução usa a política de reaproveitamento descrita a seguir.
 
 ### Reaproveitamento entre execuções
 
@@ -663,6 +725,10 @@ O EvoHarness numera trechos do objetivo ou de cada critério. O agente pode resp
 
 #### Recuperação de planos inválidos
 
+Quando um dos erros recentes aponta para `deliveries[i].name`, o EvoHarness procura identificadores entre crases nos trechos numerados da tarefa. O pedido de correção pode incluir `symbol_candidates`, uma lista de até 24 pares distintos de número do trecho e nome. Cada nome deve ter até 80 caracteres e formar um identificador simples. Caminhos com barras ou pontos ficam de fora. Um nome presente em dois trechos aparece com os dois números.
+
+O agente decide quais símbolos são públicos. O EvoHarness valida o plano completo e mantém os critérios de aceite. Se as sugestões ultrapassarem `max_context_chars`, o EvoHarness as omite antes de reduzir o histórico de erros. A lista fica apenas no pedido ao agente, fora de `planning_rejection`.
+
 Quando o planejamento bloquear, confira `results[].attempts[]` em `.harness/run_log.json` ou `attempts[]` em `.harness/state/<id>.json`. Desde a versão `0.37.0`, cada rejeição de formato tem um objeto `planning_rejection`. As demais tentativas podem ter valor nulo e registros antigos podem omitir o campo.
 
 | Campo | Como interpretar |
@@ -777,8 +843,42 @@ flowchart TD
 
 O agente de implementação continua impedido de editar testes. Quando o teste JavaScript espera que uma função vazia lance uma exceção com `assert.throws` ou `assert.rejects`, o EvoHarness devolve a localização ao agente de testes antes de pedir a implementação.
 
-Na execução isolada, a partir da terceira reprovação dos mesmos casos de aceite, o EvoHarness verifica se o agente criou um único teste novo em `tests/` nessa etapa e se o produto foi alterado. A revisão exige tentativas restantes de `test_first` e indícios de que o teste verifica apenas dados locais. O adaptador reconhece casos simples em JavaScript e Python. Esse diagnóstico é heurístico. Falhas repetidas por si só mantêm a correção com o agente de implementação.
+Na execução isolada, na terceira reprovação dos mesmos casos de aceite, o EvoHarness verifica se há um único teste novo em `tests/`, uma alteração separada no produto e saldo em `test_first`. O agente de implementação continua sem permissão para editar o teste. Se o adaptador reconhecer que o teste usa apenas dados locais, o EvoHarness pede revisão diretamente ao agente de testes. Essa detecção é heurística em JavaScript e Python.
+
+Desde a versão `0.38.0`, para os demais testes elegíveis, defina `planning_agent_cmd` para obter uma investigação independente. Com o valor padrão `null`, o agente de implementação continua recebendo as falhas. Na fase `acceptance_investigation`, o planejador recebe o objetivo, o resultado do runner e trechos das alterações. O EvoHarness verifica se as citações `test_evidence` e `product_evidence` aparecem nas respectivas linhas adicionadas. O planejador cita os dois trechos antes de justificar a decisão em uma frase e indicar a origem. A atribuição da causa é uma avaliação do planejador.
+
+| Resultado em `investigation.origin` | Decisão |
+|---|---|
+| `test` | O agente de testes recebe as evidências e pode revisar apenas o teste novo. |
+| `product` | A próxima tentativa disponível recebe o diagnóstico. Se a mesma falha voltar, a etapa termina. |
+| `unknown` ou evidência inválida | A etapa termina. Confira `error_output` e os trechos antes de repetir. |
+
+Se a investigação alterar a árvore, o EvoHarness restaura a candidata e registra `investigation_scope`. Quando houver revisão, o EvoHarness segue estas etapas.
 
 1. O EvoHarness guarda a candidata e apresenta ao QA o produto anterior à implementação com o teste original. O diário marca `acceptance_review: true`.
 2. O QA pode alterar somente esse teste. O comando deve continuar igual e reproduzir uma falha funcional na base. Se a revisão falhar, o EvoHarness restaura a candidata e registra o impedimento. Confira `error_output` e o arquivo indicado no diário.
 3. O EvoHarness reaplica apenas o teste corrigido e registra `revalidation` sem chamar o modelo. Se ainda houver falha recuperável, o agente de implementação usa as tentativas restantes. A aprovação continua sujeita às validações do projeto.
+
+O adaptador de TAP, formato de relatório de testes, compara os nomes e a quantidade de ocorrências dos cenários ativos nos dois relatórios. Se um cenário desaparecer ou virar `SKIP` ou `TODO`, o EvoHarness restaura a candidata anterior e registra `agent_scope`. A comparação não comprova equivalência semântica de asserções com o mesmo nome.
+
+## Controles da candidata isolada
+
+Desde `0.39.0`, o EvoHarness verifica os arquivos novos e mede se o teste de aceite detecta a ausência de cada propriedade identificada pelo adaptador. A execução com `--isolated` aplica os controles automaticamente. A configuração do agente e o comando de aceite permanecem os mesmos.
+
+### Arquivos temporários
+
+Ao conferir o diff do agente e antes de publicar, o EvoHarness rejeita arquivos novos com sufixos `.tmp`, `.temp`, `.swp`, `.bak` ou `~`. Na raiz de `tests/`, também rejeita arquivos ocultos e arquivos `.txt` vazios. As exceções para arquivos ocultos são `.gitignore`, `.gitkeep` e `.gitattributes`. Arquivos já rastreados na base e caminhos exatos solicitados no objetivo, nos critérios ou em `allowed_paths` mantêm as regras normais de escopo.
+
+O diagnóstico `agent_scope` lista os caminhos recusados. O EvoHarness restaura a etapa e, se houver saldo, pede ao agente que entregue somente os arquivos necessários. Na publicação, uma candidata com esses resíduos fica bloqueada. Se o arquivo for uma entrega intencional, informe o caminho exato na tarefa.
+
+### Sensibilidade do teste de aceite
+
+Para solicitar um campo, identifique o proprietário no critério, por exemplo `Item.código`. O adaptador inicial cobre propriedades simples em linhas individuais terminadas com `;` dentro de `export interface Nome {` em arquivos `.ts` modificados de até 1 MiB. O adaptador preserva comentários adjacentes, acentos e campos homônimos de outras interfaces. Tipos genéricos, campos em várias linhas e outras linguagens podem ficar sem controle. Sem uma mutação aplicável, o EvoHarness mantém a validação normal. O mecanismo não detecta por si só uma propriedade que já estava ausente.
+
+1. Depois de aprovar o aceite e as verificações configuradas, o EvoHarness repete o comando do critério obrigatório em uma cópia temporária da árvore Git. Essa cópia precisa passar sem alterações.
+2. Para cada propriedade identificada, o adaptador gera uma versão sem aquele campo. O EvoHarness executa o mesmo comando em outra cópia. A remoção deve provocar uma falha funcional. As cópias são descartadas ao final de cada verificação.
+3. Se o teste continuar passando, o EvoHarness registra `weak_acceptance`, marca o critério como `INCONCLUSIVE` e informa os campos ignorados. Se houver um único teste novo elegível e saldo em `test_first`, solicita a [revisão do teste de aceite](#revisão-do-teste-de-aceite) imediatamente. O QA recebe a base anterior à implementação. A candidata preservada precisa passar novamente no aceite, na regressão e nos controles. Sem revisão elegível ou se o teste continuar fraco, não há publicação.
+4. Se a cópia original falhar ou o comando da mutação apresentar erro de execução, consulte `control_error` e corrija o ambiente ou o validador. O EvoHarness não considera esse erro uma comprovação do critério.
+5. Antes da publicação, o EvoHarness repete as verificações, inclusive para candidatas reaproveitadas. A execução pode demorar mais porque cada propriedade exige outra chamada ao runner.
+
+No diário, consulte `validation_durations_sec` na implementação e em `revalidation`. A chave `control:objetivo` mostra o tempo do comando sem alteração. A chave `mutation:objetivo:Item.código` identifica a remoção e o tempo do comando. Outros adaptadores podem fornecer `AcceptanceAdapter.mutations`, que recebe caminho relativo, conteúdo em bytes e descrição do critério e devolve pares de identificador e conteúdo alterado. O núcleo mantém a execução e a decisão de aceite.

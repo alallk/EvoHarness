@@ -182,6 +182,8 @@ class AttemptRecord:
     diff_limit: dict[str, int] | None = None
     red_check_outcome: str | None = None
     planning_rejection: dict | None = None
+    retry_memory: dict | None = None
+    restored_tree: str = ""
 
 
 @dataclass

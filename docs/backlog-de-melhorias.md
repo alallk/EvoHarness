@@ -12,9 +12,10 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-01 | Estruturar as métricas de execução | Proposta | — |
 | MEL-02 | Transformar o histórico em sugestões verificáveis | Proposta | MEL-01 para as novas análises |
 | MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
-| MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Diagnóstico entre rodadas isoladas implementado | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
+| MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Parcial · diagnóstico entre rodadas e [memória entre tentativas](#mel-043) implementados. Falta avaliar pistas entre tarefas semelhantes. | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
 | MEL-04.1 | Fatiar o contexto do agente de forma determinística | Proposta | O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente. |
 | MEL-04.2 | Explicar o bloqueio por limite de contexto | Proposta | Montagem de contexto atual |
+| MEL-04.3 | [P1 · Memória estruturada entre tentativas da mesma etapa](#mel-043) | **Implementada** | MEL-04 e registros de tentativa. Comparação com a versão `0.39.0`. |
 | MEL-05 | Configurar pausa entre tarefas em lote | Proposta | — |
 | MEL-06 | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | Parcialmente implementada | Leitor atual do Spec Kit |
 | MEL-07 | Encaminhar dúvidas bloqueantes por hook e responder no Desktop | Proposta | MEL-03.4 e MEL-03.6 para acompanhamento e notificação. MEL-04 para reaproveitar o contexto. |
@@ -32,6 +33,9 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-19 | Avaliar recuperação progressiva de falhas repetidas | **A avaliar** | Comparar com retentativas atuais e com MEL-16. |
 | MEL-21 | [P1 · Separar adaptadores de tecnologia do núcleo](#mel-21) | **Implementada** | Sem pré-requisito externo. Integração posterior com MEL-18. |
 | MEL-22 | [P1 · Recuperar planos inválidos e interromper ciclos sem progresso](#mel-22) | **Implementada** | Evidência da T009. Integrações posteriores com MEL-17 e MEL-19. |
+| MEL-23 | [P1 · Investigar falhas repetidas no teste de aceite](#mel-23) | **Implementada** | T009 e auditoria da interrupção. |
+| MEL-25 | [P0 · Preservar o progresso entre tentativas](#mel-25) | **Implementada** | MEL-04.3, MEL-09 e MEL-23 |
+| MEL-24 | [P0 · Verificar a eficácia do aceite e barrar temporários](#mel-24) | **Implementada** | Revisão da MEL-23 e validação isolada no Bomber. |
 
 <a id="mel-21"></a>
 
@@ -333,6 +337,22 @@ Na execução da T001 da entrega 002, o terminal exibiu `UNKNOWN_FAILURE`. O reg
 - A mensagem indica como ajustar `--max-context-chars` e preserva o caminho do registro de execução.
 - Um teste de regressão verifica a mensagem no terminal e confirma que o agente não é chamado nesse cenário.
 
+<a id="mel-043"></a>
+
+### MEL-04.3 · Memória estruturada entre tentativas da mesma etapa
+
+A versão `0.40.0` inclui até três falhas distintas da mesma sequência em cada prompt novo, respeitando o espaço disponível. A prioridade é P1 porque a [T009](historico-de-problemas.md#25122026--teste-da-t009-ignora-identificador-com-acento) repetiu diagnósticos e a versão anterior não preservava a sequência de abordagens relatadas. Consulte a [seleção e o descarte de evidências](fluxo-de-execucao.md#memória-entre-tentativas).
+
+| Ordem | Dependência | Decisão e evidência de aceite |
+|---|---|---|
+| M04.3-A | Registros de tentativa | Separar hipótese e abordagem de resultados observáveis, com referência à tentativa. Em `tests/test_retry_memory.py`, o resumo passou a chegar ao segundo prompt, sem a transcrição nem o valor sensível de teste. |
+| M04.3-B | M04.3-A | Descartar duplicatas, limitar a três observações e respeitar o orçamento. Os testes alteram regras, critério, comando e arquivos, conferem os motivos de descarte e mantêm a instrução final de resposta. |
+| M04.3-C | M04.3-B | Registrar a seleção em `retry_memory`. O teste de planejamento confirma que as tentativas 2 e 1 chegaram à terceira chamada e que QA e implementação começaram sem essa memória. O aceite permanece obrigatório. |
+
+Em 26/12/2026, duas cópias do mesmo commit usaram o mesmo script de agente local e o mesmo comando de aceite. As duas tiveram duas falhas e aprovação na terceira chamada. O último prompt tinha 2.521 caracteres em `0.39.0` e 3.315 em `0.40.0`. Na versão nova, a memória acrescentou 450 caracteres na segunda chamada e 743 na terceira. A orientação sobre arquivos citados também mudou. O script produziu a mesma sequência por construção. A comparação comprova o transporte das evidências e mede o custo em caracteres. O impacto sobre o número de chamadas de um modelo real ainda precisa ser medido.
+
+A regressão da CLI passou nos 613 casos coletados no início da execução. Os 43 testes finais de memória, planejamento e contexto incluíram dois casos novos, totalizando 615 testes distintos. A instalação local retornou `evoharness 0.40.0`. Fora do repositório, a conferência dos quatro módulos instalados e a execução de `evoharness audit` confirmaram a atualização.
+
 ## MEL-05 · Configurar pausa entre tarefas em lote
 
 **Objetivo.** Espaçar o início de tarefas consecutivas para reduzir a chance de atingir o limite de requisições simultâneas do provedor. A motivação é uma retentativa do agente que recebeu `max_parallel_requests`, com limite de 4 e nenhuma vaga disponível. A pausa pode ajudar quando requisições ainda estão ativas no provedor e continua sujeita à concorrência de outros clientes que usam a mesma chave.
@@ -589,5 +609,72 @@ O escopo é a rejeição de formato do plano, registrada como `planning_format`.
 | MEL-22.3 | MEL-22.2 | Mostrar exemplos completos de plano indivisível e dividido, incluindo `deliveries` e os valores válidos de `kind`. No reparo, indicar os erros recentes sem perder as restrições originais. Verificar que os exemplos passam pelo validador e que omissões, campos indevidos e referências inventadas continuam rejeitados. | Concluída em 24/12/2026. Três testes reproduziram lacunas no prompt e na leitura do plano externo. Passaram 47 casos, incluindo planos anteriores e o reparo com dois erros distintos. |
 | MEL-22.4 | MEL-22.2 e MEL-22.3 | Detectar repetição sem progresso na mesma tarefa e fase. Testar repetição simples, alternância, recuperação com plano válido e mudança real de evidência. Respeitar orçamentos menores e demonstrar que duas falhas seguidas de sucesso não causam bloqueio prematuro. | Concluída em 24/12/2026. Comparamos dois, três e quatro ciclos. Três preservam a recuperação após duas rejeições e bloqueiam a alternância idêntica na sexta chamada. Seis regressões falharam antes da correção e passaram depois. |
 | MEL-22.5 | MEL-22.4 | Executar a regressão da CLI e comparar com a T009 em cópia isolada da mesma base. Registrar modelo, chamadas, duração, motivo de parada e fases. Verificar que uma saída inválida nunca libera a implementação e que o projeto original permanece intacto. | Concluída em 24/12/2026. Passaram 578 testes da CLI. Os dois [ensaios reais](plano-de-validacao-modelos-locais.md#mel-22-no-bomber) obtiveram o mesmo plano válido em duas chamadas cada. O Bomber original permaneceu intacto. |
+| MEL-22.6 | MEL-22.5 | Destacar pares de trecho e nome após erro em `deliveries[i].name`. Preservar a validação, os diagnósticos e o orçamento de contexto. | Implementada em 24/12/2026 na versão `0.37.1`. Com os 21 trechos do [diário da T009](historico-de-problemas.md#t009-no-bomber-em-24122026), o reparo indicou os quatro símbolos e o plano passou na segunda chamada simulada. Passaram os 580 testes da CLI em cinco grupos. O ensaio simulado também passou com a instalação local `0.37.1`. A recuperação com o modelo real permanece por verificar. |
 
 **Conclusão em 24/12/2026.** Com orçamento de 150 chamadas, a CLI instalada bloqueou o ciclo simulado na sexta chamada com `PLANNING_CYCLE`. No cenário recuperável, duas rejeições e um plano válido levaram à criação do teste e depois à implementação. Os dois ensaios reais recuperaram o planejamento da T009. A aprovação do produto permanece condicionada aos testes de aceite e à regressão. Consulte a [evidência de validação](cobertura-cli.md#mel-22).
+
+<a id="mel-23"></a>
+
+## MEL-23 · Investigar falhas repetidas no teste de aceite
+
+A versão `0.38.0` limita o retrabalho após a terceira falha igual em um teste novo elegível. A [T009](historico-de-problemas.md#25122026--teste-da-t009-ignora-identificador-com-acento) acumulou 15 falhas de aceite. Consulte o [fluxo e suas condições](fluxo-de-execucao.md#revisão-do-teste-de-aceite).
+
+| Ordem | Dependência | Decisão e evidência de aceite |
+|---|---|---|
+| MEL-23.1 | Nenhuma | Corrigir a auditoria. `test_interrupted_audit_never_reports_clean` reproduziu a recomendação incorreta e confirmou a contagem de interrupções. |
+| MEL-23.2 | Contador de ocorrências existente | Investigar com o planejador configurado. Em `tests/test_acceptance_recovery.py`, os casos `reader`, `uncertain`, `scope` e `product` cobrem revisão, rejeição de citações, restauração e encerramento do ciclo. |
+| MEL-23.3 | MEL-23.2 | Preservar os cenários TAP e revalidar. O caso `removed` reproduziu a aprovação indevida ao excluir um cenário e confirmou o bloqueio após a correção. A T009 passou pelos 30 testes de aceite e pelos 123 testes da suíte com os arquivos corrigidos reaplicados em etapas separadas. |
+
+Em 25/12/2026, passaram os 584 testes coletados no início da regressão da CLI. A execução final de `tests/test_acceptance_recovery.py` e `tests/test_tap_acceptance.py` aprovou 40 casos, incluindo os dez adicionados durante a regressão. Os totais têm casos em comum. Fora do repositório, `evoharness --version` confirmou `0.38.0` e `evoharness audit` confirmou a aprovação da T009. A chamada direta ao Qwen local identificou o erro de leitura e forneceu citações verificadas pelo núcleo. Consulte os [ensaios da T009](historico-de-problemas.md#25122026--teste-da-t009-ignora-identificador-com-acento).
+
+<a id="mel-24"></a>
+
+## MEL-24 · Verificar a eficácia do aceite e barrar temporários
+
+O EvoHarness `0.39.0` bloqueia a publicação quando um teste passa mesmo sem um campo exigido que o adaptador consegue remover. A prioridade é P0 porque o [aceite da T009](historico-de-problemas.md#25122026--teste-da-t009-ignora-identificador-com-acento) deixou passar 10 das 18 remoções e a entrega incluiu três arquivos extras. Os [controles da candidata isolada](fluxo-de-execucao.md#controles-da-candidata-isolada) descrevem os limites da detecção.
+
+| Ordem | Dependência | Resultado e validação |
+|---|---|---|
+| MEL-24.1 | Nenhuma | O diff rejeita temporários novos não solicitados antes do aceite e da publicação. Os cenários `sidecars` e `product_tmp` impedem o commit, e o teste de caminhos preserva arquivos existentes e pedidos explícitos. |
+| MEL-24.2 | Cópias Git de validação | O adaptador TypeScript fornece remoções individuais. O núcleo distingue falha funcional, erro de execução e aceite fraco. Os testes incluem acento, comentários, estrutura aninhada e preservação da codificação. |
+| MEL-24.3 | MEL-24.2 e MEL-23 | O QA revisa apenas o teste elegível. O cenário `weak` impede publicação quando a revisão continua fraca. O cenário `repair` e a cópia isolada da T009 confirmaram a revalidação sem outra implementação. O teste revisado da T009 detectou 18 de 18 remoções. |
+
+Em 26/12/2026, os quatro grupos da regressão da CLI aprovaram os 602 casos coletados. A rodada final de `tests/test_mutation_controls.py` e `tests/test_telemetry.py` aprovou 14 casos, incluindo dois novos, totalizando 604 casos distintos. O adaptador de exemplo preservou a aprovação do primeiro critério ao detectar uma falha de sensibilidade no segundo. Após reinstalar o pacote, confirmei `evoharness 0.39.0`, comparei seis módulos instalados com os arquivos do repositório e executei `evoharness audit` na cópia da T009.
+
+<a id="mel-25"></a>
+## MEL-25 · Preservar o progresso entre tentativas
+
+### Revisão anterior à mudança de 26/12/2026
+
+O objetivo é entregar a tarefa com evidência de todos os critérios, preservar avanços verificáveis e reduzir repetição. A revisão considera a CLI em `0.40.0`, os testes relacionados e a execução `20261226T123905643238Z-ed5f400f42674e0784c41404f93c850d`. Os itens propostos continuam pendentes. A revisão não mede a cobertura da MEL-13 nem o Desktop.
+
+| Itens | Conferência e limite observado |
+| --- | --- |
+| MEL-04 e MEL-04.3 | `core/retry_memory.py` limita a memória à etapa e ao contexto válido. A tentativa 36 recebeu 35 e 34, mas a observação da 35 perdeu o erro da suíte. |
+| MEL-06, MEL-09 e MEL-11 | `tests/test_source.py`, `test_isolated.py` e `test_decomposition.py` verificam fonte, etapas e critérios. O reparo podia substituir uma implementação com aceite aprovado por outra reprovada. |
+| MEL-14, MEL-18 e MEL-21 | Os contratos, leitores e adaptadores têm verificações em `test_contract_validation.py` e `test_mel21_*.py`. A identificação de falhas de aceite não resolvia a repetição de erros de compilação na suíte. |
+| MEL-16 | `core/candidates.py` e `test_candidate_reuse.py` tratam de execuções anteriores. A T010 desativou esse recurso. O retrocesso ocorreu na mesma execução. |
+| MEL-20 e MEL-22 | `test_profiles.py` e `test_planning_recovery.py` cobrem papéis e planos inválidos. O plano da T010 passou na terceira tentativa. |
+| MEL-23 e MEL-24 | A investigação ocorreu na 20ª tentativa. A repetição na 36ª encerrou a etapa com a versão pior. Na cópia corrigida, 9 de 12 mutações sobreviveram. Bloquear o aceite fraco continua necessário. |
+
+A evidência demonstra regressão entre candidatas. Sem uma comparação controlada entre versões com o mesmo modelo, não é possível atribuir ao uso de memória uma piora no tempo ou na taxa de sucesso.
+
+### Ordem de entrega
+
+| Tarefa | Prioridade e dependência | Resultado exigido e teste |
+| --- | --- | --- |
+| MEL-25.1 | P0 · nenhuma | Registrar o diagnóstico específico e mascarado em `test_suite_memory`. Passou na versão `0.41.0`. |
+| MEL-25.2 | P0 · nenhuma | Detectar a perda de aceite e preservar a árvore anterior em `test_restore_verified_progress`. Passou na versão `0.41.0`. |
+| MEL-25.3 | P0 · 25.2 | Retomar a correção sobre a árvore recuperada e exigir nova validação em `test_retry_after_regression`. Passou na versão `0.41.0`. |
+| MEL-25.4 | P1 · 25.1 | Agrupar o mesmo erro em árvores distintas e separar causas diferentes em `test_suite_cycle_across_trees`. Passou na versão `0.41.0`. |
+| MEL-25.5 | P1 · 25.3 | Informar diferenças de declaração sem liberar alterações indevidas em `test_scope_feedback_after_rollback`. Passou na versão `0.41.0`. |
+
+### Evidência da MEL-25
+
+Os seis casos iniciais de `tests/test_progress_recovery.py` falharam antes da mudança. Depois passaram também as verificações de critérios independentes, `fast_check` e retomada pelo diário. O teste guiado verificou o checkpoint e a publicação somente após a correção. A variante `reviewed` simula a origem da evidência no diário e o cenário `reader` confere a marca gerada pelo fluxo de revisão do QA.
+
+Ao comparar as evidências gravadas da T010 em ordem, o EvoHarness detectou perda de aceite nas tentativas 7, 12, 19 e 36. Para a 36ª selecionou a 35ª. As nove falhas de suíte formaram grupos de uma, três e cinco ocorrências. Com os dados das tentativas 35 e 34 e espaço disponível, a reconstrução do bloco de memória passou de 617 para 805 caracteres e incluiu `TS2308` com o símbolo `ChargeVariant`. O custo adicional pode deixar menos espaço para registros anteriores. O limite da memória continua em 2.400 caracteres e o contexto obrigatório tem prioridade.
+
+A simulação utiliza as decisões históricas do agente. A redução de tentativas, tempo e divergências depende de uma nova comparação controlada. Veja o [registro da ocorrência](historico-de-problemas.md#recorrência-na-t010-em-26122026) e o [fluxo de recuperação](fluxo-de-execucao.md#recuperação-de-progresso).
+
+A suíte de referência passou em 615 casos antes da implementação. A regressão seguinte passou em 624 casos. O novo cenário de revisão pelo QA elevou a coleta a 625 casos distintos. Na conferência final, passaram os 26 casos focados em recuperação, retomada e memória e os 21 de referências da documentação. As contagens dos recortes se sobrepõem à suíte.

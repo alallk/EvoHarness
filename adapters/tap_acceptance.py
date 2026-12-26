@@ -1,5 +1,6 @@
 """Normaliza a saída TAP de um runner em aprovação, asserção ou erro."""
 
+from collections import Counter
 import argparse
 import re
 import subprocess
@@ -114,3 +115,15 @@ def failure_identity(output: str) -> tuple[str, ...]:
     if not re.search(r"(?m)^\s*TAP version \d+", output):
         return ()
     return tuple(sorted(re.findall(r"(?m)^[ \t]*not ok \d+ - ([^\r\n]+)", output)))
+
+
+def preserves_cases(original: str, reviewed: str) -> bool:
+    """Exige os mesmos nomes e multiplicidades, sem trocar um caso ativo por SKIP ou TODO."""
+    if not re.search(r"(?m)^TAP version \d+", original):
+        return True
+
+    def cases(output):
+        names = re.findall(r"(?m)^[ \t]*(?:not )?ok \d+ - ([^\r\n]+)", output)
+        return Counter(name for name in names if not re.search(r"\s+#\s*(?:skip|todo)\b", name, re.I))
+
+    return cases(original) <= cases(reviewed)
