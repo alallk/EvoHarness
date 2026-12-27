@@ -81,6 +81,12 @@ Antes de criar a worktree isolada, a CLI verifica se a árvore de trabalho do Gi
 
 ### Proteção do checkout principal
 
+Na versão `0.42.0`, o EvoHarness valida a representação que o Git produz na worktree isolada. Antes da validação final, ele recria os arquivos regulares alterados a partir da árvore candidata usando um índice temporário. Isso aplica as regras locais do Git, inclusive a conversão entre LF e CRLF. O diário em `.harness/state/` lista em `checkout_changed` os caminhos cujos bytes mudaram. Se o aceite passar apenas antes da conversão, o EvoHarness bloqueia a integração. Verifique a saída do runner e a formatação dos caminhos indicados. A conversão por si só não prova a causa da falha.
+
+O campo `checkout_hashes` registra os arquivos da entrega antes da marcação do checklist. O EvoHarness compara esses dados com a worktree validada e com o checkout principal após o avanço da branch. Essa comparação também protege a retomada de uma integração com o registro disponível. Os comandos continuam isolados. A verificação cobre os caminhos alterados e a configuração local do Git. Ela não reproduz todas as plataformas nem detecta por si só diferenças de dependências entre ambientes.
+
+Se os bytes divergirem depois da integração, o commit e a marcação que ele contém podem já estar na branch. O EvoHarness bloqueia a conclusão, mantém a worktree e preserva o checkout principal. Confira o diário e `git status`. Revise alterações locais e filtros do Git antes de usar `evoharness run --resume ID` na raiz do projeto. A retomada só conclui quando a conferência passa.
+
 Ao montar o prompt da execução isolada, o EvoHarness usa a cópia da worktree para arquivos de regras que pertencem ao repositório, inclusive quando `rules_files` contém caminhos absolutos.
 
 Antes e depois de cada comando do agente ou de validação, o EvoHarness confere a branch, o commit e as alterações que o Git reporta no checkout principal. Durante uma tarefa Spec Kit, também confere o conteúdo do checklist original, inclusive quando uma tarefa anterior do mesmo lote já marcou um item. Há uma nova conferência antes da integração.
@@ -253,12 +259,14 @@ flowchart TD
     RV -->|"Aceites aprovados"| PUB
     RV -->|"Timeout ou falha"| RP["Manter a execução parcial"]
     L -->|"Falha com tentativas esgotadas"| M["Registrar reprovação"]
-    K -->|"Execução isolada"| PUB["Conferir arquivos, revalidar a candidata e os controles e coletar revisão humana quando exigida"]
+    K -->|"Execução isolada"| PUB["Conferir escopo, materializar arquivos pelo Git, revalidar comandos e controles e colher revisão humana quando exigida"]
     PUB -->|"Temporário novo não solicitado ou controle reprovado"| J
     PUB -->|"Aprovada com Spec Kit"| MARK["Marcar somente a tarefa aprovada na worktree"]
     MARK --> INTEGRATE["Criar commit das mudanças e integrar por fast-forward"]
     PUB -->|"Aprovada sem Spec Kit"| INTEGRATE
-    INTEGRATE -->|"Integração concluída"| N["Registrar progresso da tarefa"]
+    INTEGRATE -->|"Integração concluída"| BYTES{"Arquivos integrados conferem com checkout_hashes?"}
+    BYTES -->|"Sim"| N["Registrar progresso da tarefa"]
+    BYTES -->|"Não"| J
     INTEGRATE -->|"Falha"| J
     PUB -->|"Timeout ao revalidar"| CP
     PUB -->|"Publicação bloqueada"| J
@@ -458,6 +466,8 @@ Quando a lista `arquivos_alterados` diverge do Git, confira os caminhos ausentes
 
 ### Memória entre tentativas
 
+Quando o agente altera um arquivo de implementação incluído no contexto e o runner encontra uma falha em `acceptance` ou `verify_suite`, o EvoHarness pode vincular a nova observação à versão avaliada. O diário registra essa referência em `observation_scope`. As entradas antigas continuam ligadas às suas próprias versões. Mudanças posteriores de conteúdo, regras, comandos ou requisitos continuam invalidando registros incompatíveis. A exceção para a própria edição não se aplica aos testes e documentos protegidos.
+
 Desde a versão `0.40.0`, o EvoHarness pode incluir até três falhas distintas da mesma etapa no próximo prompt. O processo é automático e independe do fornecedor. Cada chamada recebe um prompt novo. A integração do agente continua responsável pela política de sessão da CLI.
 
 O EvoHarness cria uma memória local ao iniciar uma sequência de tentativas de planejamento, investigação do aceite, criação ou revisão do teste, diagnóstico ou implementação. Uma nova sequência começa vazia, inclusive ao trocar de critério no fluxo guiado, reiniciar a tarefa ou passar da implementação para a revisão pelo QA. As demais etapas ainda recebem os resultados necessários pelo fluxo de validação normal.
@@ -479,8 +489,9 @@ flowchart TD
     D --> E["Enviar prompt novo ao agente"]
     B -->|"Não"| E
     E --> F["Validar a resposta e executar os comandos aplicáveis"]
-    F --> OBS["Extrair diagnósticos reconhecidos e contar recorrências da suíte"]
-    OBS --> G["Registrar resultado e seleção em retry_memory"]
+    F --> OBS["Extrair diagnósticos e contar recorrências da suíte"]
+    OBS --> SCOPE["Vincular a observação à edição de implementação avaliada quando compatível"]
+    SCOPE --> G["Registrar resultado e seleção em retry_memory"]
     G -->|"Falha com nova tentativa na etapa"| A
     G -->|"Etapa encerrada"| H["Encerrar a memória local da etapa"]
 ```

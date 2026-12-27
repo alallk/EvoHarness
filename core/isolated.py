@@ -11,6 +11,7 @@ from fnmatch import fnmatchcase
 from getpass import getuser
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from adapters.protected_paths import PROTECTED_DIRECTORIES
@@ -34,6 +35,45 @@ def git(repo: Path, *args: str) -> str:
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"Falha em git {args[0]}.")
     return result.stdout
+
+
+def _checkout_hashes(root, paths):
+    hashes = {}
+    for name in paths:
+        path = root / name
+        if not path.is_relative_to(root) or ".." in path.parts or path.parent.resolve() != path.parent:
+            raise ValueError("Invalid checkout path.")
+        if path.is_symlink():
+            hashes[name] = "link:" + str(path.readlink())
+        elif path.is_file():
+            with path.open("rb") as stream:
+                digest = sha256()
+                for chunk in iter(lambda: stream.read(65536), b""):
+                    digest.update(chunk)
+                hashes[name] = digest.hexdigest()
+        else:
+            hashes[name] = None
+    return hashes
+
+
+def _prepare_checkout(verifier, root, tree, paths):
+    before = _checkout_hashes(root, paths)
+    files = [name for name, value in before.items() if value and not value.startswith("link:")]
+    if files:
+        # Índice novo evita que o Git reutilize o stat dos arquivos escritos pelo agente.
+        with TemporaryDirectory() as directory:
+            index = Path(directory) / "index"
+            verifier.git_output("read-tree", tree, index=index)
+            verifier.git_output("checkout-index", "--force", "-z", "--stdin", index=index,
+                                path_input="\0".join(files) + "\0")
+    after = _checkout_hashes(root, paths)
+    return after, [name for name in paths if before[name] != after[name]]
+
+
+def _verify_checkout(root, expected):
+    if expected and _checkout_hashes(root, expected) != expected:
+        raise ValueError(tr("O checkout divergiu dos arquivos validados. Revise os arquivos antes de retomar.",
+                            "The checkout differs from the validated files. Review them before resuming."))
 
 
 class DirtyWorktreeError(ValueError):
@@ -189,9 +229,10 @@ class IsolatedLoop(OrchestratorLoop):
             )))
 
         def blocked(result: TaskResult, reason: str) -> TaskResult:
+            result = replace(result, status="BLOCKED", diagnosis=reason)
             record(state["transition"], blocked=True, reason=reason, result=asdict(result))
             publish_status(tr("Bloqueada", "Blocked"), reason, tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree."), str(journal))
-            return replace(result, status="BLOCKED", diagnosis=reason)
+            return result
 
         def check_checkout() -> None:
             changes = []
@@ -387,7 +428,15 @@ class IsolatedLoop(OrchestratorLoop):
             artifacts = unexpected_artifacts(task, worker.verifier, base, paths)
             if artifacts:
                 raise ValueError("Arquivos temporários não solicitados: " + ", ".join(artifacts))
+            hashes, converted = _prepare_checkout(worker.verifier, worktree, expected_tree, paths)
+            record("validating_checkout", checkout_hashes=hashes, checkout_changed=converted)
             verification = worker._run_validation_stages(isolated_task)
+            if converted and not verification.passed:
+                verification.error = tr(
+                    f"Falha após checkout do Git. Confira a formatação de {converted}. ",
+                    f"Failure after Git checkout. Check formatting of {converted}. ",
+                ) + verification.error
+            _verify_checkout(worktree, hashes)
             check_sensitivity(worktree, worker.verifier, worker.command_guard, isolated_task,
                               expected_tree, paths, verification, report=self._report)
             if verification.failed_stage in {"weak_acceptance", "control_error"}:
@@ -458,10 +507,17 @@ class IsolatedLoop(OrchestratorLoop):
                 not task_source.is_file() or sha256(task_source.read_bytes()).hexdigest() != source_digest
             ):
                 raise ValueError(tr("A fonte da tarefa mudou durante a execução.", "The task source changed during execution."))
-            record("integrating", candidate=candidate, files=paths, publication=publication)
+            _verify_checkout(worktree, hashes)
+            result = replace(
+                result, criteria_results=verification.criteria,
+                contract=replace(task, criteria=isolated_task.criteria, acceptance_cmd=isolated_task.acceptance_cmd),
+            )
+            record("integrating", candidate=candidate, files=paths, publication=publication,
+                   result=asdict(result), validated_diagnosis=redact_fields(result.diagnosis))
             if candidate != base:
                 self._report(self._activity(task.id, tr("Integrando no checkout principal", "Integrating into the original checkout")))
                 git(repo, "merge", "--ff-only", candidate)
+            _verify_checkout(repo, hashes)
             self.expected_head = candidate
             record("updating_source")
             if self.publish_source or self.on_task_passed:
@@ -470,10 +526,6 @@ class IsolatedLoop(OrchestratorLoop):
                 self.publish_source(task, publication)
             elif self.on_task_passed:
                 self.on_task_passed(task)
-            result = replace(
-                result, criteria_results=verification.criteria,
-                contract=replace(task, criteria=isolated_task.criteria, acceptance_cmd=isolated_task.acceptance_cmd),
-            )
             record("cleaning", result=asdict(result))
             self._report(self._activity(task.id, tr("Removendo a worktree concluída", "Removing the completed worktree")))
             git(repo, "worktree", "remove", str(worktree))
@@ -491,7 +543,7 @@ class IsolatedLoop(OrchestratorLoop):
             return interrupted
         except OriginalCheckoutChanged as error:
             return checkout_blocked(error, result)
-        except (ValueError, RuntimeError) as error:
+        except (ValueError, RuntimeError, OSError) as error:
             return blocked(result, str(error))
 
         record("completed")
@@ -572,12 +624,16 @@ def resume_execution(
         if git(repo, "rev-parse", f"refs/heads/{branch}").strip() != candidate:
             raise ValueError("A branch da tarefa divergiu do candidato validado.")
         git(repo, "merge", "--ff-only", candidate)
+    _verify_checkout(repo, state.get("checkout_hashes"))
     if progress:
         progress.recover_publication(state["task"]["id"], publication)
     if worktree.exists():
         git(repo, "worktree", "remove", str(worktree))
     if git(repo, "branch", "--list", branch).strip():
         git(repo, "branch", "-d", branch)
+    if "validated_diagnosis" in state and state.get("blocked"):
+        state["result"].update(status="PASSED", diagnosis=state["validated_diagnosis"])
+        state.pop("reason", None)
     state.update(transition="completed", blocked=False)
     write_snapshot(journal, json.dumps(state, ensure_ascii=False, indent=2))
     print(execution_status(

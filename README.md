@@ -297,6 +297,8 @@ Veja todas as opções em `evoharness run --help` ou consulte o [exemplo de conf
 
 ## Ver logs e melhorar as próximas rodadas
 
+Desde `0.42.0`, a execução isolada aplica as conversões do Git antes da validação final e confere os arquivos alterados após integrar. Consulte a [proteção do checkout principal](docs/fluxo-de-execucao.md#proteção-do-checkout-principal). A memória também pode preservar a falha observada após a edição do próprio arquivo de implementação.
+
 Na versão `0.41.0`, se uma tentativa isolada perder aprovações obrigatórias sem ganhar nenhuma, o EvoHarness restaura a implementação anterior para os mesmos critérios e comandos. O campo `restored_tree` identifica a árvore recuperada. A tarefa continua pendente até passar pelas validações. A opção `--no-reuse-candidate` só afeta o reaproveitamento entre execuções. Consulte a [recuperação de progresso](docs/fluxo-de-execucao.md#recuperação-de-progresso).
 
 Desde `0.40.0`, o EvoHarness inclui no prompt novo até três falhas distintas da mesma etapa, quando há espaço. Consulte `retry_memory` em `.harness/run_log.json` para identificar as tentativas usadas, as evidências do runner e as hipóteses do agente. Veja [memória entre tentativas](docs/fluxo-de-execucao.md#memória-entre-tentativas).
@@ -319,6 +321,8 @@ Para analisar o que falhou e gerar `.harness/improvements.md`:
 evoharness audit
 evoharness audit --run-log ".harness/runs/NOME-DO-LOG.json"
 ```
+
+Na raiz do projeto, execute `evoharness audit` para investigar uma etapa de escrita de testes demorada. Em `.harness/improvements.md`, procure `test_first`. Cada tentativa mostra a duração total, o tempo da chamada ao agente e a soma dos tempos de validação registrados. O traço indica ausência de medição. A diferença pode incluir operações do Git e preparação do contexto.
 
 A auditoria padrão usa o próprio log. Use `audit --use-llm` se quiser que o agente configurado também analise os resultados.
 

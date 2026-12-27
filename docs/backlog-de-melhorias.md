@@ -34,6 +34,7 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-21 | [P1 · Separar adaptadores de tecnologia do núcleo](#mel-21) | **Implementada** | Sem pré-requisito externo. Integração posterior com MEL-18. |
 | MEL-22 | [P1 · Recuperar planos inválidos e interromper ciclos sem progresso](#mel-22) | **Implementada** | Evidência da T009. Integrações posteriores com MEL-17 e MEL-19. |
 | MEL-23 | [P1 · Investigar falhas repetidas no teste de aceite](#mel-23) | **Implementada** | T009 e auditoria da interrupção. |
+| MEL-26 | [P0 · Validar o checkout e explicar o tempo do aceite](#mel-26) | **Implementada** | MEL-25 |
 | MEL-25 | [P0 · Preservar o progresso entre tentativas](#mel-25) | **Implementada** | MEL-04.3, MEL-09 e MEL-23 |
 | MEL-24 | [P0 · Verificar a eficácia do aceite e barrar temporários](#mel-24) | **Implementada** | Revisão da MEL-23 e validação isolada no Bomber. |
 
@@ -678,3 +679,17 @@ Ao comparar as evidências gravadas da T010 em ordem, o EvoHarness detectou perd
 A simulação utiliza as decisões históricas do agente. A redução de tentativas, tempo e divergências depende de uma nova comparação controlada. Veja o [registro da ocorrência](historico-de-problemas.md#recorrência-na-t010-em-26122026) e o [fluxo de recuperação](fluxo-de-execucao.md#recuperação-de-progresso).
 
 A suíte de referência passou em 615 casos antes da implementação. A regressão seguinte passou em 624 casos. O novo cenário de revisão pelo QA elevou a coleta a 625 casos distintos. Na conferência final, passaram os 26 casos focados em recuperação, retomada e memória e os 21 de referências da documentação. As contagens dos recortes se sobrepõem à suíte.
+
+<a id="mel-26"></a>
+## MEL-26 · Validar o checkout e explicar o tempo do aceite
+
+A T010 de 27/12/2026 passou no isolamento e falhou após a integração. O Git converteu as quebras de linha. A memória descartou o diagnóstico de uma edição própria. O relatório não separava a espera pelo agente do tempo de validação.
+
+| Ordem | Prioridade e dependência | Resultado verificável |
+| --- | --- | --- |
+| MEL-26.1 | P0 · nenhuma | Testar a representação do Git antes de integrar. Bloquear o aceite sensível a CRLF e aceitar o portátil. Validação aprovada em `test_checkout_validation[fragile]` e `test_checkout_validation[portable]`. |
+| MEL-26.2 | P0 · 26.1 | Comparar os arquivos integrados com os validados e impedir a conclusão e a retomada indevida se divergirem. Validação aprovada em `test_checkout_validation[diverged]`. |
+| MEL-26.3 | P1 · nenhuma | Manter a observação da própria edição validada e descartá-la após mudança externa. Validação aprovada em `test_memory_after_own_edit`. |
+| MEL-26.4 | P1 · nenhuma | Separar tempo total, agente e validação de `test_first` na auditoria local. Validação aprovada em `test_authoring_time`. |
+
+Os cinco casos de `tests/test_checkout_validation.py` falharam na versão anterior. A regressão da CLI passou em 630 casos. A conferência final de recuperação, integração, memória, auditoria e referências passou em 48 casos. O teste de retomada também comprovou que o diário só recupera o resultado aprovado após a conferência dos bytes. No Bomber, a correção do teste em `daf4437` passou com LF e CRLF e detectou a retirada de um membro da união. O relatório da execução real atribui 1.260,339 dos 1.262,647 segundos da escrita do teste à chamada do agente. A causa interna dessa espera permanece desconhecida. Veja a [ocorrência da T010](historico-de-problemas.md#27122026--t010-aprovada-na-execução-isolada-falha-no-checkout-com-crlf).

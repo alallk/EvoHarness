@@ -82,6 +82,7 @@ context_files: []
 # Mudanças detectadas no checkout principal durante comandos isolados bloqueiam o lote.
 # Se a árvore Git estiver suja, a CLI lista os caminhos que bloqueiam a execução isolada.
 # Em modo isolado com Spec Kit, o commit inclui a marcação da tarefa aprovada.
+# Valida os arquivos materializados pelo Git e confere os bytes integrados.
 isolated: true
 non_interactive: false
 # O EvoHarness mede a alteração completa no Git. Cada substituição soma remoção e adição.

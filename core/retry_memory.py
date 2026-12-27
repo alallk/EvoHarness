@@ -75,15 +75,19 @@ class RetryMemory:
         self.trace = {}
         self.discarded = {}
 
-    def _scope(self):
+    def _scope(self, *, prior_edits=None):
         task, cfg = self.task, self.config
-        files = [(str(p), _revision(self.root, p)) for p in (*cfg.rules_files, *task.context_files)]
+        files = [(str(p), _revision(self.root, p)) for p in cfg.rules_files]
+        for name in task.context_files:
+            revision = self.before[name] if prior_edits and name in prior_edits else _revision(self.root, name)
+            files.append((str(name), revision))
         contract = [task.id, task.objective, task.constraints, task.allowed_paths, task.acceptance_cmd,
                     [asdict(c) for c in task.acceptance_criteria()], cfg.fast_check, cfg.verify_suite, files]
         return sha256(json.dumps(contract, default=str, sort_keys=True).encode()).hexdigest()
 
     def prepare(self, prompt: str) -> str:
-        scope = self._scope()
+        self.before = {p: _revision(self.root, p) for p in self.task.context_files}
+        scope = self._scope(prior_edits=self.before)
         trace = self.trace = {"phase": self.phase, "scope": scope, "included": [],
                               "omitted": self.discarded, "chars": 0}
         self.discarded = {}
@@ -157,10 +161,18 @@ class RetryMemory:
         if checks:
             note["checks"] = checks
         self.trace["observation"] = note
-        history = [(attempt.attempt, self.trace["scope"], references, note)]
+        scope = self.trace["scope"]
+        if self.phase == "implementation" and stage in {"acceptance", "verify_suite"} and changed:
+            edits = {name for name in self.before if Path(name).as_posix() in changed
+                     and name not in self.task.protected_files
+                     and not set(Path(name).parts) & {"tests", "specs", ".specs", ".specify"}}
+            if edits and self._scope(prior_edits=edits) == scope:
+                scope = self._scope()
+                self.trace["observation_scope"] = scope
+        history = [(attempt.attempt, scope, references, note)]
         for entry in self.history:
             number, scope, _, prior = entry
-            if scope == self.trace["scope"] and prior == note:
+            if scope == history[0][1] and prior == note:
                 self.discarded[str(number)] = "duplicate"
             elif len(history) >= 3:
                 self.discarded[str(number)] = "history_limit"

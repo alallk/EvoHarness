@@ -248,6 +248,21 @@ class HarnessAuditor:
         else:
             lines.append(tr("- Nenhum atrito registrado.", "- No issues recorded."))
 
+        for result in log_data.get("results", []):
+            for attempt in result.get("attempts", []):
+                if attempt.get("phase") != "test_first":
+                    continue
+                durations = attempt.get("validation_durations_sec") or {}
+                validation = sum(durations.values()) if durations else None
+                def seconds(value):
+                    return f"{value:.3f}s" if isinstance(value, (float, int)) else "—"
+                lines.append(
+                    f"- {result.get('task_id')} / test_first #{attempt.get('attempt', '?')} · "
+                    f"total {seconds(attempt.get('duration_sec'))} · "
+                    f"{tr('agente', 'agent')} {seconds(attempt.get('agent_duration_sec'))} · "
+                    f"{tr('validação', 'validation')} {seconds(validation)}"
+                )
+
         lines.extend(["", tr("## Ações Recomendadas", "## Recommended actions"), *recommendations, ""])
 
         out_path = self.repo_path / output_rel_path
