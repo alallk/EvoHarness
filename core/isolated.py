@@ -361,6 +361,10 @@ class IsolatedLoop(OrchestratorLoop):
                     worker.previous_feedback = {}
                     save_execution_plan()
                     worker.reused_commands = candidate.commands
+                    worker.reused_acceptance = {
+                        key: (state["base"], red_tree) for key, red_tree in candidate.tests.items()
+                        if key in candidate.commands
+                    }
                     if task.id in candidate.commands:
                         isolated_task.acceptance_cmd = candidate.commands[task.id]
                     self._report(self._activity(task.id, tr(
@@ -701,7 +705,13 @@ def _resume_partial(
     if git(worktree, "symbolic-ref", "--short", "HEAD").strip() != f"evoharness/{execution_id}":
         raise ValueError("A branch da tarefa divergiu do checkpoint registrado.")
     checkpoint = state["checkpoint"]
-    if continue_implementation:
+    last = (state.get("attempts") or [{}])[-1]
+    retry_review = (
+        state.get("phase") == "test_first" and last.get("phase") == "revalidation"
+        and last.get("acceptance_review") and last.get("stage_failed") == "agent_scope"
+        and last.get("tree") == checkpoint
+    )
+    if continue_implementation or retry_review:
         current = state.get("attempts", [])[-1:]
         current_id = current[0].get("task_id") if current else None
         candidates = [
@@ -714,6 +724,8 @@ def _resume_partial(
             or (not config.decompose and (task.acceptance_cmd or task.source_format != "speckit")) or not candidates
         ):
             raise ValueError("Falta uma candidata com falha de validação registrada para continuar a implementação.")
+        if retry_review and candidates[-1]["tree"] != checkpoint:
+            raise ValueError("O teste recusado não corresponde à implementação preservada.")
         checkpoint = candidates[-1].get("restored_tree") or candidates[-1]["tree"]
         if not any(
             a.get("tree") == checkpoint and a.get("task_id") == current_id
@@ -738,6 +750,6 @@ def _resume_partial(
     )
     results = loop.run_all([replace(task, dependencies=[])], stop_on_failure=True)
     if results[0].status == "INTERRUPTED":
-        print(f"[EvoHarness] Execução interrompida pelo usuário. Registro: {journal}")
+        print(tr("Execução interrompida. Diário em ", "Execution interrupted. Journal at ") + str(repo / ".harness/state" / f"{execution_id}.json"))
         return 130
     return 0 if results[0].status == "PASSED" else 1

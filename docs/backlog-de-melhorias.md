@@ -1,6 +1,10 @@
 # Backlog de melhorias do EvoHarness
 
+Desde 27/12/2026, o [plano de estabilização da 1.0](estabilizacao-1.0.md) orienta a triagem. O escopo funcional fica congelado na versão `0.42.0`. Registrar uma ocorrência não cria automaticamente uma entrega. A [matriz da primeira rodada](matriz-estabilizacao.md) concentra a evidência de regressão, a MEL-13 e a análise de retomada da MEL-23.
+
 Melhorias propostas para entender como as tarefas são executadas, usar essa evidência para melhorar as próximas rodadas e facilitar o desenvolvimento com a CLI. As propostas se aplicam a projetos de qualquer tecnologia e a qualquer fonte de tarefas.
+
+A 1.0 é exclusiva da CLI, do núcleo e dos adaptadores. A interface gráfica (Desktop) fica para uma entrega futura. Essa decisão vale também para a parte visual das melhorias que combinam CLI e Desktop. Os registros anteriores de protótipos e testes permanecem como histórico.
 
 Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos dois sentidos as dependências, os dados compartilhados e os critérios de conclusão que a mudança afetar. Identifique o que é pré-requisito e o que é integração posterior.
 
@@ -11,7 +15,7 @@ Quando todos os critérios de conclusão de uma melhoria forem atendidos e valid
 | MEL-20 | [P1 · Configurar perfis por etapa com orientação na CLI e no Desktop](#mel-20) | **Implementada** | CLI 0.22.1 e assistente do Desktop. [Guia](fluxo-de-execucao.md#perfis-por-etapa). |
 | MEL-01 | Estruturar as métricas de execução | Proposta | — |
 | MEL-02 | Transformar o histórico em sugestões verificáveis | Proposta | MEL-01 para as novas análises |
-| MEL-03 | Criar o aplicativo de apoio do EvoHarness | Requisitos definidos | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
+| MEL-03 | Criar o aplicativo de apoio do EvoHarness | Entrega futura · fora da 1.0 | A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis. |
 | MEL-04 | Melhorar a memória e a seleção de contexto reutilizável por tarefa | Parcial · diagnóstico entre rodadas e [memória entre tentativas](#mel-043) implementados. Falta avaliar pistas entre tarefas semelhantes. | Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados. |
 | MEL-04.1 | Fatiar o contexto do agente de forma determinística | Proposta | O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente. |
 | MEL-04.2 | Explicar o bloqueio por limite de contexto | Proposta | Montagem de contexto atual |
@@ -520,6 +524,8 @@ A migração poderá reutilizar a prévia por arquivo da MEL-20.05. A configura�
 
 ## MEL-13 · Atingir 100% de cobertura de código e dos fluxos da CLI Python
 
+Em 27/12/2026, a etapa EST-03 ampliou a cobertura de retomada, interrupção, seleção de candidatas e publicação. A [medição da versão `0.42.1`](cobertura-cli.md#medição-da-versão-0421) mantém a MEL-13 em andamento. A próxima prioridade é cobrir as decisões restantes de `_attempt_round` em `core/loop.py`, que controlam o aceite de cada tentativa.
+
 **Objetivo.** Atingir 100% de cobertura de linhas, decisões e casos especificados para a CLI Python, incluindo `harness.py`, `core/` e `adapters/`.
 
 **Medição inicial no Windows em 8 de dezembro de 2026**
@@ -618,6 +624,10 @@ O escopo é a rejeição de formato do plano, registrada como `planning_format`.
 
 ## MEL-23 · Investigar falhas repetidas no teste de aceite
 
+**MEL-23 · P1 implementada em `0.42.2`.** Após a revalidação do teste reutilizado, a terceira falha dos mesmos casos pode acionar a investigação existente. Os dois casos de `test_reused_acceptance_investigates_third_failure` cobrem tarefa simples e critério explícito. O [histórico da T011](historico-de-problemas.md#recorrência-da-mel-23-na-t011-em-27122026) registra a reprodução. A política de progresso e os limites de tentativas permanecem iguais.
+
+A correção de retomada da versão `0.42.1` preserva os títulos e repete a revisão sobre o teste original. A [regressão da T011](historico-de-problemas.md#recorrência-da-mel-23-na-t011-em-27122026) confirmou a recuperação e a recusa de uma segunda renomeação.
+
 A versão `0.38.0` limita o retrabalho após a terceira falha igual em um teste novo elegível. A [T009](historico-de-problemas.md#25122026--teste-da-t009-ignora-identificador-com-acento) acumulou 15 falhas de aceite. Consulte o [fluxo e suas condições](fluxo-de-execucao.md#revisão-do-teste-de-aceite).
 
 | Ordem | Dependência | Decisão e evidência de aceite |
@@ -631,6 +641,8 @@ Em 25/12/2026, passaram os 584 testes coletados no início da regressão da CLI.
 <a id="mel-24"></a>
 
 ## MEL-24 · Verificar a eficácia do aceite e barrar temporários
+
+**MEL-24.4 · P0 implementada em `0.42.3` após a MEL-24.2.** A [T011](historico-de-problemas.md#recorrência-da-mel-23-na-t011-em-27122026) demonstrou que um campo obrigatório sem mutação podia desaparecer da verificação. O adaptador agora informa essa lacuna e o núcleo impede a aprovação. Em `tests/test_mutation_controls.py`, o caso `wrong_key` reproduziu a publicação indevida e confirmou o bloqueio. Em cópia do commit `ea46581`, a grafia divergente bloqueou o aceite e a grafia corrigida permitiu verificar os 11 campos.
 
 O EvoHarness `0.39.0` bloqueia a publicação quando um teste passa mesmo sem um campo exigido que o adaptador consegue remover. A prioridade é P0 porque o [aceite da T009](historico-de-problemas.md#25122026--teste-da-t009-ignora-identificador-com-acento) deixou passar 10 das 18 remoções e a entrega incluiu três arquivos extras. Os [controles da candidata isolada](fluxo-de-execucao.md#controles-da-candidata-isolada) descrevem os limites da detecção.
 

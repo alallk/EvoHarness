@@ -18,9 +18,19 @@ python -m coverage combine
 python -m coverage report --show-missing --fail-under=100
 ```
 
-O `pyproject.toml` define as fontes e habilita a medição de decisões e dos subprocessos Python. O pytest coleta por padrão a regressão da CLI em `tests/`. Os aceites do Desktop ficam em `tests_desktop/` e são executados separadamente. O relatório lista linhas e decisões faltantes. O comando com `--fail-under=100` retorna erro enquanto houver lacunas.
+O `pyproject.toml` define as fontes e habilita a medição de decisões e dos subprocessos Python. O pytest coleta por padrão a regressão da CLI em `tests/`. Os aceites em `tests_desktop/` pertencem à entrega futura da interface gráfica e ficam fora dos critérios da CLI 1.0. O relatório lista linhas e decisões faltantes. O comando com `--fail-under=100` retorna erro enquanto houver lacunas.
 
-## Resultado no Windows
+## Medição da versão `0.42.1`
+
+Em 27/12/2026, a regressão no Windows aprovou 719 testes e cobriu 92,35% das linhas e 86,33% das decisões. Faltam 503 linhas e 390 decisões. O comando `python -m coverage report --fail-under=100` retornou `2`. A MEL-13 continua aberta.
+
+A execução distribuiu a coleta de `tests/` em seis grupos sem repetição e combinou os dados de cobertura. Os nove casos da [matriz fixa](matriz-estabilizacao.md#est-03--como-repetir-a-medição) passaram separadamente. Consulte a [evidência por arquivo](evidencias/estabilizacao-0.42.1.json) para identificar as lacunas e os arquivos medidos.
+
+## Referência de estabilização de 27/12/2026
+
+Em `b5adffc`, os 630 testes da CLI passaram com medição de subprocessos no Windows. A medição incluiu os 53 arquivos Python de produção em `harness.py`, `core/` e `adapters/`. A cobertura de linhas foi de 5.925 em 6.549 (90,47%) e a de decisões foi de 2.350 em 2.840 (82,75%). O total combinado foi 88,14%. A meta de 100% continua pendente. Veja a [matriz e os comandos](matriz-estabilizacao.md) e os [pontos sem cobertura por arquivo](evidencias/estabilizacao-b5adffc.json).
+
+## Resultado histórico no Windows em 08/12/2026
 
 A medição de 8 de dezembro de 2026 reuniu 176 testes da suíte instrumentada e um teste adicional sobre rejeição de diff fora do escopo. Os 177 testes passaram. O coletor descartou um arquivo ilegível de um subprocesso, e os totais abaixo correspondem aos dados válidos combinados.
 
@@ -29,7 +39,7 @@ A medição de 8 de dezembro de 2026 reuniu 176 testes da suíte instrumentada e
 | Linhas executáveis | 3.013 | 3.415 | 88,23% |
 | Decisões | 1.075 | 1.410 | 76,24% |
 
-O portão de 100% ainda falha. Restam 402 linhas e 335 decisões na coleta atual. A medição por plataforma precisa ser completada para os caminhos que o Windows não exercita.
+O portão de 100% ainda falha. Naquela coleta restavam 402 linhas e 335 decisões. A medição por plataforma precisa ser completada para os caminhos que o Windows não exercita.
 
 ## Inventário inicial dos fluxos
 

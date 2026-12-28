@@ -10,7 +10,7 @@ from harness import main
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node indisponível")
-@pytest.mark.parametrize("mode", ["weak", "repair", "sidecars", "product_tmp", "strong"])
+@pytest.mark.parametrize("mode", ["weak", "repair", "sidecars", "product_tmp", "strong", "wrong_key"])
 def test_isolated_control_and_scope(tmp_path, mode):
     def git(*args):
         subprocess.run(["git", *args], cwd=tmp_path, check=True)
@@ -36,6 +36,8 @@ if sys.argv[1] == "qa":
         assert not Path("item.ts").exists()
         assert "Item.código" in prompt
     field = "código:" if mode == "strong" or (review and mode == "repair") else "código"
+    if mode == "wrong_key":
+        field = "codigo"
     files[name] = """import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
@@ -50,6 +52,8 @@ test('T001: field', () => {
         files.update({"tests/.write-test.tmp":"scratch", "tests/write_test.txt":"", "tests/.item-content.ts":"scratch"})
 else:
     files["item.ts"] = "export interface Item {\n  // código\n  código: string;\n}\n"
+    if mode == "wrong_key":
+        files["item.ts"] = 'export interface Item {\n  // código\n  "codigo": string;\n}\n'
     if mode == "product_tmp":
         files["scratch.tmp"] = "temporary"
 for name, content in files.items():
@@ -81,6 +85,12 @@ agent_cmd: '"{sys.executable}" agent.py dev "{{prompt_file}}"'
             assert ".item-content.ts" in rejection["error_output"]
         return
     impl = next(a for a in attempts if a["phase"] == "implementation")
+    if mode == "wrong_key":
+        assert impl["stage_failed"] == "control_error"
+        assert "Item.código" in impl["error_output"]
+        assert impl["criteria_results"][0]["status"] == "INCONCLUSIVE"
+        assert "[ ]" in (tmp_path / "tasks.md").read_text(encoding="utf8")
+        return
     assert "mutation:objetivo:Item.código" in impl["validation_durations_sec"]
     if mode != "strong":
         assert impl["stage_failed"] == "weak_acceptance"
@@ -168,3 +178,31 @@ def test_registered_mutator_runs_each_criterion_in_its_own_copy(tmp_path):
     assert [item.status for item in validation.criteria] == ["PASSED", "INCONCLUSIVE"]
     assert validation.failed_stage == "weak_acceptance"
     assert (tmp_path / "sample").read_bytes() == b"AB"
+
+
+@pytest.mark.parametrize("key", ['"código"', "'código'", "código"])
+def test_exact_field_and_multiline_union(key):
+    from adapters.typescript_mutations import field_mutations
+    first = f'  readonly {key}?: "A" | "B";'
+    second = '  tipo:\n    | "A"\n    | "B";'
+    source = f'export interface Item {{\n{first} // código\n{second}\n}}\n'
+    assert list(field_mutations("item.ts", source.encode(), "Item.código e Item.tipo")) == [
+        ("Item.código", source.replace(first.strip(), "").encode()),
+        ("Item.tipo", source.replace(second.strip(), "").encode()),
+    ]
+
+
+def test_missing_member_cannot_borrow_evidence_from_another_field():
+    from adapters.typescript_mutations import field_mutations
+    source = 'export interface Item {\n  id: number;\n  // "código": string;\n  codigo: string;\n}\n'
+    result = dict(field_mutations("item.ts", source.encode(), "Item.id, Item.código"))
+    assert result["Item.id"] == source.replace("id: number;", "").encode()
+    assert result["Item.código"] is None
+
+
+def test_interface_filename_is_not_a_required_property():
+    from adapters.typescript_mutations import field_mutations
+    source = b"export interface Item {\n  id: number;\n}\n"
+    assert list(field_mutations("src/Item.ts", source, "Criar src/Item.ts com Item.id")) == [
+        ("Item.id", source.replace(b"id: number;", b""))
+    ]

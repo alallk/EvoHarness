@@ -70,6 +70,16 @@ def check_sensitivity(repo, verifier, guard, task, tree, paths, validation, *, r
         description = criterion.description
         checked = False
         for name, label, contents in _mutations(repo, paths, description):
+            if contents is None:
+                validation.failed_stage = "control_error"
+                validation.error = (
+                    f"[{criterion.id}] " + tr(
+                        f"Não foi possível verificar {label} em {name}. Confira a grafia exata e a declaração do campo.",
+                        f"Could not verify {label} in {name}. Check the exact spelling and field declaration.",
+                    )
+                )
+                inconclusive(criterion.id, validation.error)
+                return
             key = f"mutation:{criterion.id}:{label}"
             if report:
                 report(tr(f"[{criterion.id}] Verificando se o aceite detecta a ausência de {label} em {name}.",

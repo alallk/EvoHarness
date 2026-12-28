@@ -1,0 +1,2649 @@
+{
+ "versao": "0.42.1",
+ "base": "b5adffc",
+ "plataforma": "Windows",
+ "python": "3.14.6",
+ "coverage": "7.18.1",
+ "testes_cli_aprovados": {
+  "tests.test_acceptance_recovery": 25,
+  "tests.test_auditor": 3,
+  "tests.test_benchmark": 1,
+  "tests.test_benchmark_contracts": 21,
+  "tests.test_benchmark_planner": 24,
+  "tests.test_candidate_guards": 32,
+  "tests.test_candidate_reuse": 9,
+  "tests.test_checkout_validation": 5,
+  "tests.test_cli": 56,
+  "tests.test_cli_capabilities": 1,
+  "tests.test_context": 5,
+  "tests.test_contract_creation": 4,
+  "tests.test_contract_fixtures": 10,
+  "tests.test_contract_validation": 48,
+  "tests.test_declarative_acceptance": 10,
+  "tests.test_decomposition": 38,
+  "tests.test_document_references": 19,
+  "tests.test_installer": 28,
+  "tests.test_internal_tasks": 7,
+  "tests.test_isolated": 104,
+  "tests.test_isolated_policy": 8,
+  "tests.test_learning": 3,
+  "tests.test_loop": 8,
+  "tests.test_mel21_extension": 2,
+  "tests.test_mel21_matrix": 15,
+  "tests.test_mel21_references": 2,
+  "tests.test_mel21_runners": 5,
+  "tests.test_mel21_selection": 9,
+  "tests.test_mutation_controls": 9,
+  "tests.test_opencode": 6,
+  "tests.test_planning_recovery": 27,
+  "tests.test_profiles": 22,
+  "tests.test_progress_recovery": 8,
+  "tests.test_prompt_benchmark": 1,
+  "tests.test_publication_guards": 18,
+  "tests.test_qa_resume": 2,
+  "tests.test_reset": 12,
+  "tests.test_resume_guards": 37,
+  "tests.test_retry_memory": 11,
+  "tests.test_runner": 7,
+  "tests.test_source": 6,
+  "tests.test_tap_acceptance": 15,
+  "tests.test_telemetry": 5,
+  "tests.test_typescript_evidence": 12,
+  "tests.test_validation_outcome": 14,
+  "tests.test_verifier": 5
+ },
+ "matriz_aprovada": [
+  "test_delivery[python-create-False]",
+  "test_delivery[python-repair-False]",
+  "test_delivery[python-refactor-False]",
+  "test_delivery[typescript-create-False]",
+  "test_delivery[typescript-repair-False]",
+  "test_delivery[typescript-refactor-False]",
+  "test_delivery[python-create-True]",
+  "test_delivery[python-refactor-True]",
+  "test_tap_renamed_case"
+ ],
+ "totais": {
+  "covered_lines": 6076,
+  "num_statements": 6579,
+  "percent_covered": 90.53122680521683,
+  "percent_covered_display": "90.53",
+  "missing_lines": 503,
+  "excluded_lines": 3,
+  "percent_statements_covered": 92.35446116431069,
+  "percent_statements_covered_display": "92.35",
+  "num_branches": 2852,
+  "num_partial_branches": 330,
+  "covered_branches": 2462,
+  "missing_branches": 390,
+  "percent_branches_covered": 86.32538569424965,
+  "percent_branches_covered_display": "86.33"
+ },
+ "arquivos": {
+  "adapters/__init__.py": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "linhas": 0,
+   "decisoes": 0,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "adapters/acceptance_terminal_failure.py": {
+   "sha256": "91bdcacb880732f114587eaf956a6316e2d9af3f9acd51e6cf2730e21efcdb22",
+   "linhas": 74,
+   "decisoes": 34,
+   "linhas_sem_cobertura": [
+    42,
+    86,
+    89,
+    101,
+    102,
+    103,
+    104,
+    105,
+    106,
+    108
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     31,
+     28
+    ],
+    [
+     41,
+     42
+    ],
+    [
+     85,
+     86
+    ],
+    [
+     88,
+     89
+    ],
+    [
+     91,
+     101
+    ],
+    [
+     101,
+     102
+    ],
+    [
+     101,
+     108
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/document_context.py": {
+   "sha256": "c0d8a91b81910515ca70e0d76bac188f15cd7bb1b26970e95b0a0bd769004ff5",
+   "linhas": 60,
+   "decisoes": 24,
+   "linhas_sem_cobertura": [
+    19
+   ],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "adapters/entry_controls.py": {
+   "sha256": "984416d43ba5cd4d64ae7f50b776f47076d560b27c6c13d0d9f3fc17f05f8cae",
+   "linhas": 25,
+   "decisoes": 8,
+   "linhas_sem_cobertura": [
+    20,
+    24,
+    25,
+    33
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     15,
+     20
+    ],
+    [
+     32,
+     33
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/node_runner.py": {
+   "sha256": "1d9392f95df5be7e3da4f0cbca34866983bb7d2a032bdd9905ca620637e086b4",
+   "linhas": 79,
+   "decisoes": 26,
+   "linhas_sem_cobertura": [
+    32,
+    41,
+    48,
+    115
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     31,
+     32
+    ],
+    [
+     40,
+     41
+    ],
+    [
+     47,
+     48
+    ],
+    [
+     114,
+     115
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/opencode.py": {
+   "sha256": "d23c229af2edb1c9c2989671400d7cb23ccf5a3b3e0eeb271b794549ab56df97",
+   "linhas": 127,
+   "decisoes": 24,
+   "linhas_sem_cobertura": [
+    37,
+    65,
+    68,
+    91,
+    92,
+    93,
+    113,
+    116,
+    117,
+    120,
+    127,
+    134,
+    135,
+    157,
+    158,
+    179,
+    180
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     36,
+     37
+    ],
+    [
+     62,
+     71
+    ],
+    [
+     64,
+     65
+    ],
+    [
+     66,
+     68
+    ],
+    [
+     112,
+     113
+    ],
+    [
+     119,
+     120
+    ],
+    [
+     121,
+     127
+    ],
+    [
+     138,
+     -130
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/process.py": {
+   "sha256": "547d3ac3f5295f05e847bbfeeaf91d417189c35ea9dd16990742c561985a48bf",
+   "linhas": 92,
+   "decisoes": 32,
+   "linhas_sem_cobertura": [
+    25,
+    26,
+    27,
+    32,
+    33,
+    34,
+    35,
+    37,
+    38,
+    39,
+    40,
+    41,
+    80,
+    109,
+    115
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     25,
+     26
+    ],
+    [
+     25,
+     37
+    ],
+    [
+     34,
+     35
+    ],
+    [
+     34,
+     41
+    ],
+    [
+     68,
+     73
+    ],
+    [
+     79,
+     80
+    ],
+    [
+     106,
+     109
+    ],
+    [
+     114,
+     115
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/profile_files.py": {
+   "sha256": "addad7bcb090f8e47a2035148e5f4928825fc62f52073d2a67e4caf86fe9d147",
+   "linhas": 104,
+   "decisoes": 56,
+   "linhas_sem_cobertura": [
+    24,
+    62,
+    63,
+    94,
+    95,
+    104,
+    105,
+    114,
+    123
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     23,
+     24
+    ],
+    [
+     59,
+     57
+    ],
+    [
+     90,
+     96
+    ],
+    [
+     92,
+     96
+    ],
+    [
+     113,
+     114
+    ],
+    [
+     117,
+     123
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/protected_paths.py": {
+   "sha256": "ac1ad6799eccdd257981c2d93959778c868136d3866418603183e8ef3c6b6fb7",
+   "linhas": 79,
+   "decisoes": 38,
+   "linhas_sem_cobertura": [
+    52,
+    91,
+    93
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     51,
+     52
+    ],
+    [
+     90,
+     91
+    ],
+    [
+     92,
+     93
+    ],
+    [
+     96,
+     85
+    ],
+    [
+     102,
+     -61
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/python_acceptance.py": {
+   "sha256": "3e98740597f7981a99cdfffa9c2481d2ab495f5abbb3fdc543dbddbd23abe9e2",
+   "linhas": 65,
+   "decisoes": 28,
+   "linhas_sem_cobertura": [
+    31,
+    42,
+    43,
+    44,
+    45,
+    46,
+    62
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     26,
+     31
+    ],
+    [
+     42,
+     43
+    ],
+    [
+     42,
+     44
+    ],
+    [
+     44,
+     45
+    ],
+    [
+     44,
+     46
+    ],
+    [
+     59,
+     62
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/python_runner.py": {
+   "sha256": "0b3d6c54cedd32b44f2fc183e715f3fd61dfa944da72e7f289b0317d960c6f85",
+   "linhas": 52,
+   "decisoes": 16,
+   "linhas_sem_cobertura": [
+    24,
+    51,
+    52
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     23,
+     24
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/runner.py": {
+   "sha256": "99d973657fc1ef40f094462d36e5b84f4c26a7a696116445a8d85fee968e0221",
+   "linhas": 78,
+   "decisoes": 14,
+   "linhas_sem_cobertura": [
+    159
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     140,
+     -138
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/sandbox.py": {
+   "sha256": "ef8effe4fb8adc72e6096cbf7182836fd6f1f3dac21ec97acaab22ac51c86902",
+   "linhas": 17,
+   "decisoes": 6,
+   "linhas_sem_cobertura": [
+    12
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     10,
+     12
+    ],
+    [
+     26,
+     28
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/source.py": {
+   "sha256": "9b5053fee885455cc7790c9ec0f838d51421b86cecd107877b772032c88e5646",
+   "linhas": 145,
+   "decisoes": 68,
+   "linhas_sem_cobertura": [
+    59,
+    63,
+    65,
+    68,
+    73,
+    75,
+    77,
+    81,
+    82,
+    83,
+    84,
+    92,
+    96,
+    102,
+    104,
+    116,
+    118,
+    140,
+    148,
+    152,
+    165,
+    166,
+    168,
+    175,
+    176,
+    178,
+    179,
+    183,
+    184,
+    187,
+    190,
+    259
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     58,
+     59
+    ],
+    [
+     62,
+     63
+    ],
+    [
+     64,
+     65
+    ],
+    [
+     67,
+     68
+    ],
+    [
+     72,
+     73
+    ],
+    [
+     74,
+     75
+    ],
+    [
+     76,
+     77
+    ],
+    [
+     81,
+     82
+    ],
+    [
+     81,
+     83
+    ],
+    [
+     83,
+     84
+    ],
+    [
+     83,
+     86
+    ],
+    [
+     91,
+     92
+    ],
+    [
+     95,
+     96
+    ],
+    [
+     101,
+     102
+    ],
+    [
+     103,
+     104
+    ],
+    [
+     110,
+     116
+    ],
+    [
+     117,
+     118
+    ],
+    [
+     139,
+     140
+    ],
+    [
+     147,
+     148
+    ],
+    [
+     151,
+     152
+    ],
+    [
+     163,
+     165
+    ],
+    [
+     165,
+     166
+    ],
+    [
+     165,
+     168
+    ],
+    [
+     177,
+     178
+    ],
+    [
+     186,
+     187
+    ],
+    [
+     189,
+     190
+    ],
+    [
+     258,
+     259
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/speckit_batch.py": {
+   "sha256": "ae531592314a0e8ff40fbb652c5a30255249dc13fe0cdd5c862820dbc44e93d6",
+   "linhas": 225,
+   "decisoes": 100,
+   "linhas_sem_cobertura": [
+    47,
+    51,
+    54,
+    58,
+    59,
+    60,
+    61,
+    62,
+    63,
+    64,
+    65,
+    66,
+    78,
+    84,
+    86,
+    98,
+    153,
+    157,
+    176,
+    187,
+    194,
+    210,
+    212,
+    216,
+    223,
+    254
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     46,
+     47
+    ],
+    [
+     50,
+     51
+    ],
+    [
+     53,
+     54
+    ],
+    [
+     57,
+     58
+    ],
+    [
+     58,
+     59
+    ],
+    [
+     58,
+     60
+    ],
+    [
+     63,
+     64
+    ],
+    [
+     63,
+     65
+    ],
+    [
+     77,
+     78
+    ],
+    [
+     81,
+     84
+    ],
+    [
+     85,
+     86
+    ],
+    [
+     97,
+     98
+    ],
+    [
+     152,
+     153
+    ],
+    [
+     155,
+     157
+    ],
+    [
+     175,
+     176
+    ],
+    [
+     177,
+     180
+    ],
+    [
+     186,
+     187
+    ],
+    [
+     193,
+     194
+    ],
+    [
+     209,
+     210
+    ],
+    [
+     211,
+     212
+    ],
+    [
+     215,
+     216
+    ],
+    [
+     222,
+     223
+    ],
+    [
+     253,
+     254
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/tap_acceptance.py": {
+   "sha256": "92d8b5d0eee61fefc0d95690fda774ebc817a2cad5ec8f31c3cd143490b83ff6",
+   "linhas": 94,
+   "decisoes": 40,
+   "linhas_sem_cobertura": [
+    40,
+    43,
+    51,
+    67,
+    92,
+    97,
+    98,
+    99,
+    123
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     39,
+     40
+    ],
+    [
+     42,
+     43
+    ],
+    [
+     50,
+     51
+    ],
+    [
+     66,
+     67
+    ],
+    [
+     91,
+     92
+    ],
+    [
+     122,
+     123
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/tap_runner.py": {
+   "sha256": "c6dc8d5da2a3055a2a89b8642d7dffc5c998d7ff3f91b0143a6f63ed442dbc73",
+   "linhas": 6,
+   "decisoes": 0,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "adapters/task_acceptance.py": {
+   "sha256": "32c810d6e6eea2a3ad84a7d8c326d7e8d643168e70757c00bf4960a09d5106af",
+   "linhas": 80,
+   "decisoes": 32,
+   "linhas_sem_cobertura": [
+    31,
+    62,
+    86
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     30,
+     31
+    ],
+    [
+     58,
+     62
+    ],
+    [
+     81,
+     86
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/typescript_evidence.py": {
+   "sha256": "366cc91c87bf1edc5a47c331d96ce0832d3894cb123e2fe177c1505783ce5442",
+   "linhas": 37,
+   "decisoes": 18,
+   "linhas_sem_cobertura": [
+    19,
+    22,
+    28,
+    31,
+    32
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     18,
+     19
+    ],
+    [
+     21,
+     22
+    ],
+    [
+     27,
+     28
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/typescript_mutations.py": {
+   "sha256": "998a72b16223fe7424f08d7fdaefc92c2f76936a676d4035b623a85aba5f9cce",
+   "linhas": 31,
+   "decisoes": 12,
+   "linhas_sem_cobertura": [
+    16,
+    17
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     26,
+     19
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/typescript_runner.py": {
+   "sha256": "e419a101adb7f0e6c9153475c0949d4d8980b93db180fadb83456447f3029d10",
+   "linhas": 33,
+   "decisoes": 10,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "adapters/validation_defaults.py": {
+   "sha256": "31eeb8d64d57bae91823882e119a02bdf460e5099b755e4d74ded48b33f5a066",
+   "linhas": 69,
+   "decisoes": 38,
+   "linhas_sem_cobertura": [
+    15,
+    17,
+    24,
+    25,
+    38,
+    39,
+    45
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     14,
+     15
+    ],
+    [
+     16,
+     17
+    ],
+    [
+     36,
+     38
+    ],
+    [
+     44,
+     45
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/verifier.py": {
+   "sha256": "a6b5f96362145771767e8d705dca593b698204208b5d5ddd9cdf19bdfc263a30",
+   "linhas": 183,
+   "decisoes": 44,
+   "linhas_sem_cobertura": [
+    117,
+    130,
+    173,
+    237,
+    241,
+    242,
+    252,
+    268,
+    304,
+    365,
+    366
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     116,
+     117
+    ],
+    [
+     129,
+     130
+    ],
+    [
+     172,
+     173
+    ],
+    [
+     236,
+     237
+    ],
+    [
+     238,
+     231
+    ],
+    [
+     251,
+     252
+    ],
+    [
+     267,
+     268
+    ],
+    [
+     303,
+     304
+    ],
+    [
+     336,
+     -331
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "adapters/windows_job.py": {
+   "sha256": "595d924cee300e79c11d02bc596b1a333c5c8a9f0cd6278f19c8349977de5c80",
+   "linhas": 33,
+   "decisoes": 2,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [
+    [
+     52,
+     -6
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/__init__.py": {
+   "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+   "linhas": 0,
+   "decisoes": 0,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/acceptance_adapter.py": {
+   "sha256": "15742e95833e93e04189830ae0a9c21b88ee0fb2fd162c900204c5a51f6eae5a",
+   "linhas": 48,
+   "decisoes": 10,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/acceptance_investigation.py": {
+   "sha256": "5ba62abff90c7e6fd29e5e51a0f3333103a27fc7a996ae181110ad1e36cf1cea",
+   "linhas": 157,
+   "decisoes": 72,
+   "linhas_sem_cobertura": [
+    27,
+    45,
+    47,
+    48,
+    50,
+    109,
+    122,
+    132,
+    138,
+    141,
+    145,
+    153,
+    154,
+    166
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     26,
+     27
+    ],
+    [
+     44,
+     45
+    ],
+    [
+     49,
+     50
+    ],
+    [
+     105,
+     104
+    ],
+    [
+     108,
+     109
+    ],
+    [
+     121,
+     122
+    ],
+    [
+     131,
+     132
+    ],
+    [
+     137,
+     138
+    ],
+    [
+     140,
+     141
+    ],
+    [
+     144,
+     145
+    ],
+    [
+     165,
+     166
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/auditor.py": {
+   "sha256": "4600018c53e4b1beb9aa1fba32a5f7e8437834bff983a56657f85fadb6cc7e94",
+   "linhas": 121,
+   "decisoes": 54,
+   "linhas_sem_cobertura": [
+    54,
+    73,
+    74,
+    75,
+    76,
+    77,
+    78,
+    79,
+    80,
+    81,
+    82,
+    83,
+    84,
+    85,
+    86,
+    87,
+    88,
+    89,
+    94,
+    95,
+    96,
+    180,
+    198
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     53,
+     54
+    ],
+    [
+     74,
+     75
+    ],
+    [
+     74,
+     76
+    ],
+    [
+     78,
+     79
+    ],
+    [
+     78,
+     85
+    ],
+    [
+     79,
+     78
+    ],
+    [
+     79,
+     80
+    ],
+    [
+     80,
+     79
+    ],
+    [
+     80,
+     81
+    ],
+    [
+     82,
+     83
+    ],
+    [
+     82,
+     84
+    ],
+    [
+     87,
+     88
+    ],
+    [
+     87,
+     94
+    ],
+    [
+     117,
+     121
+    ],
+    [
+     118,
+     117
+    ],
+    [
+     179,
+     180
+    ],
+    [
+     197,
+     198
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/benchmark.py": {
+   "sha256": "04662802f7bb346a8506d6ca13df56da75c39fd54a2c835e82003c1dab93708b",
+   "linhas": 53,
+   "decisoes": 24,
+   "linhas_sem_cobertura": [
+    27,
+    29,
+    31,
+    33,
+    36,
+    41,
+    53,
+    55
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     26,
+     27
+    ],
+    [
+     28,
+     29
+    ],
+    [
+     30,
+     31
+    ],
+    [
+     32,
+     33
+    ],
+    [
+     35,
+     36
+    ],
+    [
+     40,
+     41
+    ],
+    [
+     52,
+     53
+    ],
+    [
+     54,
+     55
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/candidate_controls.py": {
+   "sha256": "075ce46abbb113ceb3f47c5a7039c75200be3cc9c34a31c0a51a76c372b197d3",
+   "linhas": 82,
+   "decisoes": 44,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/candidates.py": {
+   "sha256": "d0655d2be9abd7c20c020f4d8b9de1e3b16d22aa0f79e009db63b95efee8bcd3",
+   "linhas": 131,
+   "decisoes": 70,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/config_schema.py": {
+   "sha256": "c38aac2fb26d40a055f4f60973aadad6482e7727361bd8ba09bba9d177ea63cc",
+   "linhas": 49,
+   "decisoes": 20,
+   "linhas_sem_cobertura": [
+    20,
+    30,
+    34,
+    36,
+    65,
+    68
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     19,
+     20
+    ],
+    [
+     29,
+     30
+    ],
+    [
+     33,
+     34
+    ],
+    [
+     35,
+     36
+    ],
+    [
+     64,
+     65
+    ],
+    [
+     67,
+     68
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/context.py": {
+   "sha256": "d71d20b79f356a0d9a895c861830c2f7b8e9d4190b4a450f123225469f42b186",
+   "linhas": 182,
+   "decisoes": 78,
+   "linhas_sem_cobertura": [
+    54,
+    98,
+    99,
+    119,
+    122,
+    129,
+    163,
+    169,
+    227,
+    368,
+    369,
+    370,
+    372
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     53,
+     54
+    ],
+    [
+     97,
+     98
+    ],
+    [
+     118,
+     119
+    ],
+    [
+     121,
+     122
+    ],
+    [
+     128,
+     129
+    ],
+    [
+     162,
+     163
+    ],
+    [
+     168,
+     169
+    ],
+    [
+     183,
+     176
+    ],
+    [
+     226,
+     227
+    ],
+    [
+     367,
+     368
+    ],
+    [
+     371,
+     372
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/contracts.py": {
+   "sha256": "0f9b8058bbf2735285012b47b6043aa969a98aacffa007c3c1b02f30fb962eda",
+   "linhas": 154,
+   "decisoes": 102,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/decomposition.py": {
+   "sha256": "62b12ff10e9da3926faed0ca47057e0c439db8a51eb37bf6a84ca54e02696864",
+   "linhas": 136,
+   "decisoes": 82,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/harness_files.py": {
+   "sha256": "8151398d2c7d12c1a9e951192346e90de9152ad7c8678af9b93a9b2e725e3628",
+   "linhas": 59,
+   "decisoes": 20,
+   "linhas_sem_cobertura": [
+    22,
+    31,
+    32,
+    35,
+    57,
+    62,
+    76,
+    77
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     21,
+     22
+    ],
+    [
+     26,
+     31
+    ],
+    [
+     34,
+     35
+    ],
+    [
+     56,
+     57
+    ],
+    [
+     61,
+     62
+    ],
+    [
+     72,
+     71
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/installer.py": {
+   "sha256": "1f04ac137b57f78ca21fb105bb0f63e8e3e7994dec844591ea5726f4b5d3a323",
+   "linhas": 155,
+   "decisoes": 72,
+   "linhas_sem_cobertura": [
+    105,
+    117,
+    174,
+    240,
+    277,
+    279,
+    291
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     104,
+     105
+    ],
+    [
+     116,
+     117
+    ],
+    [
+     172,
+     174
+    ],
+    [
+     239,
+     240
+    ],
+    [
+     276,
+     277
+    ],
+    [
+     278,
+     279
+    ],
+    [
+     290,
+     291
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/internal_tasks.py": {
+   "sha256": "c88c27177af383c50c83e12c287e44fbc808fdaeac4ef5f979366001c21f4519",
+   "linhas": 63,
+   "decisoes": 28,
+   "linhas_sem_cobertura": [
+    31,
+    32,
+    38,
+    39,
+    48,
+    51,
+    52,
+    55
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     33,
+     27
+    ],
+    [
+     40,
+     35
+    ],
+    [
+     47,
+     48
+    ],
+    [
+     53,
+     55
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/isolated.py": {
+   "sha256": "24c310166306572838eeaaafe1b166a196ce91ea5bdaa5d80b5a572975891f69",
+   "linhas": 529,
+   "decisoes": 236,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/learning.py": {
+   "sha256": "84821475817435d7abb53715cb82c2ae20baab1171cd9aa30114c014f4f48cd3",
+   "linhas": 90,
+   "decisoes": 38,
+   "linhas_sem_cobertura": [
+    48,
+    62,
+    79,
+    82,
+    83,
+    99,
+    109,
+    145
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     44,
+     48
+    ],
+    [
+     61,
+     62
+    ],
+    [
+     78,
+     79
+    ],
+    [
+     84,
+     77
+    ],
+    [
+     86,
+     77
+    ],
+    [
+     98,
+     99
+    ],
+    [
+     108,
+     109
+    ],
+    [
+     124,
+     -123
+    ],
+    [
+     144,
+     145
+    ],
+    [
+     153,
+     140
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/locale.py": {
+   "sha256": "dbb19fa8656fd23368c8044c54e1b4d72250588d10e2c4ed660efab3d70abddf",
+   "linhas": 13,
+   "decisoes": 2,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/loop.py": {
+   "sha256": "f1e14c07e5a4b3c8ea4bce49a955968d2a11cb1f917623f7fdd109183337ef64",
+   "linhas": 1204,
+   "decisoes": 538,
+   "linhas_sem_cobertura": [
+    105,
+    106,
+    122,
+    123,
+    141,
+    278,
+    279,
+    329,
+    330,
+    331,
+    332,
+    333,
+    379,
+    384,
+    385,
+    461,
+    497,
+    507,
+    530,
+    531,
+    533,
+    821,
+    822,
+    833,
+    839,
+    930,
+    931,
+    991,
+    1012,
+    1052,
+    1053,
+    1054,
+    1059,
+    1265,
+    1266,
+    1272,
+    1273,
+    1274,
+    1278,
+    1279,
+    1335,
+    1372,
+    1373,
+    1375,
+    1376,
+    1387,
+    1428,
+    1441,
+    1456,
+    1457,
+    1459,
+    1539,
+    1556,
+    1557,
+    1578,
+    1607,
+    1608,
+    1609,
+    1610,
+    1611,
+    1612,
+    1671,
+    1682,
+    1749,
+    1831,
+    1847,
+    1848,
+    1849,
+    1850,
+    1851,
+    1853,
+    1855,
+    1910,
+    1911,
+    1943,
+    1947,
+    1949,
+    1996,
+    1997,
+    2000,
+    2002,
+    2006,
+    2007,
+    2008,
+    2051,
+    2111,
+    2115,
+    2119,
+    2120
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     104,
+     105
+    ],
+    [
+     121,
+     122
+    ],
+    [
+     140,
+     141
+    ],
+    [
+     268,
+     -259
+    ],
+    [
+     328,
+     329
+    ],
+    [
+     330,
+     331
+    ],
+    [
+     330,
+     335
+    ],
+    [
+     378,
+     379
+    ],
+    [
+     381,
+     384
+    ],
+    [
+     447,
+     461
+    ],
+    [
+     488,
+     490
+    ],
+    [
+     496,
+     497
+    ],
+    [
+     506,
+     507
+    ],
+    [
+     518,
+     520
+    ],
+    [
+     529,
+     530
+    ],
+    [
+     532,
+     533
+    ],
+    [
+     820,
+     821
+    ],
+    [
+     830,
+     832
+    ],
+    [
+     832,
+     833
+    ],
+    [
+     836,
+     839
+    ],
+    [
+     844,
+     874
+    ],
+    [
+     897,
+     919
+    ],
+    [
+     929,
+     930
+    ],
+    [
+     954,
+     956
+    ],
+    [
+     990,
+     991
+    ],
+    [
+     1011,
+     1012
+    ],
+    [
+     1051,
+     1052
+    ],
+    [
+     1058,
+     1059
+    ],
+    [
+     1273,
+     1274
+    ],
+    [
+     1273,
+     1279
+    ],
+    [
+     1313,
+     1326
+    ],
+    [
+     1324,
+     1326
+    ],
+    [
+     1334,
+     1335
+    ],
+    [
+     1374,
+     1375
+    ],
+    [
+     1386,
+     1387
+    ],
+    [
+     1427,
+     1428
+    ],
+    [
+     1440,
+     1441
+    ],
+    [
+     1458,
+     1459
+    ],
+    [
+     1467,
+     1469
+    ],
+    [
+     1538,
+     1539
+    ],
+    [
+     1552,
+     1556
+    ],
+    [
+     1577,
+     1578
+    ],
+    [
+     1606,
+     1607
+    ],
+    [
+     1609,
+     1610
+    ],
+    [
+     1609,
+     1611
+    ],
+    [
+     1611,
+     1612
+    ],
+    [
+     1611,
+     1614
+    ],
+    [
+     1621,
+     1623
+    ],
+    [
+     1670,
+     1671
+    ],
+    [
+     1681,
+     1682
+    ],
+    [
+     1748,
+     1749
+    ],
+    [
+     1812,
+     1831
+    ],
+    [
+     1845,
+     1847
+    ],
+    [
+     1854,
+     1855
+    ],
+    [
+     1909,
+     1910
+    ],
+    [
+     1942,
+     1943
+    ],
+    [
+     1946,
+     1947
+    ],
+    [
+     1948,
+     1949
+    ],
+    [
+     1988,
+     1990
+    ],
+    [
+     1995,
+     1996
+    ],
+    [
+     2001,
+     2002
+    ],
+    [
+     2005,
+     2006
+    ],
+    [
+     2050,
+     2051
+    ],
+    [
+     2110,
+     2111
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/models.py": {
+   "sha256": "ae17ac67c36cc3584c2d835b7715480f7aeaf58d9cf53cbe6dae713b4c8db3f7",
+   "linhas": 123,
+   "decisoes": 2,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/planning_recovery.py": {
+   "sha256": "455bcafe2c0cb4c9058bf22a6efa415e37e38fa97ef8fd0e788d6382c230e2f7",
+   "linhas": 50,
+   "decisoes": 22,
+   "linhas_sem_cobertura": [
+    28,
+    29,
+    32
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     27,
+     28
+    ],
+    [
+     31,
+     32
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/profiles.py": {
+   "sha256": "e85d615cb6596fcaab7d57f1a7be296cf3906e79f2b55fcab802119a22c19784",
+   "linhas": 426,
+   "decisoes": 216,
+   "linhas_sem_cobertura": [
+    22,
+    27,
+    28,
+    30,
+    39,
+    46,
+    149,
+    154,
+    160,
+    162,
+    164,
+    185,
+    186,
+    214,
+    225,
+    227,
+    228,
+    230,
+    231,
+    258,
+    260,
+    261,
+    262,
+    263,
+    264,
+    265,
+    266,
+    267,
+    268,
+    269,
+    270,
+    271,
+    272,
+    273,
+    278,
+    294,
+    305,
+    310,
+    311,
+    312,
+    314,
+    318,
+    321,
+    337,
+    356,
+    358,
+    368,
+    429,
+    455,
+    460,
+    461,
+    467,
+    472,
+    474,
+    475,
+    479,
+    480,
+    490,
+    491,
+    492,
+    493,
+    499,
+    509
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     21,
+     22
+    ],
+    [
+     29,
+     30
+    ],
+    [
+     38,
+     39
+    ],
+    [
+     45,
+     46
+    ],
+    [
+     148,
+     149
+    ],
+    [
+     153,
+     154
+    ],
+    [
+     157,
+     160
+    ],
+    [
+     161,
+     162
+    ],
+    [
+     163,
+     164
+    ],
+    [
+     190,
+     194
+    ],
+    [
+     213,
+     214
+    ],
+    [
+     224,
+     225
+    ],
+    [
+     226,
+     227
+    ],
+    [
+     229,
+     230
+    ],
+    [
+     246,
+     260
+    ],
+    [
+     257,
+     258
+    ],
+    [
+     263,
+     264
+    ],
+    [
+     263,
+     265
+    ],
+    [
+     268,
+     269
+    ],
+    [
+     268,
+     271
+    ],
+    [
+     271,
+     272
+    ],
+    [
+     271,
+     273
+    ],
+    [
+     277,
+     278
+    ],
+    [
+     293,
+     294
+    ],
+    [
+     304,
+     305
+    ],
+    [
+     309,
+     310
+    ],
+    [
+     310,
+     311
+    ],
+    [
+     310,
+     312
+    ],
+    [
+     313,
+     314
+    ],
+    [
+     317,
+     318
+    ],
+    [
+     320,
+     321
+    ],
+    [
+     336,
+     337
+    ],
+    [
+     355,
+     356
+    ],
+    [
+     357,
+     358
+    ],
+    [
+     367,
+     368
+    ],
+    [
+     371,
+     374
+    ],
+    [
+     428,
+     429
+    ],
+    [
+     434,
+     433
+    ],
+    [
+     454,
+     455
+    ],
+    [
+     466,
+     467
+    ],
+    [
+     471,
+     472
+    ],
+    [
+     473,
+     474
+    ],
+    [
+     478,
+     479
+    ],
+    [
+     489,
+     490
+    ],
+    [
+     497,
+     499
+    ],
+    [
+     508,
+     509
+    ],
+    [
+     518,
+     517
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/redaction.py": {
+   "sha256": "2c8b3d0908f7f8c93a7871509f7d059b6648b8e021dce20261a46e94b7cd3ca1",
+   "linhas": 21,
+   "decisoes": 8,
+   "linhas_sem_cobertura": [
+    22
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     21,
+     22
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/release.py": {
+   "sha256": "2f9a647f6c188accb41d10e4e0a32fb19d0e9c3b27bd9e3afeff81465c030fc5",
+   "linhas": 36,
+   "decisoes": 8,
+   "linhas_sem_cobertura": [
+    27,
+    28,
+    29,
+    30,
+    31,
+    32,
+    40,
+    59,
+    60
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     23,
+     29
+    ],
+    [
+     30,
+     31
+    ],
+    [
+     30,
+     32
+    ],
+    [
+     38,
+     40
+    ],
+    [
+     56,
+     59
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/reset.py": {
+   "sha256": "aa7e5b7bf3feaf85e1769158bc5f44f8f78fd5701c9160e3dae3ce7bf85ef8b7",
+   "linhas": 122,
+   "decisoes": 70,
+   "linhas_sem_cobertura": [
+    54,
+    65,
+    66,
+    76,
+    87,
+    89,
+    98,
+    134
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     50,
+     45
+    ],
+    [
+     52,
+     45
+    ],
+    [
+     53,
+     54
+    ],
+    [
+     75,
+     76
+    ],
+    [
+     86,
+     87
+    ],
+    [
+     88,
+     89
+    ],
+    [
+     97,
+     98
+    ],
+    [
+     133,
+     134
+    ],
+    [
+     138,
+     132
+    ],
+    [
+     143,
+     145
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/retry_memory.py": {
+   "sha256": "fa51c78a41924e35f6b8dd25c21bf1f18054b4f9f9bcbcba782a1a4cf2928ef9",
+   "linhas": 138,
+   "decisoes": 70,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/telemetry.py": {
+   "sha256": "bd55ca807b03e4016d0794c162a4ea8e67b4a4f7fac7cf896c308690033f13ca",
+   "linhas": 100,
+   "decisoes": 54,
+   "linhas_sem_cobertura": [
+    31,
+    50,
+    179,
+    180
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     30,
+     31
+    ],
+    [
+     49,
+     50
+    ]
+   ],
+   "linhas_excluidas": []
+  },
+  "core/validation_defaults.py": {
+   "sha256": "aad72a85a095703aeea6b17a719fd8b10ca340de6f40e9724f63d969dd774313",
+   "linhas": 2,
+   "decisoes": 0,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": []
+  },
+  "core/validation_outcome.py": {
+   "sha256": "8e5c76e1a7195d37ab7472ec92be27d58f05402c2c2cf8cf72cea720c1ae7a3d",
+   "linhas": 19,
+   "decisoes": 12,
+   "linhas_sem_cobertura": [],
+   "decisoes_sem_cobertura": [],
+   "linhas_excluidas": [
+    4,
+    5,
+    6
+   ]
+  },
+  "harness.py": {
+   "sha256": "9f12a2d4b061008167dd3d3bf92f5b149d5fcae7861fd9e7ad2821e5885a087f",
+   "linhas": 528,
+   "decisoes": 230,
+   "linhas_sem_cobertura": [
+    54,
+    89,
+    91,
+    109,
+    114,
+    117,
+    142,
+    145,
+    148,
+    151,
+    159,
+    162,
+    206,
+    213,
+    224,
+    234,
+    252,
+    254,
+    268,
+    269,
+    270,
+    272,
+    273,
+    275,
+    276,
+    277,
+    278,
+    279,
+    329,
+    330,
+    358,
+    360,
+    362,
+    379,
+    381,
+    383,
+    390,
+    399,
+    400,
+    401,
+    427,
+    428,
+    438,
+    440,
+    442,
+    444,
+    449,
+    452,
+    453,
+    461,
+    464,
+    493,
+    548,
+    549,
+    550,
+    557,
+    738,
+    798,
+    799,
+    804,
+    837
+   ],
+   "decisoes_sem_cobertura": [
+    [
+     53,
+     54
+    ],
+    [
+     88,
+     89
+    ],
+    [
+     90,
+     91
+    ],
+    [
+     108,
+     109
+    ],
+    [
+     113,
+     114
+    ],
+    [
+     116,
+     117
+    ],
+    [
+     141,
+     142
+    ],
+    [
+     144,
+     145
+    ],
+    [
+     147,
+     148
+    ],
+    [
+     150,
+     151
+    ],
+    [
+     158,
+     159
+    ],
+    [
+     161,
+     162
+    ],
+    [
+     205,
+     206
+    ],
+    [
+     212,
+     213
+    ],
+    [
+     223,
+     224
+    ],
+    [
+     233,
+     234
+    ],
+    [
+     251,
+     252
+    ],
+    [
+     266,
+     268
+    ],
+    [
+     269,
+     270
+    ],
+    [
+     269,
+     273
+    ],
+    [
+     275,
+     255
+    ],
+    [
+     275,
+     276
+    ],
+    [
+     328,
+     329
+    ],
+    [
+     357,
+     358
+    ],
+    [
+     359,
+     360
+    ],
+    [
+     361,
+     362
+    ],
+    [
+     378,
+     379
+    ],
+    [
+     380,
+     381
+    ],
+    [
+     382,
+     383
+    ],
+    [
+     389,
+     390
+    ],
+    [
+     398,
+     399
+    ],
+    [
+     399,
+     400
+    ],
+    [
+     399,
+     430
+    ],
+    [
+     400,
+     399
+    ],
+    [
+     400,
+     401
+    ],
+    [
+     402,
+     427
+    ],
+    [
+     437,
+     438
+    ],
+    [
+     439,
+     440
+    ],
+    [
+     441,
+     442
+    ],
+    [
+     443,
+     444
+    ],
+    [
+     445,
+     449
+    ],
+    [
+     451,
+     452
+    ],
+    [
+     452,
+     453
+    ],
+    [
+     452,
+     454
+    ],
+    [
+     457,
+     461
+    ],
+    [
+     463,
+     464
+    ],
+    [
+     492,
+     493
+    ],
+    [
+     547,
+     548
+    ],
+    [
+     556,
+     557
+    ],
+    [
+     737,
+     738
+    ],
+    [
+     795,
+     835
+    ],
+    [
+     803,
+     804
+    ]
+   ],
+   "linhas_excluidas": []
+  }
+ }
+}

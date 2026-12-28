@@ -72,8 +72,11 @@ plan_only: false
 tdd: null
 # Planejar cada tarefa no TDD isolado e pedir a classificação dos símbolos públicos no plano.
 decompose: true
+# A retomada explícita de uma revisão recusada com --resume ID é independente desta opção.
 # Na execução isolada, conferir uma candidata preservada antes de planejar.
+# O reuso mantém os controles de campos explícitos, inclusive a grafia exata em TypeScript.
 # Desativar o reuso entre execuções mantém a proteção de progresso na mesma etapa.
+# Um teste gerado e revalidado pode voltar ao agente de testes após investigação.
 reuse_candidate: true
 # Contexto padrão para tarefas avulsas.
 context_files: []

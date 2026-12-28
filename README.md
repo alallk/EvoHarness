@@ -4,6 +4,8 @@ O EvoHarness ajuda um agente de código a executar **uma tarefa por vez**. Ele d
 
 Você pode usar OpenCode, Claude Code, Codex ou outro agente de terminal. O projeto também pode usar qualquer linguagem. O EvoHarness roda os comandos de teste que você indicar ou que ele encontrar no projeto.
 
+A [versão 1.0](docs/estabilizacao-1.0.md#escopo-da-versão-10) tem como foco exclusivo a CLI, o núcleo e os adaptadores. A interface gráfica (Desktop) fica para uma entrega futura.
+
 ## Instalar ou atualizar
 
 Você precisa do Python 3.11 ou mais recente e do Git. Para usar commits e rollback, comece com pelo menos um commit no projeto.
@@ -168,6 +170,12 @@ Na execução isolada, um caminho absoluto em `rules_files` que aponta para um a
 O perfil `host` é o padrão. No Linux com Bubblewrap, `--execution-profile sandbox` ativa a execução isolada e coloca agente e aceites em namespaces sem rede, com a worktree gravável e diretórios de runtime do sistema somente para leitura. O agente precisa funcionar offline com os recursos disponíveis na worktree e no runtime.
 
 Quando há uma intenção de rollback gravada, `--resume` restaura o checkpoint da tentativa interrompida. Uma execução parcial pode ser retomada com o mesmo ID se o contrato, o commit base, a fonte e a árvore preservada continuarem correspondendo ao registro.
+
+Desde `0.42.3`, o [controle de campos TypeScript](docs/fluxo-de-execucao.md#sensibilidade-do-teste-de-aceite) bloqueia a publicação quando uma interface reconhecida não permite verificar a grafia exata de um campo exigido. O diagnóstico `control_error` identifica o arquivo e o campo.
+
+Desde `0.42.2`, uma nova execução isolada pode [investigar a terceira falha repetida](docs/fluxo-de-execucao.md#revisão-do-teste-de-aceite) também com um teste gerado e reutilizado. O EvoHarness preserva os testes que já pertenciam ao projeto.
+
+Se a revisão do teste de um critério perdeu cenários e o EvoHarness restaurou a candidata, execute `evoharness run --resume ID` na raiz do projeto. A partir de `0.42.1`, com saldo para o agente de testes, o EvoHarness repete a revisão na base original, confere a falha funcional e revalida a implementação preservada. Consulte a [retomada após revisão recusada](docs/fluxo-de-execucao.md#retomada-após-revisão-recusada).
 
 Para continuar a implementação de um critério do Spec Kit com falha registrada no aceite ou em `verify_suite`, use `evoharness run --resume ID --continue-implementation` na raiz do projeto. O EvoHarness exige o checkout principal limpo, confere a candidata preservada e recupera o teste e a falha registrada. Depois de aprovar o critério, continua os critérios pendentes e só atualiza o checklist após validar a tarefa inteira.
 
@@ -419,6 +427,8 @@ Se a chamada terminar com sucesso e sem entregar nenhum arquivo, o EvoHarness re
 Na criação isolada do aceite, o EvoHarness verifica a falha funcional em uma cópia temporária. Para [entradas textuais existentes](docs/fluxo-de-execucao.md#aceite-de-entradas-textuais-existentes), um teste novo que passa pode dispensar a implementação se detectar cada remoção e tolerar uma linha em branco. A regressão continua obrigatória quando configurada. [Etapas de aceite](docs/fluxo-de-execucao.md#criação-e-diagnóstico-do-aceite)
 
 ## Gerar o EvoHarness Desktop no Windows
+
+Esta seção documenta o protótipo para desenvolvimento futuro. O uso e a validação da CLI 1.0 dispensam essas etapas.
 
 Instale o Microsoft C++ Build Tools com a carga de trabalho **Desenvolvimento para desktop com C++**, o Microsoft Edge WebView2 Runtime e o Rust via rustup com destino MSVC. O arquivo `apps/desktop/rust-toolchain.toml` fixa a versão do Rust. Use as versões de Node.js e npm indicadas em `apps/desktop/package.json`. [Pré-requisitos do Tauri no Windows](https://v2.tauri.app/start/prerequisites/#windows).
 

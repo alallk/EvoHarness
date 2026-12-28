@@ -156,10 +156,10 @@ def restore_candidate(worker, task, journal, state):
                 raise
             except (OSError, ValueError):
                 continue
-            if accepted:
-                return candidate
         finally:
             if not accepted:
                 verifier.allowed_commands = allowed
                 verifier.restore_tree(base)
+        if accepted:
+            return candidate
     return None

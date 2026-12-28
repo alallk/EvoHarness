@@ -246,6 +246,7 @@ class OrchestratorLoop:
         self.previous_feedback = previous_feedback or {}
         self.reused_from = ""
         self.reused_commands: dict[str, str] = {}
+        self.reused_acceptance: dict[str, tuple[str, str]] = {}
         self.learning = ProjectLearning(self.repo_path.resolve())
 
     def _report(self, message: str) -> None:
@@ -666,7 +667,9 @@ class OrchestratorLoop:
     def _continue_guided_implementation(
         self, task: Task, attempts: list[AttemptRecord], protected_tests: set[str],
     ) -> TaskResult | None:
-        current_id = attempts[-1].task_id
+        last = attempts[-1]
+        current_id = last.task_id
+        retry_review = last.phase == "revalidation" and last.acceptance_review and last.stage_failed == "agent_scope"
         checkpoint = next(
             attempt for attempt in reversed(attempts)
             if attempt.task_id == current_id and attempt.phase == "implementation"
@@ -682,7 +685,8 @@ class OrchestratorLoop:
         baseline = next((
             attempt.tree for attempt in reversed(attempts)
             if attempt.task_id == current_id and attempt.tree and (
-                (attempt.phase == "test_first" and attempt.passed)
+                (attempt.phase == "test_first" and attempt.passed
+                 and not (retry_review and attempt.acceptance_review))
                 or (attempt.phase == "revalidation" and not attempt.acceptance_review)
             )
         ), "")
@@ -723,6 +727,16 @@ class OrchestratorLoop:
                 criteria=[criteria[index]], acceptance_cmd=command, auto_acceptance=False,
                 context_files=[name for name in task.context_files if Path(name).name not in {"spec.md", "plan.md"}],
             )
+            if retry_review:
+                if not self._retry_rejected_review(
+                    step, attempts, baseline, checkpoint, prior, criteria[:index] if self.config.decompose else [],
+                ):
+                    return TaskResult(
+                        task.id, task.title, "BLOCKED", attempts, classify_failure(attempts),
+                        contract=task, criteria_results=self._guided_evidence(task, attempts, attempts[-1].criteria_results),
+                    )
+                task.criteria = criteria
+                return None
             self._report(self._activity(criterion_task, tr("Retomando a implementação preservada", "Continuing the preserved implementation")))
             repair = (
                 "Continue from the preserved implementation. Keep the existing acceptance test intact. "
@@ -1008,7 +1022,10 @@ class OrchestratorLoop:
                     title=task.title,
                     status="PASSED",
                     attempts=attempts,
-                    diagnosis=classify_failure([item for item in attempts if item.phase == "implementation"])
+                    diagnosis=classify_failure([
+                        item for item in attempts if item.phase == "implementation"
+                        or (item.phase == "revalidation" and item.acceptance_review)
+                    ])
                     if not preflight_passed else "",
                     restarts=restart,
                     preflight_durations_sec=preflight.durations,
@@ -1078,7 +1095,61 @@ class OrchestratorLoop:
         )
         return record.investigation if record.passed else None
 
-    def _review_generated_test(self, task, attempts, restart, base, test_tree, candidate, paths, output):
+    def _retry_rejected_review(self, step, attempts, baseline, checkpoint, prior, previous):
+        rejected = attempts[-2]
+        if (rejected.task_id != step.id or rejected.phase != "test_first" or not rejected.passed
+                or not rejected.acceptance_review or not rejected.tree):
+            raise ValueError("Falta a revisão do teste recusado.")
+        paths = self.verifier.changed_paths(baseline, rejected.tree)
+        product = self.verifier.changed_paths(baseline, checkpoint.tree)
+        if (len(paths) != 1 or not next(iter(paths)).startswith("tests/")
+                or any(name.startswith("tests/") for name in product)
+                or self.verifier.git_output("--literal-pathspecs", "ls-tree", "-r", "--name-only", "HEAD", "--", *paths)):
+            raise ValueError("A revisão exige um único teste novo e uma implementação sem alterações de testes.")
+        reviewed = self._review_generated_test(
+            step, attempts, checkpoint.restart, baseline, baseline, checkpoint.tree, paths,
+            prior.output, retry=True,
+        )
+        if not reviewed:
+            return False
+        validation_task = replace(step, criteria=[*step.criteria, *previous])
+        check, _ = self._validate_review(
+            validation_task, attempts, checkpoint.restart, checkpoint.tree, product, prior,
+            checkpoint.criteria_results,
+        )
+        return check.passed
+
+    def _validate_review(self, validation_task, attempts, restart, candidate, candidate_paths,
+                         first_failure, criteria_results, *, internal=False):
+        preserved_implementation = self.verifier.snapshot_tree()
+        check = self._run_validation_stages(validation_task, internal=internal)
+        check_sensitivity(self.repo_path, self.verifier, self.command_guard, validation_task,
+                          preserved_implementation, candidate_paths, check, report=self._report)
+        if self.verifier.snapshot_tree() != preserved_implementation:
+            self.verifier.restore_tree(preserved_implementation)
+            check = replace(check, failed_stage="agent_scope",
+                            error="A validação alterou a candidata.")
+        reviewed_output = next(
+            (item.output for item in check.criteria
+             if item.criterion_id == first_failure.criterion_id), None,
+        )
+        if reviewed_output is not None and not preserves_cases(first_failure.output, reviewed_output):
+            self.verifier.restore_tree(candidate)
+            preserved_implementation = candidate
+            check = replace(check, failed_stage="agent_scope", criteria=criteria_results,
+                            error="A revisão perdeu cenários do aceite original.")
+        evidence = AttemptRecord(
+            attempt=len(attempts)+1, passed=check.passed, stage_failed=check.failed_stage,
+            error_output=check.error, criteria_results=check.criteria, task_id=validation_task.id,
+            validation_durations_sec=check.durations, phase="revalidation", agent_called=False,
+            tree=preserved_implementation, restart=restart, acceptance_review=True,
+        )
+        attempts.append(evidence)
+        if self.on_state:
+            self.on_state("recording_evidence", attempt=evidence)
+        return check, evidence
+
+    def _review_generated_test(self, task, attempts, restart, base, test_tree, candidate, paths, output, *, retry=False):
         self._report(self._activity(task.id, tr(
             "Solicitando revisão do teste de aceite ao QA.",
             "Requesting QA review of the acceptance test.",
@@ -1086,8 +1157,9 @@ class OrchestratorLoop:
         self.verifier.restore_tree(test_tree)
         try:
             review = replace(task, criteria=[], acceptance_cmd="", auto_acceptance=True)
+            action = "Retry the rejected review" if retry else "Review the preserved acceptance"
             prompt = (
-                f"Review the preserved acceptance in {next(iter(paths))}. "
+                f"{action} in {next(iter(paths))}. Keep every original test name exactly as written. "
                 "Correct only the demonstrated test defect. Use the real product. Preserve all cases, requirements and assertions. "
                 "Edit only this test. It must fail on the original product.\n" + output
             )
@@ -1136,6 +1208,11 @@ class OrchestratorLoop:
 
         learned_rules = self.learning.active(phase)
         failures = {}
+        # A candidata pode incluir produto. O QA precisa da árvore revalidada antes da implementação.
+        reused_test = ""
+        if (phase == "implementation" and task.id in self.reused_acceptance
+                and task.acceptance_cmd == self.reused_commands[task.id]):
+            generated_base, reused_test = self.reused_acceptance[task.id]
         investigated_products = set()
         next_hint = ""
         previous_scope_paths: tuple[str, ...] = ()
@@ -1740,7 +1817,8 @@ class OrchestratorLoop:
                             and self.config.isolated
                             and first_failure.criterion_id in self._required_automated_criteria(task)
                             and sum(a.phase == "test_first" and a.task_id == task.id for a in attempts) < max_attempts):
-                        paths_to_review = self.verifier.changed_paths(generated_base, tree)
+                        test_tree = reused_test or tree
+                        paths_to_review = self.verifier.changed_paths(generated_base, test_tree)
                         if (paths_to_review.isdisjoint(candidate_paths)
                                 and all(path.startswith("tests/") for path in paths_to_review)
                                 and len(paths_to_review) == 1
@@ -1750,7 +1828,7 @@ class OrchestratorLoop:
                             needs_review = weak or disconnected_test(self.repo_path, paths_to_review)
                             if not needs_review and self.config.planning_agent_cmd:
                                 finding = self._investigate_recurring_failure(
-                                    task, attempts, restart, generated_base, tree, candidate, feedback,
+                                    task, attempts, restart, generated_base, test_tree, candidate, feedback,
                                 )
                                 if not finding:
                                     return False
@@ -1763,38 +1841,17 @@ class OrchestratorLoop:
                             needs_review = False
                         if needs_review:
                             reviewed = self._review_generated_test(
-                                task, attempts, restart, generated_base, tree, candidate, paths_to_review, feedback,
+                                task, attempts, restart, generated_base, test_tree, candidate, paths_to_review, feedback,
                             )
                             if not reviewed:
                                 return False
                             generated_base = ""
                             repair_checkpoint = reviewed
-                            preserved_implementation = self.verifier.snapshot_tree()
-                            check = self._run_validation_stages(validation_task, internal=internal)
-                            check_sensitivity(self.repo_path, self.verifier, self.command_guard, validation_task,
-                                              preserved_implementation, candidate_paths, check, report=self._report)
-                            if self.verifier.snapshot_tree() != preserved_implementation:
-                                self.verifier.restore_tree(preserved_implementation)
-                                check = replace(check, failed_stage="agent_scope",
-                                                error="A validação alterou a candidata.")
-                            reviewed_output = next(
-                                (item.output for item in check.criteria
-                                 if item.criterion_id == first_failure.criterion_id), None,
+                            check, evidence = self._validate_review(
+                                validation_task, attempts, restart, candidate, candidate_paths, first_failure,
+                                criteria_results, internal=internal,
                             )
-                            if reviewed_output is not None and not preserves_cases(first_failure.output, reviewed_output):
-                                self.verifier.restore_tree(candidate)
-                                preserved_implementation = candidate
-                                check = replace(check, failed_stage="agent_scope", criteria=criteria_results,
-                                                error="A revisão perdeu cenários do aceite original.")
-                            evidence = AttemptRecord(
-                                attempt=len(attempts)+1, passed=check.passed, stage_failed=check.failed_stage,
-                                error_output=check.error, criteria_results=check.criteria, task_id=task.id,
-                                validation_durations_sec=check.durations, phase="revalidation", agent_called=False,
-                                tree=preserved_implementation, restart=restart, acceptance_review=True,
-                            )
-                            attempts.append(evidence)
-                            if self.on_state:
-                                self.on_state("recording_evidence", attempt=evidence)
+                            preserved_implementation = evidence.tree
                             if check.passed or check.timed_out or check.failed_stage not in {"acceptance", "verify_suite"}:
                                 return check.passed
                             best = evidence
