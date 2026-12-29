@@ -223,8 +223,6 @@ class ContextBuilder:
         constraints.append("Read specs/, .specs/, and .specify/ for reference. Preserve all files in those directories.")
         constraints.extend(f"Preserve this file reserved for the orchestrator: {path}" for path in task.protected_files)
         constraints_text = "\n".join(f"- {constraint}" for constraint in constraints)
-        if not constraints_text:
-            constraints_text = "- The project rules are the only additional constraints."
         error_text = (
             f"Validation found this issue:\n```\n{previous_error.strip()}\n```"
             if previous_error.strip()

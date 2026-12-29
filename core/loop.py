@@ -445,7 +445,9 @@ class OrchestratorLoop:
         tracked = self._acceptance_paths(task, protected_tests)
         excerpts = self.context_builder.investigation_excerpts(task, tracked)
         max_attempts = max(1, self.config.max_retries)
-        for attempt_num in range(1, max_attempts + 1):
+        attempt_num = 0
+        while True:
+            attempt_num += 1
             attempt = self._investigation_attempt(
                 task, attempts, attempt_num, max_attempts, previous_error=previous_error,
                 paths=tuple(tracked[:30]) if previous_error else (), excerpts=excerpts, memory=memory,
@@ -459,7 +461,6 @@ class OrchestratorLoop:
                 )))
             errors.add(attempt.error_output)
             previous_error = attempt.error_output
-        return attempt
 
     def _investigation_attempt(
         self, task: Task, attempts: list[AttemptRecord], attempt_num: int, max_attempts: int,

@@ -54,6 +54,10 @@ O exemplo executa a CLI em série. Na rodada de referência, a lista de `python 
 
 Para conferir a coleta, filtre as linhas iniciadas pelo diretório da suíte seguido de barra e que contenham `::`. Concatene em ordem, em UTF-8, com LF após cada linha. A identificação SHA-256 da CLI foi `271f4324d53b44c2a80ac8fbf6ba80ea0a264f3ca4fe0b2a376f0d07782d0f59`. Uma mudança nesse conjunto exige explicar a diferença antes de comparar taxas.
 
+### Rodada da versão `0.42.4`
+
+O [inventário da MEL-13](cobertura-cli.md#resultado-da-mel-13-em-28122026) registra os 978 casos da CLI e a aprovação dos nove casos fixos. A expansão acrescentou 251 casos à referência `55259d5`. Para conferir `coleta_sha256` no arquivo de evidência dessa versão, ordene os identificadores de `tests/` em ordem lexicográfica pelo código Unicode antes de concatenar as linhas. A referência histórica acima usa a ordem original da coleta.
+
 ### Cobertura por risco
 
 O [inventário da medição](evidencias/estabilizacao-b5adffc.json) contém contagens por módulo de testes, linhas e pares de origem e destino sem cobertura em cada arquivo de produção. Destinos negativos representam saída de uma função ou de outro bloco na convenção de coverage.py. Os números das linhas correspondem à revisão de referência.

@@ -8,6 +8,17 @@ A versão 1.0 abrange exclusivamente a interface de linha de comando (CLI), o n�
 
 A decisão de liberar a 1.0 independe do build, dos testes, da cobertura e da validação por plataforma do Desktop. Os protótipos, requisitos e registros de testes da interface visual ficam preservados como referência. Os contratos expostos pela CLI continuam no escopo quando verificáveis pelo terminal.
 
+## Avaliação da versão `0.42.4` em 28/12/2026
+
+A [MEL-13](cobertura-cli.md#resultado-da-mel-13-em-28122026) atingiu 100% de linhas e decisões e passou nos 978 casos da CLI. Os nove cenários da matriz fixa passaram separadamente. **Recomendação da EST-04 em 28/12/2026.** Submeter a CLI à aprovação como candidata à versão 1.0. Na revisão da [matriz](matriz-estabilizacao.md) e das [ocorrências recentes](historico-de-problemas.md#recorrência-da-mel-23-na-t011-em-27122026), não identificamos bloqueio P0 ou P1 reproduzível em aberto no escopo avaliado. A instalação local corresponde aos 53 arquivos Python e ao exemplo de configuração. A aprovação e a publicação dependem de decisão explícita.
+
+| Risco revisado | Evidência em `0.42.4` | Decisão |
+| --- | --- | --- |
+| P0 · Aprovação indevida na T011 | Na cópia de `ea46581`, o controle rejeitou a grafia divergente de `Creature.arquétipo`. Com a grafia corrigida no produto e no teste da cópia, o aceite detectou as 11 remoções. | Correção confirmada no EvoHarness. O Bomber original continua com a divergência. |
+| P1 · Revisão recusada e reuso | Os casos de `tests/test_qa_resume.py` confirmaram a recuperação na base correta, o bloqueio da renomeação e a investigação na terceira ocorrência. | Corrigido. |
+| P0 · Perda de trabalho, integração fora do escopo ou checkpoint incompatível | Os testes de publicação, restauração e retomada do [inventário](cobertura-cli.md#inventário-de-fluxos-da-versão-0424) passaram. | Sem violação observada na matriz. |
+| T012 · Aceite fraco com dois arquivos | `test_weak_acceptance_with_multiple_files_keeps_candidate_for_manual_review` confirmou o bloqueio e a preservação da candidata. | A revisão automática de vários arquivos permanece fora da 1.0. |
+
 ## Avaliação da versão `0.42.3` em 28/12/2026
 
 A [MEL-24.4](backlog-de-melhorias.md#mel-24) corrigiu a aprovação indevida da T011 em interfaces TypeScript reconhecidas. A instalação local bloqueou a grafia divergente do commit `ea46581` em cópia temporária. Com a correção da grafia no produto e no teste da cópia, o aceite detectou 11 de 11 remoções. A tarefa integrada no Bomber permanece inalterada.
@@ -62,8 +73,8 @@ Registre a ocorrência no [histórico](historico-de-problemas.md). Identifique a
 | --- | --- | --- | --- |
 | EST-01 | P0 · nenhuma | Mapear os fluxos do [inventário da CLI](cobertura-cli.md) para testes observáveis. Classificar lacunas, duplicações e responsabilidades de núcleo e adaptadores. | Concluído para os nove fluxos inventariados da CLI. Ver EST-01 na matriz. |
 | EST-02 | P0 · EST-01 | Fixar a matriz abaixo, os comandos, as versões e os resultados esperados antes de comparar candidatas. | Matriz revisada fixada e executada. |
-| EST-03 | P0 · EST-02 | Executar a regressão da CLI e medir a MEL-13. Guardar resultados e falhas por revisão. | Medições concluídas em `b5adffc` e `0.42.1`. Meta de cobertura pendente. |
-| EST-04 | P0 · EST-03 | Aplicar os critérios de saída à mesma revisão e listar bloqueios com evidência. Repetir após correções. | Em `0.42.1`, a retomada passou. A MEL-13 continua bloqueando a candidatura. |
+| EST-03 | P0 · EST-02 | Executar a regressão da CLI e medir a MEL-13. Guardar resultados e falhas por revisão. | Concluída em `0.42.4`. A MEL-13 atingiu a meta. |
+| EST-04 | P0 · EST-03 | Aplicar os critérios de saída à mesma revisão e listar bloqueios com evidência. Repetir após correções. | Concluída em `0.42.4`. Candidata recomendada para aprovação. |
 
 ### Matriz de referência
 

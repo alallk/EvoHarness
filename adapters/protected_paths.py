@@ -93,12 +93,12 @@ def preserve_specifications(repo: Path):
                     target.symlink_to(original.contents)
                 else:
                     target.write_bytes(original.contents)
-                    if original.modified_ns is not None:
-                        os.utime(target, ns=(target.stat().st_atime_ns, original.modified_ns))
+                    # A captura de arquivo regular inclui sempre o horário original.
+                    os.utime(target, ns=(target.stat().st_atime_ns, original.modified_ns))
             for path in sorted(changed, key=lambda item: len(item.parts), reverse=True):
                 original = before.get(path)
                 if original is not None and original.mode is not None:
                     (repo / path).chmod(original.mode)
-            if not interrupted:
-                names = ", ".join(sorted(path.as_posix() for path in changed))
-                raise ProtectedPathError(f"Alteração em pasta de especificação protegida ou estado reservado foi desfeita: {names}.")
+        if changed and not interrupted:
+            names = ", ".join(sorted(path.as_posix() for path in changed))
+            raise ProtectedPathError(f"Alteração em pasta de especificação protegida ou estado reservado foi desfeita: {names}.")

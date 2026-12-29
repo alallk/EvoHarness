@@ -779,21 +779,19 @@ def main(argv: list[str] | None = None) -> int:
 
             print(json.dumps(cli_capabilities()))
             return 0
-        if args.command == "init":
-            return _cmd_init(args)
-        if args.command == "run":
-            return _run_with_interrupt_handler(args)
-        if args.command == "audit":
-            return _cmd_audit(args)
         if args.command == "reset":
             from core.reset import reset_repository
 
             reset_repository(args.repo, apply=args.apply, agent=args.agent)
             return 0
-        if args.command == "clean":
-            return _cmd_clean(args)
-        if args.command == "learn":
-            return _cmd_learn(args)
+        handlers = {
+            "init": _cmd_init,
+            "run": _run_with_interrupt_handler,
+            "audit": _cmd_audit,
+            "clean": _cmd_clean,
+            "learn": _cmd_learn,
+        }
+        return handlers[args.command](args)
     except KeyboardInterrupt:
         print(tr("\n[EvoHarness] Execução interrompida pelo usuário.", "\n[EvoHarness] Run interrupted by the user."), file=sys.stderr)
         return 130
@@ -833,8 +831,6 @@ def main(argv: list[str] | None = None) -> int:
         return 1
     finally:
         user_locale.reset(locale_token)
-
-    return 1
 
 
 if __name__ == "__main__":

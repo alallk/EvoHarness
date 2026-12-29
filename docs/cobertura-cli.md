@@ -2,6 +2,19 @@
 
 A [MEL-13](backlog-de-melhorias.md#mel-13--atingir-100-de-cobertura-de-código-e-dos-fluxos-da-cli-python) exige 100% de cobertura de linhas e decisões em `harness.py`, `core/` e `adapters/`, além de evidência para todos os casos e fluxos especificados. Os contratos da CLI acionados por integrações continuam no escopo Python.
 
+## Resultado da MEL-13 em 28/12/2026
+
+A versão `0.42.4` atingiu a meta da CLI no Windows. O comando `python -m coverage report --show-missing --fail-under=100` terminou com código `0`. Consulte a [evidência por arquivo e função de teste](evidencias/mel-13-0.42.4.json) e o [inventário dos 15 grupos de fluxos](#inventário-de-fluxos-da-versão-0424).
+
+| Revisão | Testes aprovados | Linhas | Decisões |
+| --- | ---: | ---: | ---: |
+| `55259d5` · `0.42.3` | 727 | 6.106/6.610 (92,38%) | 2.475/2.866 (86,36%) |
+| `0.42.4` | 978 | 6.596/6.596 (100%) | 2.846/2.846 (100%) |
+
+Os 251 casos novos cobrem falhas de ambiente, restauração, recusa de comandos, alterações concorrentes, retentativas, seleção de testes e outros caminhos do inventário. A revisão também simplificou o despacho dos comandos, o encerramento da investigação, a interpretação de objetos JSON e a restauração de arquivos protegidos. O contexto sempre inclui a regra de preservação dos documentos, portanto a mensagem alternativa para uma lista vazia era inalcançável. Essas mudanças explicam a redução dos totais medidos. O escopo permanece com 53 arquivos de produção. Nenhuma nova exclusão foi configurada. As três linhas excluídas pelo coverage.py pertencem ao bloco de tipagem estática em `core/validation_outcome.py`.
+
+A rodada final usou Python `3.14.6` e coverage.py `7.18.1` com subprocessos. O pytest executou os 727 casos anteriores em seis grupos e os 251 novos em outro grupo. O conjunto de identificadores dos sete relatórios JUnit correspondeu exatamente à coleta de `tests/`, sem omissões, duplicações ou casos pulados. As 424 funções de teste de 54 módulos possuem verificações de resultado, exceção, aviso ou chamada. O inventário registra as linhas dessas verificações para facilitar a revisão. A [matriz fixa](matriz-estabilizacao.md) passou nos nove cenários em execução separada e não contribuiu para os percentuais.
+
 ## Planejamento de entregas
 
 Em 15/12/2026, os 38 casos de `tests/test_decomposition.py` cobriram 98 instruções e 62 ramificações de `core/decomposition.py`, sem lacunas na medição isolada. Os casos de `test_short_task_retries_planning_then_keeps_original_acceptance` em `tests/test_isolated.py` também conferem a recuperação e o plano gravado no diário. Consulte a [CT05-11-03](avaliacao-de-contratos.md#resultado-ct05-11-03).
@@ -41,9 +54,33 @@ A medição de 8 de dezembro de 2026 reuniu 176 testes da suíte instrumentada e
 
 O portão de 100% ainda falha. Naquela coleta restavam 402 linhas e 335 decisões. A medição por plataforma precisa ser completada para os caminhos que o Windows não exercita.
 
+## Inventário de fluxos da versão `0.42.4`
+
+Use a tabela para localizar o comportamento e os testes que o verificam. Cada módulo pertence a um grupo para evitar dupla contagem. Os casos parametrizados contam individualmente. A suíte da CLI inclui a validação dos contratos experimentais exercitados pelo Python. A matriz de estabilização é executada separadamente.
+
+| Fluxo | Casos | Resultado observado | Módulos em `tests/` |
+| --- | ---: | --- | --- |
+| Configuração e identidade da CLI | 118 | As opções inválidas terminam antes da chamada do agente. A migração preserva valores locais e a CLI informa versão e capacidades. | [cli_capabilities](../tests/test_cli_capabilities.py), [cli_guards](../tests/test_cli_guards.py), [cli](../tests/test_cli.py), [installer](../tests/test_installer.py) |
+| Perfis e permissões | 56 | A prévia mostra as diferenças. Cancelar ou detectar uma edição concorrente preserva o conteúdo local. O diagnóstico identifica o perfil e as recusas. | [profiles](../tests/test_profiles.py), [profile_guards](../tests/test_profile_guards.py) |
+| Tarefas e checklist | 50 | A CLI resolve tarefas diretas, YAML e Spec Kit. Rejeita dependências e critérios ambíguos. A marcação afeta somente a tarefa aprovada. | [source](../tests/test_source.py), [source_guards](../tests/test_source_guards.py) |
+| Contexto e investigação | 47 | Os trechos cabem no orçamento e respeitam a origem. Referências inválidas, texto sensível e comparações incompatíveis não sustentam uma decisão. | [context](../tests/test_context.py), [document_references](../tests/test_document_references.py), [evidence_guards](../tests/test_evidence_guards.py) |
+| Planejamento e atividades internas | 72 | O plano preserva critérios e entregas. A CLI interrompe ciclos e exige aceite independente para atividades internas. | [decomposition](../tests/test_decomposition.py), [planning_recovery](../tests/test_planning_recovery.py), [internal_tasks](../tests/test_internal_tasks.py) |
+| Execução e validação | 181 | A validação inicial, o teste e a implementação respeitam a sequência de fases. O resultado mostra o critério, as chamadas e o estado dos arquivos. | [loop](../tests/test_loop.py), [loop_decisions](../tests/test_loop_decisions.py), [isolated](../tests/test_isolated.py), [isolated_policy](../tests/test_isolated_policy.py) |
+| Descoberta e adaptadores | 54 | A escolha do comando depende do projeto e da tarefa. Testes irmãos, importações incompatíveis e falhas de sintaxe não comprovam o requisito. | [mel21_extension](../tests/test_mel21_extension.py), [mel21_matrix](../tests/test_mel21_matrix.py), [mel21_references](../tests/test_mel21_references.py), [mel21_runners](../tests/test_mel21_runners.py), [mel21_selection](../tests/test_mel21_selection.py), [adapter_evidence](../tests/test_adapter_evidence.py) |
+| Interpretação dos resultados | 41 | O leitor distingue falha funcional, contrato ausente e problema de execução. Nomes de cenários e evidências de importação são conferidos. | [tap_acceptance](../tests/test_tap_acceptance.py), [typescript_evidence](../tests/test_typescript_evidence.py), [validation_outcome](../tests/test_validation_outcome.py) |
+| Eficácia e revisão do aceite | 54 | A falha deve ocorrer na base e o aceite deve passar na candidata. Os controles verificam entradas e campos. A revisão não pode perder cenários. | [acceptance_recovery](../tests/test_acceptance_recovery.py), [declarative_acceptance](../tests/test_declarative_acceptance.py), [mutation_controls](../tests/test_mutation_controls.py), [qa_resume](../tests/test_qa_resume.py) |
+| Retentativas e retomada | 97 | O histórico não amplia permissões. A restauração preserva o progresso validado. Uma base incompatível impede o reuso. | [progress_recovery](../tests/test_progress_recovery.py), [retry_memory](../tests/test_retry_memory.py), [candidate_reuse](../tests/test_candidate_reuse.py), [candidate_guards](../tests/test_candidate_guards.py), [resume_guards](../tests/test_resume_guards.py) |
+| Processos e interrupções | 32 | A CLI distingue timeout de recusa, confirma cancelamentos quando possível e preserva saída parcial e arquivos protegidos. | [opencode](../tests/test_opencode.py), [process_guards](../tests/test_process_guards.py), [runner](../tests/test_runner.py) |
+| Git e publicação | 28 | A CLI confere índice, árvore, escopo e bytes integrados. Divergências bloqueiam a conclusão e preservam o trabalho recuperável. | [checkout_validation](../tests/test_checkout_validation.py), [publication_guards](../tests/test_publication_guards.py), [verifier](../tests/test_verifier.py) |
+| Histórico e manutenção | 39 | O diário registra estado e diagnóstico. A comparação exige execuções compatíveis. Limpeza e restauração preservam conteúdo externo e trabalho não gerenciado. | [auditor](../tests/test_auditor.py), [telemetry](../tests/test_telemetry.py), [history_guards](../tests/test_history_guards.py), [learning](../tests/test_learning.py), [reset](../tests/test_reset.py) |
+| Contratos experimentais | 62 | O validador exige origem e obrigações explícitas e distingue entradas incompletas, contraditórias e válidas. | [contract_creation](../tests/test_contract_creation.py), [contract_fixtures](../tests/test_contract_fixtures.py), [contract_validation](../tests/test_contract_validation.py) |
+| Comparação de execuções | 47 | Os experimentos comparam tarefas e métricas equivalentes e recusam resultados sem a evidência exigida. | [benchmark](../tests/test_benchmark.py), [benchmark_contracts](../tests/test_benchmark_contracts.py), [benchmark_planner](../tests/test_benchmark_planner.py), [prompt_benchmark](../tests/test_prompt_benchmark.py) |
+
+No Windows, os casos de Linux e POSIX simulam as interfaces do sistema para conferir argumentos, tratamento de erros e encerramento de processos. Os testes do OpenCode também simulam respostas externas. Esses resultados cobrem as decisões da CLI e não comprovam a integração em uma instalação Linux ou com um servidor real.
+
 ## Inventário inicial dos fluxos
 
-Cada linha agrupa casos que já têm evidência automatizada. O inventário ainda precisa ser completado com os comportamentos simples e as falhas de cada comando e adaptador.
+Esta tabela preserva os cenários que orientaram o inventário de 28/12/2026. Consulte o [inventário por fluxo](#inventário-de-fluxos-da-versão-0424) para localizar os demais comportamentos e falhas.
 
 | Fluxo | Casos com evidência automatizada | Fonte |
 | --- | --- | --- |
