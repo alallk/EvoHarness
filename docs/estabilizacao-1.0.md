@@ -8,6 +8,10 @@ A versão 1.0 abrange exclusivamente a interface de linha de comando (CLI), o n�
 
 A decisão de liberar a 1.0 independe do build, dos testes, da cobertura e da validação por plataforma do Desktop. Os protótipos, requisitos e registros de testes da interface visual ficam preservados como referência. Os contratos expostos pela CLI continuam no escopo quando verificáveis pelo terminal.
 
+## Candidata `1.0.0`
+
+A candidata mantém o código da CLI validado em `0.42.4`. O pacote passa a declarar a versão `1.0.0` e a classificação estável para refletir a conclusão da `EST-04`. A revisão em `main` precede a criação da tag e a publicação. Consulte os resultados da candidata no PR de `development` para `main`.
+
 ## Avaliação da versão `0.42.4` em 28/12/2026
 
 A [MEL-13](cobertura-cli.md#resultado-da-mel-13-em-28122026) atingiu 100% de linhas e decisões e passou nos 978 casos da CLI. Os nove cenários da matriz fixa passaram separadamente. **Recomendação da EST-04 em 28/12/2026.** Submeter a CLI à aprovação como candidata à versão 1.0. Na revisão da [matriz](matriz-estabilizacao.md) e das [ocorrências recentes](historico-de-problemas.md#recorrência-da-mel-23-na-t011-em-27122026), não identificamos bloqueio P0 ou P1 reproduzível em aberto no escopo avaliado. A instalação local corresponde aos 53 arquivos Python e ao exemplo de configuração. A aprovação e a publicação dependem de decisão explícita.
