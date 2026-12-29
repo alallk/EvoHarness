@@ -22,7 +22,9 @@ def _js_terminal_failure_lines(source: str) -> list[int]:
     code = _JS_NON_CODE.sub(lambda match: re.sub(r"[^\n]", " ", match[0]), source)
     starts = {match.start(1) for match in _JS_TEST_BODY.finditer(code)}
     stack = []
-    findings = []
+    # Uma função vazia não lança exceção, mesmo que o produto mude.
+    empty = re.compile(r"\bassert\.(?:throws|rejects)\s*\(\s*(?:async\s+)?(?:\(\s*\)\s*=>|function\s*\(\s*\))\s*\{\s*\}")
+    findings = [code.count("\n", 0, m.start()) + 1 for m in empty.finditer(code)]
     for brace in re.finditer(r"[{}]", code):
         if brace[0] == "{":
             stack.append(brace.start())
@@ -76,3 +78,31 @@ def terminal_acceptance_failures(repo: Path, paths: set[str], task_id: str) -> l
             continue
         findings.extend(f"{name}:{line}" for line in lines)
     return findings
+
+
+def disconnected_test(repo: Path, paths: set[str]) -> bool:
+    """Indício para revisão do QA. Nunca aprova nem altera um aceite por si só."""
+    if len(paths) != 1:
+        return False
+    path = repo / next(iter(paths))
+    if not path.is_file() or path.is_symlink():
+        return False
+    source = path.read_text(encoding="utf8", errors="replace")
+    if path.name.endswith(".test.js"):
+        # Apenas módulos do runner e de asserções, sem I/O ou carga dinâmica.
+        body = re.sub(
+            r"""(?m)^\s*import\s+[^;\n]+?\s+from\s+['"](?:node:)?(?:assert(?:/strict)?|test)['"]\s*;?""",
+            "", source,
+        )
+        code = _JS_NON_CODE.sub(" ", body)
+        return bool(re.search(r"\bassert\b", code)) and not re.search(
+            r"\b(import|require|process|fetch|eval|globalThis|WebSocket|Bun|Deno)\b", code
+        )
+    if path.suffix == ".py":
+        try:
+            nodes = list(ast.walk(ast.parse(source)))
+        except SyntaxError:
+            return False
+        return (any(isinstance(n, ast.Assert) for n in nodes)
+                and not any(isinstance(n, (ast.Import, ast.ImportFrom, ast.Call, ast.Attribute)) for n in nodes))
+    return False

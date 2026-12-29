@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from adapters.tap_acceptance import classify_tap
+from adapters.tap_acceptance import classify_tap, preserves_cases
 
 
 @pytest.mark.parametrize(("body", "expected"), [
@@ -76,3 +76,10 @@ def test_tap_acceptance_uses_the_runner_and_assertion_code_supplied_by_the_calle
     )
     assert result.returncode == expected
     assert result.stdout.endswith(report)
+
+
+@pytest.mark.parametrize("replacement", ["", "ok 2 - same # SKIP", "ok 2 - same # TODO"])
+def test_review_keeps_duplicate_active_cases(replacement):
+    original = "TAP version 13\nok 1 - same\nnot ok 2 - same\n"
+    assert not preserves_cases(original, "TAP version 13\nok 1 - same\n" + replacement)
+    assert preserves_cases(original, original.replace("not ok", "ok"))

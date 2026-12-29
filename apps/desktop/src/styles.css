@@ -55,3 +55,8 @@ section form { margin-block: .75rem 0; }
 .item:last-child { border-block-end: 1px solid var(--line); }
 .item code { overflow-wrap: anywhere; }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr)); width: 100%; gap: .8rem; }
+
+.agent-plan { overflow-wrap: anywhere; padding: .8rem; background: white; border: 1px solid var(--line); }
+section fieldset { min-width: 0; overflow-wrap: anywhere; border: 1px solid var(--line); }
+section fieldset button { margin: .3rem .4rem .3rem 0; }
+section fieldset select, section fieldset input { max-width: 100%; }

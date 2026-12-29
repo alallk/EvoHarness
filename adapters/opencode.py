@@ -137,3 +137,44 @@ def _close_server(server, reader: Thread) -> None:
         reader.join(timeout=0.5)
         if not reader.is_alive():
             server.stdout.close()
+
+
+def capabilities(executable=None):
+    """Consulta somente a versão da CLI instalada, sem iniciar uma sessão."""
+    import shutil
+
+    binary = executable or shutil.which("opencode")
+    supported = False if not binary else None
+    version = None
+    if binary:
+        try:
+            proc = subprocess.run([binary, "--version"], capture_output=True, timeout=5,
+                                  stdin=subprocess.DEVNULL, text=True, errors="replace")
+            match = re.fullmatch(r"(?:opencode )?v?(\d+)\.\d+\.\d+", proc.stdout.strip())
+            if not proc.returncode and match:
+                version = match[0]
+                supported = match[1] == "2"
+        except (OSError, subprocess.TimeoutExpired):
+            pass
+    return dict(installed=bool(binary), version=version, profiles=supported, permissions=supported,
+                fresh_session=supported, model_selection=supported, available_models=None)
+
+
+def session_rejections(session_id, database=None):
+    """Somente metadados de ferramentas recusadas na sessão gerenciada atual."""
+    import sqlite3
+    from contextlib import closing
+
+    if not session_id:
+        return []
+    db = database or Path(os.getenv("XDG_DATA_HOME") or Path.home()/".local/share")/"opencode/opencode.db"
+    try:
+        with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro", uri=True, timeout=0.2)) as conn:
+            return conn.execute("""
+                SELECT json_extract(data,'$.name'), json_extract(data,'$.state.input.path')
+                FROM session_part WHERE session_id=? AND type='tool'
+                AND json_extract(data,'$.state.error.type')='permission.rejected'
+                ORDER BY time_created, ordinal
+            """, (session_id,)).fetchall()
+    except (OSError, sqlite3.Error):
+        return []

@@ -11,10 +11,12 @@ from fnmatch import fnmatchcase
 from getpass import getuser
 from hashlib import sha256
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from uuid import uuid4
 
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
+from core.candidate_controls import check_sensitivity, unexpected_artifacts
 from core.candidates import previous_runs, restore_candidate
 from core.decomposition import planned_criteria
 from core.harness_files import write_snapshot
@@ -33,6 +35,45 @@ def git(repo: Path, *args: str) -> str:
     if result.returncode:
         raise RuntimeError(result.stderr.strip() or f"Falha em git {args[0]}.")
     return result.stdout
+
+
+def _checkout_hashes(root, paths):
+    hashes = {}
+    for name in paths:
+        path = root / name
+        if not path.is_relative_to(root) or ".." in path.parts or path.parent.resolve() != path.parent:
+            raise ValueError("Invalid checkout path.")
+        if path.is_symlink():
+            hashes[name] = "link:" + str(path.readlink())
+        elif path.is_file():
+            with path.open("rb") as stream:
+                digest = sha256()
+                for chunk in iter(lambda: stream.read(65536), b""):
+                    digest.update(chunk)
+                hashes[name] = digest.hexdigest()
+        else:
+            hashes[name] = None
+    return hashes
+
+
+def _prepare_checkout(verifier, root, tree, paths):
+    before = _checkout_hashes(root, paths)
+    files = [name for name, value in before.items() if value and not value.startswith("link:")]
+    if files:
+        # Índice novo evita que o Git reutilize o stat dos arquivos escritos pelo agente.
+        with TemporaryDirectory() as directory:
+            index = Path(directory) / "index"
+            verifier.git_output("read-tree", tree, index=index)
+            verifier.git_output("checkout-index", "--force", "-z", "--stdin", index=index,
+                                path_input="\0".join(files) + "\0")
+    after = _checkout_hashes(root, paths)
+    return after, [name for name in paths if before[name] != after[name]]
+
+
+def _verify_checkout(root, expected):
+    if expected and _checkout_hashes(root, expected) != expected:
+        raise ValueError(tr("O checkout divergiu dos arquivos validados. Revise os arquivos antes de retomar.",
+                            "The checkout differs from the validated files. Review them before resuming."))
 
 
 class DirtyWorktreeError(ValueError):
@@ -188,9 +229,10 @@ class IsolatedLoop(OrchestratorLoop):
             )))
 
         def blocked(result: TaskResult, reason: str) -> TaskResult:
+            result = replace(result, status="BLOCKED", diagnosis=reason)
             record(state["transition"], blocked=True, reason=reason, result=asdict(result))
             publish_status(tr("Bloqueada", "Blocked"), reason, tr("Inspecione a árvore da tarefa preservada.", "Inspect the preserved task worktree."), str(journal))
-            return replace(result, status="BLOCKED", diagnosis=reason)
+            return result
 
         def check_checkout() -> None:
             changes = []
@@ -319,6 +361,10 @@ class IsolatedLoop(OrchestratorLoop):
                     worker.previous_feedback = {}
                     save_execution_plan()
                     worker.reused_commands = candidate.commands
+                    worker.reused_acceptance = {
+                        key: (state["base"], red_tree) for key, red_tree in candidate.tests.items()
+                        if key in candidate.commands
+                    }
                     if task.id in candidate.commands:
                         isolated_task.acceptance_cmd = candidate.commands[task.id]
                     self._report(self._activity(task.id, tr(
@@ -383,7 +429,22 @@ class IsolatedLoop(OrchestratorLoop):
                 ]
                 if outside:
                     raise ValueError(f"Arquivos fora do escopo autorizado: {', '.join(outside)}.")
+            artifacts = unexpected_artifacts(task, worker.verifier, base, paths)
+            if artifacts:
+                raise ValueError("Arquivos temporários não solicitados: " + ", ".join(artifacts))
+            hashes, converted = _prepare_checkout(worker.verifier, worktree, expected_tree, paths)
+            record("validating_checkout", checkout_hashes=hashes, checkout_changed=converted)
             verification = worker._run_validation_stages(isolated_task)
+            if converted and not verification.passed:
+                verification.error = tr(
+                    f"Falha após checkout do Git. Confira a formatação de {converted}. ",
+                    f"Failure after Git checkout. Check formatting of {converted}. ",
+                ) + verification.error
+            _verify_checkout(worktree, hashes)
+            check_sensitivity(worktree, worker.verifier, worker.command_guard, isolated_task,
+                              expected_tree, paths, verification, report=self._report)
+            if verification.failed_stage in {"weak_acceptance", "control_error"}:
+                result = replace(result, criteria_results=verification.criteria)
             unchanged = worker.verifier.snapshot_tree() == expected_tree
             if unchanged and verification.timed_out:
                 result = replace(result, status="PARTIAL", diagnosis="VALIDATION_TIMEOUT",
@@ -450,10 +511,17 @@ class IsolatedLoop(OrchestratorLoop):
                 not task_source.is_file() or sha256(task_source.read_bytes()).hexdigest() != source_digest
             ):
                 raise ValueError(tr("A fonte da tarefa mudou durante a execução.", "The task source changed during execution."))
-            record("integrating", candidate=candidate, files=paths, publication=publication)
+            _verify_checkout(worktree, hashes)
+            result = replace(
+                result, criteria_results=verification.criteria,
+                contract=replace(task, criteria=isolated_task.criteria, acceptance_cmd=isolated_task.acceptance_cmd),
+            )
+            record("integrating", candidate=candidate, files=paths, publication=publication,
+                   result=asdict(result), validated_diagnosis=redact_fields(result.diagnosis))
             if candidate != base:
                 self._report(self._activity(task.id, tr("Integrando no checkout principal", "Integrating into the original checkout")))
                 git(repo, "merge", "--ff-only", candidate)
+            _verify_checkout(repo, hashes)
             self.expected_head = candidate
             record("updating_source")
             if self.publish_source or self.on_task_passed:
@@ -462,10 +530,6 @@ class IsolatedLoop(OrchestratorLoop):
                 self.publish_source(task, publication)
             elif self.on_task_passed:
                 self.on_task_passed(task)
-            result = replace(
-                result, criteria_results=verification.criteria,
-                contract=replace(task, criteria=isolated_task.criteria, acceptance_cmd=isolated_task.acceptance_cmd),
-            )
             record("cleaning", result=asdict(result))
             self._report(self._activity(task.id, tr("Removendo a worktree concluída", "Removing the completed worktree")))
             git(repo, "worktree", "remove", str(worktree))
@@ -483,7 +547,7 @@ class IsolatedLoop(OrchestratorLoop):
             return interrupted
         except OriginalCheckoutChanged as error:
             return checkout_blocked(error, result)
-        except (ValueError, RuntimeError) as error:
+        except (ValueError, RuntimeError, OSError) as error:
             return blocked(result, str(error))
 
         record("completed")
@@ -564,12 +628,16 @@ def resume_execution(
         if git(repo, "rev-parse", f"refs/heads/{branch}").strip() != candidate:
             raise ValueError("A branch da tarefa divergiu do candidato validado.")
         git(repo, "merge", "--ff-only", candidate)
+    _verify_checkout(repo, state.get("checkout_hashes"))
     if progress:
         progress.recover_publication(state["task"]["id"], publication)
     if worktree.exists():
         git(repo, "worktree", "remove", str(worktree))
     if git(repo, "branch", "--list", branch).strip():
         git(repo, "branch", "-d", branch)
+    if "validated_diagnosis" in state and state.get("blocked"):
+        state["result"].update(status="PASSED", diagnosis=state["validated_diagnosis"])
+        state.pop("reason", None)
     state.update(transition="completed", blocked=False)
     write_snapshot(journal, json.dumps(state, ensure_ascii=False, indent=2))
     print(execution_status(
@@ -637,7 +705,13 @@ def _resume_partial(
     if git(worktree, "symbolic-ref", "--short", "HEAD").strip() != f"evoharness/{execution_id}":
         raise ValueError("A branch da tarefa divergiu do checkpoint registrado.")
     checkpoint = state["checkpoint"]
-    if continue_implementation:
+    last = (state.get("attempts") or [{}])[-1]
+    retry_review = (
+        state.get("phase") == "test_first" and last.get("phase") == "revalidation"
+        and last.get("acceptance_review") and last.get("stage_failed") == "agent_scope"
+        and last.get("tree") == checkpoint
+    )
+    if continue_implementation or retry_review:
         current = state.get("attempts", [])[-1:]
         current_id = current[0].get("task_id") if current else None
         candidates = [
@@ -650,7 +724,17 @@ def _resume_partial(
             or (not config.decompose and (task.acceptance_cmd or task.source_format != "speckit")) or not candidates
         ):
             raise ValueError("Falta uma candidata com falha de validação registrada para continuar a implementação.")
-        checkpoint = candidates[-1]["tree"]
+        if retry_review and candidates[-1]["tree"] != checkpoint:
+            raise ValueError("O teste recusado não corresponde à implementação preservada.")
+        checkpoint = candidates[-1].get("restored_tree") or candidates[-1]["tree"]
+        if not any(
+            a.get("tree") == checkpoint and a.get("task_id") == current_id
+            and a.get("stage_failed") in {"acceptance", "verify_suite"}
+            and (a.get("phase") == "implementation" or
+                 (a.get("phase") == "revalidation" and a.get("acceptance_review")))
+            for a in state["attempts"]
+        ):
+            raise ValueError("Falta a evidência da candidata restaurada.")
         history = [
             AttemptRecord(**{
                 **attempt, "criteria_results": [CriterionEvidence(**item) for item in attempt.get("criteria_results", [])],
@@ -666,6 +750,6 @@ def _resume_partial(
     )
     results = loop.run_all([replace(task, dependencies=[])], stop_on_failure=True)
     if results[0].status == "INTERRUPTED":
-        print(f"[EvoHarness] Execução interrompida pelo usuário. Registro: {journal}")
+        print(tr("Execução interrompida. Diário em ", "Execution interrupted. Journal at ") + str(repo / ".harness/state" / f"{execution_id}.json"))
         return 130
     return 0 if results[0].status == "PASSED" else 1

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { desktop, errorKey, type AppState, type CatalogEntry } from './ipc/client';
+import { AgentWizard } from './features/profiles/AgentWizard';
 import { Assistant } from './features/onboarding/Assistant';
 import { Projects, ProjectDetails } from './features/projects/Projects';
 import { Preferences, Profiles } from './features/profiles/Profiles';
@@ -103,6 +104,7 @@ export function App() {
           </>
           : view === 'profiles' ? <Profiles project={current} refresh={() => void refresh()} />
           : view === 'project' && current ? <>
+            {current.mode === 'cli' && <AgentWizard key={current.id} projectId={current.id} />}
             <ProjectDetails key={current.id} project={current} refresh={() => void refresh()} onRemovalPending={setRemovalPending} onRemoved={() => {
               setDismissed(false); setRemovalPending([]); setSelected(undefined); setView('projects'); void refresh();
             }} />

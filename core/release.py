@@ -46,7 +46,7 @@ def cli_capabilities() -> dict:
         "contract_version": 1,
         "product": "evoharness",
         "version": package_version(),
-        "capabilities": ["init-repo:1", "reset-repo:1"],
+        "capabilities": ["init-repo:1", "reset-repo:1", "configure-profiles:1"],
     }
 
 

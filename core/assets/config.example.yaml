@@ -16,6 +16,8 @@ config_schema_version: 1
 # Valores aceitos: pt-BR e en. As instruções internas dos prompts usam inglês.
 locale: pt-BR
 
+# Use evoharness configure para conferir as três etapas e escolher os perfis.
+# evoharness configure --check mostra as regras e recusas da última execução.
 # Template de invocação do agente CLI (suporta {prompt_file} ou {prompt}).
 # Exemplos:
 #   OpenCode (local/Ollama): 'opencode run --standalone < "{prompt_file}"'
@@ -23,10 +25,14 @@ locale: pt-BR
 #   Codex CLI:               'codex --ask-for-approval never exec --ephemeral --sandbox workspace-write - < "{prompt_file}"'
 agent_cmd: 'opencode run --standalone < "{prompt_file}"'
 
-# Opcional. Comando usado só para criar ou corrigir o teste na fase anterior à implementação.
+# O EvoHarness usa este comando para criar o teste e revisar o aceite preservado.
+# Na revisão, o agente de testes recebe a base original e pode editar apenas o teste indicado.
 # Use um perfil com escrita restrita a tests/ quando o agente oferecer esse controle.
 # O perfil de teste precisa escrever em tests/. O EvoHarness executa o runner.
 test_agent_cmd: null
+# Comando para investigação e planejamento. null reutiliza agent_cmd.
+# Um comando explícito também investiga falhas recorrentes em testes novos na execução isolada.
+planning_agent_cmd: null
 
 # Verificação rápida de sintaxe/compilação antes de rodar testes completos.
 # Exemplos por stack:
@@ -36,6 +42,9 @@ test_agent_cmd: null
 fast_check: ""
 
 # Aceite padrão para tarefas sem comando ou critérios próprios.
+# Um comando explícito mantém as permissões existentes. Sem ele, a descoberta
+# procura script Python, Node.js, pytest e TypeScript, nessa ordem. Adaptadores
+# registrados pela integração Python entram depois dos nativos.
 verify: ""
 
 # Suíte de verificação global executada após o acceptance_cmd de cada tarefa.
@@ -47,6 +56,7 @@ verify: ""
 verify_suite: ""
 
 # Rodadas arquivadas em .harness/runs. Zero mantém apenas run_log.json.
+# As tentativas registram o resultado do teste antes da implementação em red_check_outcome.
 keep_runs: 20
 
 # Valor nulo usa a política padrão da fonte de tarefas.
@@ -60,9 +70,13 @@ plan_only: false
 # O TDD isolado confere entradas textuais explícitas em cópias temporárias.
 # No Spec Kit isolado sem --verify, tarefas agrupadas com vários itens seguem um critério por vez.
 tdd: null
-# Planejar cada tarefa no TDD isolado, inclusive as tarefas curtas.
+# Planejar cada tarefa no TDD isolado e pedir a classificação dos símbolos públicos no plano.
 decompose: true
+# A retomada explícita de uma revisão recusada com --resume ID é independente desta opção.
 # Na execução isolada, conferir uma candidata preservada antes de planejar.
+# O reuso mantém os controles de campos explícitos, inclusive a grafia exata em TypeScript.
+# Desativar o reuso entre execuções mantém a proteção de progresso na mesma etapa.
+# Um teste gerado e revalidado pode voltar ao agente de testes após investigação.
 reuse_candidate: true
 # Contexto padrão para tarefas avulsas.
 context_files: []
@@ -71,8 +85,11 @@ context_files: []
 # Mudanças detectadas no checkout principal durante comandos isolados bloqueiam o lote.
 # Se a árvore Git estiver suja, a CLI lista os caminhos que bloqueiam a execução isolada.
 # Em modo isolado com Spec Kit, o commit inclui a marcação da tarefa aprovada.
+# Valida os arquivos materializados pelo Git e confere os bytes integrados.
 isolated: true
 non_interactive: false
+# O EvoHarness mede a alteração completa no Git. Cada substituição soma remoção e adição.
+# A tentativa registra os totais e os limites em diff_limit quando houver excesso.
 max_changed_files: 20
 max_changed_lines: 1000
 max_subdivisions: 2
@@ -81,7 +98,10 @@ allowed_commands: []
 # Use sandbox em Linux para agente e testes offline via Bubblewrap.
 execution_profile: host
 
-# Total de tentativas por etapa, incluindo a primeira e as correções de formato.
+# Total por etapa, incluindo a primeira chamada, falhas repetidas e correções.
+# O planejamento pode parar antes se o mesmo padrão de 1 a 4 planos
+# inválidos se repetir três vezes consecutivas sem mudança de evidência.
+# A revisão pelo QA consome as tentativas restantes da criação do teste.
 max_retries: 9
 # Recomeços adicionais por tarefa, com rollback antes de cada recomeço.
 # Uma nova rodada isolada usa o diagnóstico anterior quando tarefa, fonte, branch e base coincidem.
@@ -94,6 +114,8 @@ max_agent_restarts: 1
 max_internal_tasks: 3
 
 # Orçamento máximo de caracteres enviados no prompt para o modelo.
+# Os trechos Markdown citados no Spec Kit compartilham este orçamento com os arquivos de contexto.
+# A memória da etapa usa apenas o espaço restante, até 2.400 caracteres por chamada.
 # Recomendação para GPU 8GB VRAM (ex.: RTX 5070): 12000 a 16000 chars.
 # Recomendação para modelos frontier / contexto amplo: 32000 a 64000 chars.
 max_context_chars: 14000
@@ -109,7 +131,7 @@ max_log_lines: 120
 # Ctrl+C encerra o comando ativo e registra a interrupção do lote.
 # Na criação do aceite isolado, atingir este limite sem uma asserção reconhecida registra agent_timeout.
 # O diagnóstico isolado usa o limite de tentativas e restringe mudanças a tests/.
-# Na criação de aceite isolada, repetir os mesmos caminhos fora de tests/ encerra a etapa.
+# No aceite isolado, a recuperação de escopo usa o saldo de max_retries, inclusive em violações repetidas.
 # A chamada de criação isolada pode ser interrompida antes do timeout quando o Evo detecta escrita fora de tests/.
 # No perfil host, opencode run --standalone tenta cancelar a sessão privada pela API v2 antes de encerrar os processos.
 timeout_sec: 180

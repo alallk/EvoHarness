@@ -182,12 +182,38 @@ class HarnessAuditor:
                    "entrada/saída estão claros no objetivo da tarefa.",
                    "- **Assertion Failures:** Check whether the objective states explicit `constraints` or clear input and output examples.")
             )
-        if summary.get("blocked_tasks", 0):
+        plan_failures = {"PLANNING_FORMAT", "PLANNING_CYCLE"}
+        if any(counts[reason] for reason in plan_failures):
+            recommendations.append(tr(
+                "- **Planejamento bloqueado.** Compare `planning_rejection` nas tentativas de `planning`. "
+                "Em registros antigos, consulte `error_output`. Revise a estrutura do plano e as referências "
+                "aos trechos antes de repetir a tarefa.",
+                "- **Planning blocked.** Compare `planning_rejection` across `planning` attempts. "
+                "For older records, check `error_output`. Review the plan layout and source rows before retrying.",
+            ))
+        planning_blocks = sum(
+            item.get("status") == "BLOCKED" and item.get("diagnosis") in plan_failures for item in friction
+        )
+        if summary.get("blocked_tasks", 0) > planning_blocks:
             recommendations.append(
                 tr("- **Aceites inconclusivos:** Consulte os critérios bloqueados e associe ou repare seus validadores "
                    "antes de retomar.",
                    "- **Inconclusive Acceptance:** Review the blocked criteria and attach or repair their checks before resuming.")
             )
+        interrupted = summary.get("interrupted_tasks", 0) or sum(
+            item.get("status") == "INTERRUPTED" for item in friction
+        )
+        if interrupted:
+            recommendations.append(tr(
+                "- **Rodada interrompida.** Confira a última tentativa antes de retomar.",
+                "- **Interrupted run.** Review the last attempt before resuming.",
+            ))
+        if not recommendations and (not summary.get("total_tasks") or
+                                    summary.get("first_try_passed") != summary.get("total_tasks")):
+            recommendations.append(tr(
+                "- Confira os resultados e as tentativas de cada tarefa.",
+                "- Review each task's results and attempts.",
+            ))
         if not recommendations:
             recommendations.append(
                 tr("- **Execução Limpa:** Todas as tarefas passaram de primeira. Nenhuma alteração estrutural necessária.",
@@ -198,6 +224,7 @@ class HarnessAuditor:
             tr("# Relatório de Auditoria do EvoHarness", "# EvoHarness audit report"),
             "",
             tr("## Métricas da Rodada", "## Run metrics"),
+            tr(f"- Interrompidas: **{interrupted}**", f"- Interrupted: **{interrupted}**"),
             tr(f"- Total de tarefas: **{summary.get('total_tasks', 0)}**", f"- Total tasks: **{summary.get('total_tasks', 0)}**"),
             tr(f"- Aprovadas: **{summary.get('passed_tasks', 0)}** (de primeira: **{summary.get('first_try_passed', 0)}**)", f"- Passed: **{summary.get('passed_tasks', 0)}** (first attempt: **{summary.get('first_try_passed', 0)}**)"),
             tr(f"- Falhas: **{summary.get('failed_tasks', 0)}**", f"- Failed: **{summary.get('failed_tasks', 0)}**"),
@@ -220,6 +247,21 @@ class HarnessAuditor:
                 lines.append(tr(f"- `{diag}`: {qty} ocorrência(s)", f"- `{diag}`: {qty} occurrence(s)"))
         else:
             lines.append(tr("- Nenhum atrito registrado.", "- No issues recorded."))
+
+        for result in log_data.get("results", []):
+            for attempt in result.get("attempts", []):
+                if attempt.get("phase") != "test_first":
+                    continue
+                durations = attempt.get("validation_durations_sec") or {}
+                validation = sum(durations.values()) if durations else None
+                def seconds(value):
+                    return f"{value:.3f}s" if isinstance(value, (float, int)) else "—"
+                lines.append(
+                    f"- {result.get('task_id')} / test_first #{attempt.get('attempt', '?')} · "
+                    f"total {seconds(attempt.get('duration_sec'))} · "
+                    f"{tr('agente', 'agent')} {seconds(attempt.get('agent_duration_sec'))} · "
+                    f"{tr('validação', 'validation')} {seconds(validation)}"
+                )
 
         lines.extend(["", tr("## Ações Recomendadas", "## Recommended actions"), *recommendations, ""])
 

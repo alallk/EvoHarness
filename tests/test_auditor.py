@@ -91,3 +91,18 @@ def test_auditor_llm_audit_and_fallback(tmp_path: Path) -> None:
     fail_runner = AgentRunner(tmp_path, f'"{sys.executable}" "{fail_script}" "{{prompt_file}}"')
     out_fallback = auditor.run_llm_audit(fail_runner)
     assert "Relatório de Auditoria do EvoHarness" in out_fallback.read_text(encoding="utf-8")
+
+def test_audit_guides_planning_recovery_for_old_and_new_reports(tmp_path):
+    import json
+
+    path = tmp_path / ".harness/run_log.json"
+    path.parent.mkdir()
+    for diagnosis in ("PLANNING_FORMAT", "PLANNING_CYCLE"):
+        path.write_text(json.dumps({
+            "summary": {"blocked_tasks": 1},
+            "results": [{"status": "BLOCKED", "diagnosis": diagnosis,
+                         "attempts": [{"phase": "planning", "error_output": "invalid layout"}]}],
+        }))
+        text = HarnessAuditor(tmp_path).generate_heuristic_report().read_text(encoding="utf8")
+        assert "planning_rejection" in text and "error_output" in text
+        assert "Aceites inconclusivos" not in text and "Inconclusive Acceptance" not in text

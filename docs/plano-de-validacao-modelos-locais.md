@@ -2,6 +2,8 @@
 
 O objetivo é demonstrar que o EvoHarness consegue orientar um modelo local pequeno para criar um aceite, confirmar a falha funcional, implementar e passar na regressão. O modelo escreve o teste e o código. O Evo controla a ordem, valida a candidata e registra as evidências. O Bomber é o caso real de referência. As regressões do Evo reproduzem os problemas de fluxo sem depender da tecnologia do projeto-alvo.
 
+Para acompanhar o experimento do contrato compartilhado, consulte a [lista de unidades CT01 a CT15](avaliacao-de-contratos.md). Cada unidade depende de um pedido específico.
+
 ## Como seguir a lista
 
 Trabalhe no primeiro item aberto. Registre a hipótese e o critério de aprovação antes de executar. Ao terminar, acrescente ao histórico o que aconteceu, a decisão tomada e o item que vem a seguir. Quando uma etapa anterior impedir a execução da etapa estudada, registre o resultado como inconclusivo para aquela hipótese.
@@ -102,7 +104,7 @@ Para comparar, use duas cópias limpas do mesmo commit com o mesmo YAML e modelo
 
 A T003 deixou uma candidata parcial com 35 arquivos. A consulta local confirmou que a árvore atende aos limites atuais. A suíte sintética demonstrou que uma entrega pronta dispensa chamadas ao agente e uma parcial pode seguir para correção. Em 13/12/2026, a execução `2d47d2a8abb244e095f2356de5d109a0` reutilizou a candidata sem chamadas ao agente. Os nove testes de aceite passaram em 0,279 s e a regressão em 0,534 s. A árvore publicada em `cecb16d` coincide com a preservada. O commit `bc31d6b` regularizou a T003. A versão `0.20.1` inclui a marcação no commit da entrega. Na próxima tarefa, confira `git status --short` e `git show --stat HEAD` conforme o [histórico](historico-de-problemas.md).
 
-Na raiz do projeto com execução isolada habilitada no YAML, use `evoharness run --speckit --batch-size 1`. Confira `reused_from` no diário, os aceites, a regressão, as chamadas e a publicação. Para o controle, use uma cópia independente na mesma base com `--no-reuse-candidate`. Compare chamadas, tempo e tokens por tarefa aprovada. Preserve os diários de ambas as rodadas.
+Na raiz do projeto com execução isolada habilitada no YAML, use `evoharness run --speckit --batch-size 1`. Confira `reused_from` no diário, os aceites, a regressão, as chamadas e a publicação. Para o controle, use uma cópia independente na mesma base com `--no-reuse-candidate`. Compare chamadas, tempo e tokens por tarefa aprovada. Preserve os diários de ambas as rodadas. A partir de `0.41.0`, confira `restored_tree` nas duas cópias. Para medir a recuperação dentro da mesma execução, compare também com a versão anterior sob o mesmo orçamento, modelo e base. Conte perdas de aceite, divergências de arquivos e recorrências por diagnóstico.
 
 ## T004 · Verificar a MEL-18 com a versão `0.21.0`
 
@@ -117,3 +119,83 @@ A rodada real de 13/12/2026 com `qwen3.5-dev` e `0.21.0` bloqueou na descoberta 
 Em 13/12/2026, o adaptador reconheceu os quatro títulos numerados da candidata anterior em uma pasta temporária. As três exceções comuns produziram o código 2. Os testes sintéticos demonstraram que o agente pode corrigir erros diferentes no mesmo arquivo e manter o escopo.
 
 Na próxima rodada local, use `evoharness run --speckit --batch-size 1` na raiz do projeto. Compare a descoberta dos títulos, as recusas visíveis em `permission_denials`, os arquivos entregues e as chamadas por fase. As oito recusas da execução anterior vieram do histórico do OpenCode. Compare contagens somente quando a fonte for a mesma. Confirme os controles, a regressão e a árvore limpa antes de concluir a validação.
+
+### 13/12/2026 · T004 aprovada com o modelo local
+
+A execução `869ba1a110574a228052d3a4bc03295a` da versão `0.21.1` com `qwen3.5-dev` aprovou a T004. Foram duas chamadas de planejamento, duas de criação do aceite e uma de implementação. O histórico do OpenCode registrou zero recusas de permissão, ante oito na rodada anterior. Os cinco testes passaram e a regressão foi aprovada. O commit `d5fee33` incluiu `.gitignore`, `tests/T004.test.js` e `tasks.md`. A árvore ficou limpa.
+
+O comando `git check-ignore` confirmou o efeito em arquivos de `dist/`, `node_modules/`, `*.tsbuildinfo` e `*.log`. Os testes gerados buscam texto e podem aceitar comentários. O agente usou títulos convencionais e alterou o produto. Esta rodada não exercitou títulos numerados nem a dispensa de implementação. A validação da qualidade das asserções permanece pendente.
+
+## Perfis por etapa na versão 0.22.0
+
+Em 14/12/2026, validamos a MEL-20 para permitir que o usuário escolha agentes por etapa sem editar o YAML à mão. A CLI controla as perguntas, a prévia, a revisão dos arquivos e a gravação. No Desktop, abra os detalhes de um projeto em modo CLI e escolha **Configurar agentes por etapa**. Use **Revisar alterações** para conferir os comandos, os arquivos e os caminhos de escrita. **Aplicar alterações** confirma a gravação. Se o projeto mudou, feche e reabra o assistente. Em caso de incompatibilidade, atualize o executável configurado para 0.22.0 ou posterior.
+
+| Verificação | Evidência |
+| --- | --- |
+| CLI | 324 casos aprovados em seis grupos. A suíte inclui os 17 casos de `tests/test_profiles.py` e a consulta de capacidades. |
+| OpenCode | A inspeção local do OpenCode 2.4.5 reconheceu os três perfis. As regras foram verificadas sobre exemplos de caminhos. O agente simulado validou a seleção dos comandos por fase. |
+| Desktop | Build e sete testes do frontend passaram. Após instalar a CLI, os dois aceites de `python -m pytest -q tests_desktop/test_agent_wizard.py` passaram. O teste Rust compara os bytes gerados e as regras de diagnóstico em diretórios temporários. |
+| Documentação | O analisador Mermaid validou os dez diagramas do fluxo. |
+
+A validação cobriu a navegação em testes de componente e a comunicação do backend com a CLI. A rodada seguinte validou a navegação na janela nativa. A comparação de custos e recusas com um modelo real permanece um experimento separado. Os perfis não corrigem sozinhos um teste de aceite que simula o produto. Para comparar resultados, mantenha o mesmo projeto, revisão, tarefa e orçamento de tentativas. Varie um perfil por rodada e consulte `evoharness configure --metrics`.
+
+## Perfis por etapa na versão 0.22.1
+
+Em 14/12/2026, a regressão da CLI passou em seis grupos com 328 casos. Uma rodada específica de 34 testes de perfis, recuperação e OpenCode incluiu o novo caso de herança criado após o início da regressão. Os números têm sobreposição. O caso de retentativa registrou planejamento, QA e duas chamadas ao desenvolvedor, com o arquivo parcial preservado na última chamada.
+
+Com a CLI instalada, os três testes de `python -m pytest -q tests_desktop/test_agent_wizard.py` passaram. O WebDriver abriu a janela nativa com dados temporários, escolheu comando personalizado, voltou, trocou para manutenção dos comandos e cancelou após a prévia. O teste conferiu os arquivos antes e depois e confirmou que a reabertura descartou as respostas. A comparação de gravação entre o backend e o terminal também passou.
+
+A consulta local no Bomber identificou três perfis e as pastas `tests`, `src` e `public`. O leitor de eventos recuperou os cinco destinos da sessão antiga da T005. Essa consulta histórica não altera os diários antigos. A correlação automática depende dos dados disponíveis nas novas execuções. Os dez diagramas Mermaid passaram na análise sintática. Nenhuma tarefa do Bomber foi iniciada.
+
+## Retentativas na versão 0.22.2
+
+Em 14/12/2026, a regressão da CLI teve 330 aprovações e duas expectativas antigas de interrupção antecipada. Os casos de referência repetida e impedimento no segundo critério foram atualizados para exigir o limite configurado e passaram na reexecução direcionada com sete casos. A suíte completa não foi repetida após esses ajustes. Os três cenários novos de recuperação falharam antes da mudança e passaram depois. Os dez diagramas Mermaid passaram na validação sintática.
+
+## Revisão pelo QA na versão 0.23.0
+
+Em 14/12/2026, a T007 repetiu 64 vezes os mesmos casos de aceite na versão 0.22.2. A decisão foi separar o reparo de um teste desconectado da correção do produto. Três casos de regressão falharam antes da correção. Os quatro casos focados iniciais passaram depois dela.
+
+Na leitura do diário em estado `interrupted`, o novo agrupamento reconheceu uma única combinação de falhas nas 64 reprovações. A análise estática da cópia preservada apontou `tests/T007.test.js:221` e identificou o indício de isolamento. Essa verificação usou os arquivos existentes sem chamar o modelo.
+
+Na próxima execução com o modelo local, comparar as chamadas por etapa e as recusas de edição com a [ocorrência da T007](historico-de-problemas.md). Conferir se o QA corrige a função vazia antes da implementação e se o aceite falha na base, passa na candidata e preserva a regressão. A execução anterior continua usando a versão carregada no início.
+
+A regressão da CLI passou nos 337 casos distribuídos em seis grupos. O Mermaid validou a sintaxe dos dez diagramas. A instalação local foi confirmada fora do repositório na versão 0.23.0.
+## Experimento de contrato compartilhado em 14/12/2026
+
+**Inconclusivo para entrega completa.** A hipótese era reduzir chamadas por tarefa aprovada sem dispensar o aceite e a regressão. O experimento externo usou EvoHarness 0.23.0, OpenCode, `qwen3.5-dev` local e os três perfis do projeto em cópias temporárias. Cada variante teve uma execução, até três tentativas por etapa e 150 segundos por chamada. A árvore inicial foi `2e548cd4b7767ba6a8aa58b4003bb15e3dbfbaa9`. A tarefa exigia um novo módulo com uma função pública que limitasse a pontuação a 0–100 e lançasse `TypeError` para entradas não numéricas. O nome ficou aberto.
+
+| Variante | Chamadas reais | Tempo total | Evidência |
+|---|---:|---:|---|
+| A, fluxo atual | 4 | 28,93 s | O plano separou o título como primeiro critério. O QA não entregou o teste. |
+| B, plano e contrato juntos | 3 | 18,76 s | O protótipo acrescentou um segundo formato ao prompt. Duas respostas só trouxeram o plano atômico. A terceira trouxe contrato e linhas completas em vez dos índices exigidos. |
+| C, plano atômico fixo sem contrato | 3 | 26,10 s | Nenhum teste salvo. |
+| D, mesmo plano com contrato | 3 | 66,04 s | O QA salvou o teste na terceira chamada. A importação do módulo novo falhou antes das asserções. |
+| E, desenvolvedor isolado sem contrato | 3 | 42,61 s | Duas falhas de formato. A exportação CommonJS de `limitScore` não atendeu ao projeto ESM. |
+| F, desenvolvedor isolado com contrato | 1 | 32,12 s | A exportação de `scoreLimit` funcionou e passou em seis entradas numéricas e quatro inválidas. |
+
+C e D reproduziram um plano atômico sem chamar o planner. D e F reutilizaram o contrato extraído experimentalmente de B, cujo plano foi rejeitado. E e F receberam a tarefa sem o teste do QA. O comando `node --check` verificou apenas sintaxe. O verificador independente conferiu exportação, valores e exceções depois. Ao aplicar o teste de D separadamente, E falhou na importação. F passou na regressão e em três dos seis casos do QA. Os outros três falharam em `assert.instance`, ausente no runner. Não houve medição de tokens.
+
+**Decisão proposta.** Avaliar um único formato de planejamento e tratar separadamente a validação de módulos ainda inexistentes. Manter a exigência de evidência funcional. Repetir em outras tarefas antes de mudar o padrão. Os scripts experimentais, diários, relatórios e logs estão localmente em `.harness/benchmarks/contrato-20261214/`. Os tempos de E e F excluem planejamento e QA.
+
+## MEL-22 no Bomber
+
+Em 24/12/2026, comparamos o planejamento da [T009](historico-de-problemas.md#t009-no-bomber-em-24122026) na base `493d6a8b65cf6bf970fa3230a7a205e6dace1267` do Bomber. O ensaio usou uma cópia Git sem remoto. Antes de chamar o agente, conferimos a árvore, o conteúdo do arquivo de tarefas e a igualdade do objetivo, restrições, caminhos e critérios com o diário original. A tarefa tinha 21 trechos. O perfil foi `evo-planner`, com OpenCode e o modelo local `qwen3.6-35b-a3b-ud-q6_k_xl`.
+
+O ensaio chamou somente `OrchestratorLoop._plan_task`, com o agente real e o verificador Git. O orçamento da comparação foi de oito chamadas de até 300 segundos cada, com 32.000 caracteres de contexto. O perfil e as permissões do projeto foram preservados. A rodada original usou até 150 chamadas. Os tempos da tabela somam a duração das chamadas ao agente.
+
+| Execução | Chamadas | Tempo | Resultado do planejamento |
+| --- | ---: | ---: | --- |
+| Original, `0.36.0` | 150 | 14.886,336 s | `PLANNING_FORMAT`, com 75 alternâncias entre dois diagnósticos. |
+| Primeira comparação, `0.37.0` em desenvolvimento | 2 | 269,398 s | A primeira entrega indicou o trecho 1 para um símbolo ausente nesse trecho. O agente corrigiu o plano na segunda chamada. |
+| Comparação final, `0.37.0` | 2 | 356,032 s | A primeira resposta indicou o trecho 1. O reparo apontou o trecho 2 e o segundo plano passou. |
+
+O primeiro ensaio usou 95,823 s e 173,575 s de agente. O segundo usou 164,653 s e 191,379 s. As durações totais da fase, incluindo as verificações, foram 269,91 s e 356,60 s. Entre os ensaios reforçamos a validação do objeto externo e incluímos a indicação do trecho quando há uma correspondência única. As duas execuções produziram o mesmo plano atômico para `src/shared/tipos/carga.ts`. As quatro entregas foram classificadas como `type` e `new`.
+
+| Trecho | Símbolo |
+| --- | --- |
+| 2 | `ChargeVariant` |
+| 3 | `ChargeEstado` |
+| 4 | `Charge` |
+| 15 | `BlastWave` |
+
+**Decisão.** O planejamento se recuperou nos dois ensaios reais. A interrupção por `PLANNING_CYCLE` foi comprovada separadamente com [respostas simuladas](cobertura-cli.md#mel-22). A amostra não identifica a causa exata da falha original nem permite prever o resultado de outras tarefas. O ensaio terminou antes da criação de testes e da implementação. O repositório original e a cópia mantiveram o commit base, a árvore limpa e o arquivo de tarefas intacto. A T009 continua pendente.

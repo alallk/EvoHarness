@@ -151,3 +151,13 @@ def test_planning_and_distinct_units_are_not_retries(tmp_path):
     assert data["summary"]["first_try_passed"] == 1
     assert data["summary"]["agent_calls"] == 3
     assert data["results"][0]["completion_mode"] == "agent"
+
+
+def test_control_and_context_diagnoses_are_specific():
+    for stage, diagnosis in [
+        ("weak_acceptance", "WEAK_ACCEPTANCE"),
+        ("control_error", "INCONCLUSIVE_ACCEPTANCE"),
+        ("context_limit", "CONTEXT_LIMIT"),
+    ]:
+        record = AttemptRecord(attempt=1, passed=False, stage_failed=stage)
+        assert classify_failure([record]) == diagnosis

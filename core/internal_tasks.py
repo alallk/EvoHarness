@@ -30,8 +30,8 @@ def extract_envelope(output: str) -> dict | None:
                 value = json.loads(line)
             except ValueError:
                 continue
-            if isinstance(value, dict):
-                return value
+            # A linha já começa com "{". JSON válido nessa forma é um objeto.
+            return value
     for block in reversed(_FENCE_RE.findall(text)):
         try:
             value = json.loads(block.strip())
@@ -50,9 +50,7 @@ def extract_envelope(output: str) -> dict | None:
             value = json.loads(candidate[: end + 1])
         except ValueError:
             break
-        if isinstance(value, dict):
-            return value
-        break
+        return value
     return None
 
 
