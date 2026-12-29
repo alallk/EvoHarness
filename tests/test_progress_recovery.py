@@ -10,7 +10,7 @@ from core.loop import OrchestratorLoop
 from core.models import RunConfig, Task
 
 
-def exercise(root, values, guided=True):
+def exercise(root, values, guided=True, repeating=False):
     def git(*args):
         subprocess.run(["git", *args], cwd=root, check=True)
 
@@ -34,6 +34,7 @@ def exercise(root, values, guided=True):
     path = root / "value"
 
     def run(prompt):
+        loop.runner.tool_activity = {"repeating": repeating and not calls}
         value = values[len(calls)]
         calls.append((path.read_text() if path.exists() else None, prompt))
         path.write_text(value)
@@ -107,3 +108,10 @@ def test_fast_check_memory(tmp_path):
     attempt = AttemptRecord(1, False, "fast_check", error_output="header\na.ts(2,3): error TS1205: type only")
     memory.record(attempt)
     assert "TS1205: type only" in memory.prepare("retry")
+
+
+def test_repeated_requests_change_only_next_prompt(tmp_path):
+    attempts, calls, final, ok = exercise(tmp_path, ["good", "again", "done"], repeating=True)
+    assert ok and final == "done"
+    assert [a.tool_activity["repeating"] for a in attempts] == [True, False, False]
+    assert ["repeated identical requests" in prompt for _, prompt in calls] == [False, True, False]

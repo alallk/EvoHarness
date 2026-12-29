@@ -198,6 +198,7 @@ def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_su
         config = (
             f"config_schema_version: {CONFIG_SCHEMA_VERSION}\n"
             f"locale: {DEFAULT_LOCALE}\n"
+            "agent_language:\n  working: en\n  documentation: pt-BR\n  code: project\n"
             "agent_cmd: ''\n"
             "fast_check: ''\n"
             "verify: ''\n"

@@ -44,7 +44,7 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
         return "CONTEXT_LIMIT"
     if last_fail.stage_failed == "weak_acceptance":
         return "WEAK_ACCEPTANCE"
-    if last_fail.stage_failed == "control_error":
+    if last_fail.stage_failed in {"control_error", "line_endings"}:
         return "INCONCLUSIVE_ACCEPTANCE"
     if last_fail.stage_failed == "planning_cycle":
         return "PLANNING_CYCLE"

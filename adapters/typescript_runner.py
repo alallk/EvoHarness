@@ -2,7 +2,7 @@
 from pathlib import Path
 import re
 
-from adapters.typescript_mutations import field_mutations
+from adapters.typescript_mutations import equivalent_names, field_mutations
 from adapters.typescript_evidence import missing_type
 from adapters.validation_defaults import _quote
 from core.acceptance_adapter import AcceptanceAdapter, AcceptanceRequest, Unavailable
@@ -55,4 +55,5 @@ def diagnostics(output: str) -> tuple[str, ...]:
 
 ADAPTER = AcceptanceAdapter(
     "typescript", _typescript, diagnostics=diagnostics, supplement=supplement, sibling=sibling, contract=missing_type, mutations=field_mutations,
+    equivalents=equivalent_names,
 )

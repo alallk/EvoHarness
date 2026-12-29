@@ -14,7 +14,9 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
-from adapters.opencode import managed_opencode, manages_session
+from adapters.opencode import managed_opencode, manages_session, session_activity
+from core.locale import tr
+from core.tool_activity import summarize
 from adapters.process import ProcessScopeChanged, run_shell
 from adapters.protected_paths import ProtectedPathError, preserve_specifications
 from adapters.sandbox import sandbox_command
@@ -61,6 +63,7 @@ class AgentRunner:
         *, on_output: Callable[[str], None] | None = None,
         on_cancellation: Callable[[str], None] | None = None,
         sandbox: str = "",
+        activity_source: Callable[[], list[tuple[str, str]]] | None = None,
     ):
         self.repo_path = Path(repo_path)
         self.command_template = command_template
@@ -68,6 +71,8 @@ class AgentRunner:
         self.on_output = on_output
         self.on_cancellation = on_cancellation
         self.sandbox = sandbox
+        self.activity_source = activity_source
+        self.tool_activity = {}
         self.check_scope: Callable[[], tuple[str, ...]] | None = None
 
     def _build_command(self, prompt: str, prompt_file_path: Path) -> str:
@@ -102,6 +107,26 @@ class AgentRunner:
         start_time = time.perf_counter()
         tmp_path: Path | None = None
         session_id = ""
+        self.tool_activity = {}
+        source = self.activity_source
+
+        def observe(*, live=False):
+            try:
+                events = source()
+            except OSError:
+                return
+            if events:
+                summary = summarize(events)
+                if live and summary["repetition"] and not self.tool_activity.get("repetition") and self.on_output:
+                    self.on_output(tr("Consultas repetidas sem edição. A chamada continua.",
+                                      "Repeated requests without edits. The call continues."))
+                self.tool_activity = summary
+
+        def monitor():
+            paths = self.check_scope() if self.check_scope else ()
+            observe(live=True)
+            return paths
+
         reported_model = ""
         is_opencode = bool(_OPENCODE_COMMAND.match(self.command_template.strip()))
 
@@ -128,6 +153,8 @@ class AgentRunner:
 
             cmd = self._build_command(prompt, tmp_path)
             options = {"check_scope": self.check_scope} if self.check_scope else {}
+            if source:
+                options["check_scope"] = monitor
             with preserve_specifications(self.repo_path):
                 invocation = sandbox_command(self.sandbox, self.repo_path, cmd, tmp_path) if self.sandbox else cmd
                 if not self.sandbox and manages_session(self.command_template):
@@ -135,6 +162,10 @@ class AgentRunner:
                         self.command_template, invocation, self.repo_path, min(5, self.timeout_sec),
                     ) as (invocation, env, session):
                         session_id = getattr(session, "id", "")
+                        if session_id and not source:
+                            source = lambda: session_activity(session_id)
+                            options["check_scope"] = monitor
+
                         def cancel() -> None:
                             status = session.cancel() if session else "unavailable"
                             if self.on_cancellation:
@@ -172,5 +203,7 @@ class AgentRunner:
                 reported_model=reported_model, session_id=session_id,
             )
         finally:
+            if source:
+                observe()
             if tmp_path and tmp_path.exists():
                 tmp_path.unlink(missing_ok=True)

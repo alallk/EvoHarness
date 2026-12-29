@@ -25,6 +25,8 @@ Cada adaptador declara as capacidades disponíveis para descobrir o comando nati
 
 ## MEL-20 · Configuração guiada de perfis por etapa
 
+A [MEL-30](#mel-30) limita ferramentas dos perfis gerenciados. A [MEL-29](#mel-29) usa o mesmo contrato de configuração para idiomas.
+
 **Dependências e referências.** CLI 0.22.1 e assistente do Desktop. [Guia](fluxo-de-execucao.md#perfis-por-etapa).
 
 **Prioridade P1, alta.** Execute `evoharness configure` ou abra um projeto em modo CLI no Desktop e escolha **Configurar agentes por etapa**.
@@ -162,28 +164,34 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 
 <a id="mel-03"></a>
 
-## MEL-03 · Criar o aplicativo de apoio do EvoHarness
+## MEL-03 · Criar o EvoHarness Web com acesso remoto autenticado
 
-**Dependências e referências.** A CLI 0.4.0 já expõe `capabilities --json`. Validar a integração do Desktop com a CLI e a evidência da Skill. MEL-01 e MEL-02 ampliam as métricas e análises disponíveis.
+**Entrega parcial.** Em 29/12/2026, a interface planejada passou a ser uma aplicação web acessível pela internet com autenticação. Consulte a [especificação](../specs/004-evoharness-web/spec.md) e as [tarefas da entrega 004](../specs/004-evoharness-web/tasks.md). A primeira entrega cobre as fases 1 a 4. A fase 5 reúne os recursos complementares.
 
-A [MEL-20](#mel-20) prevê a configuração guiada dos perfis em MEL-03.1 e MEL-03.3. O Desktop depende do contrato da CLI para essa integração.
+**Dependências.** A Web usará os contratos versionados da CLI, incluindo `capabilities --json` e a configuração guiada da [MEL-20](#mel-20). A MEL-01 e a MEL-02 ampliam as métricas e análises disponíveis.
 
-**Objetivo.** Oferecer um aplicativo independente para configurar projetos, preparar e acompanhar execuções e investigar resultados do EvoHarness. A CLI e a Skill continuam utilizáveis por conta própria. A primeira versão atende Windows e Linux, em português do Brasil por padrão e com opção de inglês. O suporte ao macOS é uma expansão futura opcional.
+**Objetivo.** Configurar projetos e acompanhar execuções pelo navegador em português do Brasil ou inglês. O backend único mantém o acesso ao Git, aos agentes e aos repositórios na máquina do servidor. CLI e Skill continuam independentes.
 
-**Referência.** `EvoHarness-App-Requisitos-Detalhados.md`, versão 1.0 de 5 de dezembro de 2026. A arquitetura, a tecnologia, a distribuição e a integração com a CLI e a Skill estão em aberto.
+**Escopo.** As operações remotas dependem de autorização por conta, máquina e projeto. A especificação da Web prevalece sobre os requisitos anteriores de janela, bandeja e instalação nativa.
 
-### Entregas da primeira versão
+### Implementação Web em 29/12/2026
+
+O usuário pediu uma arquitetura simples. Um backend Python serve HTML, JavaScript, CSS e a API v1. Ele mantém sessões e preferências em SQLite e executa a CLI na mesma máquina. A autenticação, as prévias de uso único, o acompanhamento e a parada são independentes do navegador. O [guia](../specs/004-evoharness-web/quickstart.md) descreve a inicialização e os limites da entrega. Os [aceites por tarefa](../specs/004-evoharness-web/tasks.md#evidências-e-pendências) registram o que foi validado e o que falta.
+
+### Entregas planejadas para a Web
+
+**Validação do planejamento em 29/12/2026.** Na raiz do repositório, `evoharness run --speckit specs/004-evoharness-web/tasks.md --plan-only --batch-size 22 --non-interactive` selecionou as 22 tarefas em ordem. A comparação com o Git confirmou que as 69 tarefas do Desktop mantiveram os textos e as marcações. A validação cobre a lista de trabalho. Os resultados da implementação estão registrados separadamente.
 
 | ID | Entrega | Critérios de conclusão |
 | --- | --- | --- |
 | MEL-03.1 | Assistente e modos por projeto | Com zero projetos, o assistente orienta o cadastro, valida o caminho e configura o primeiro projeto. A inicialização dos arquivos do EvoHarness e da regra do Git é delegada à CLI. No modo CLI, uma instalação ausente abre a escolha de instalação automática, se suportada, ou manual. No modo Skill, o app oferece configuração, mantém um aviso persistente, impede a execução de atividades pela CLI e mostra estados da Skill somente quando verificáveis. |
 | MEL-03.2 | Cadastro e recuperação de projetos | Com um projeto cadastrado, o app o abre automaticamente. Com vários, lista os projetos e indica a execução ativa. Verifica a acessibilidade dos caminhos sempre que mostra a lista. Um projeto movido pode ter o caminho substituído após validação, preservando perfil e histórico. A remoção exige confirmação e elimina apenas os dados do app associados ao projeto, incluindo backups. |
 | MEL-03.3 | Configuração e prévia da execução | Projetos novos começam com perfil global. Ao ativar o perfil local pela primeira vez, o app copia os valores globais vigentes. O perfil local permanece independente e reaparece se for reativado. Na preparação de uma execução, o app explica flags compatíveis, valida parâmetros e dependências e mostra um resumo e a prévia do comando com segredos ocultos. Opções incompatíveis ficam preservadas e inativas. A configuração usa os controles da interface. |
-| MEL-03.4 | Execução, parada e bandeja | O app aceita uma execução ativa por vez entre os projetos e oferece acesso ao acompanhamento quando outra for solicitada. A parada e a retomada são delegadas ao EvoHarness. Fechar a janela mantém o acompanhamento na bandeja. Ao sair com execução ativa, o usuário pode deixá-la rodando, solicitar parada segura e aguardar, ou cancelar. Ao reabrir, o app recupera o estado disponível e retoma o acompanhamento verificável. |
+| MEL-03.4 | Execução, parada e reconexão | Uma execução ativa por máquina. Fechar a aba ou sair da conta mantém o processo local. Ao voltar, o usuário autenticado recupera o estado comprovado pela CLI. A parada exige confirmação. Sem conexão, o painel mostra a última evidência datada e bloqueia comandos. |
 | MEL-03.5 | Dashboard e histórico | Exibe estado do projeto, modo, tarefas e etapas, validações, erros, bloqueios, tentativas, arquivos alterados, linha do tempo e histórico. Modelo, provedor, duração e tokens aparecem quando a origem os disponibiliza. Dados sem evidência são apresentados como indisponíveis. O dashboard inicial usa as informações já expostas pelo EvoHarness e incorpora métricas adicionais à medida que MEL-01 e MEL-02 avançarem. |
-| MEL-03.6 | Notificações | O perfil ativo escolhe um canal, dentro do app ou no sistema operacional. Cada tipo de evento pode ser ligado ou desligado. Por padrão, início, conclusão, falha, bloqueio e decisão necessária ficam ativos, e avisos de conclusão por tarefa ficam desativados. A lista interna ordena dos mais recentes aos mais antigos. No canal interno, permite marcar itens como lidos individualmente ou em lote. No canal do sistema, os itens aparecem como lidos. Ao reabrir, eventos verificáveis entram na lista, sem disparos retroativos no desktop. |
-| MEL-03.7 | Dados, migrações e perfis portáveis | Os dados próprios do app ficam em YAML versionado fora dos repositórios, sem sincronização automática. Migrações criam backup, validam o resultado e preservam valores existentes. Novas opções entram com seus padrões. YAML inválido é preservado e pode ser recuperado a partir de uma cópia válida. Os padrões são 10 backups e 90 dias de histórico, com retenção configurável. A importação valida e mostra diferenças antes de substituir o perfil. A exportação omite segredos por padrão e exige confirmação para incluí-los. |
-| MEL-03.8 | Diagnóstico, ajuda e atualização do app | O diagnóstico apresenta a evidência, o impacto provável e os campos da correção proposta. A aplicação exige aprovação explícita e é seguida de validação. O app oferece documentação e ajuda contextual para CLI e Skill. Também verifica atualizações do próprio app e oferece a instalação, com decisão do usuário. |
+| MEL-03.6 | Notificações | A conta escolhe eventos e marca avisos internos como lidos individualmente ou em lote. O navegador só notifica com permissão. Se ela for negada, a lista interna continua disponível. Reconectar não repete avisos antigos. |
+| MEL-03.7 | Dados, migrações e perfis portáveis | Os perfis locais ficam em YAML versionado fora dos repositórios, sem sincronização automática. Migrações criam backup, validam o resultado e preservam valores existentes. Novas opções entram com seus padrões. YAML inválido é preservado e pode ser recuperado a partir de uma cópia válida. Os padrões são 10 backups e 90 dias de histórico, com retenção configurável. A importação valida e mostra diferenças antes de substituir o perfil. A exportação pela Web omite segredos. |
+| MEL-03.8 | Diagnóstico, ajuda e atualização do app | O diagnóstico apresenta a evidência, o impacto provável e os campos da correção proposta. A aplicação exige aprovação explícita e é seguida de validação. O app oferece documentação e ajuda contextual para CLI e Skill. A Web mostra versões e compatibilidade do backend e CLI. |
 | MEL-03.9 | Ciclo de auditoria e aprendizado | Permite auditar o histórico, acompanhar sinais, revisar propostas, aprovar ou desativar orientações e avaliar o que mudou nas execuções. O app apresenta evidências e oferece as ações. O EvoHarness detecta os sinais, registra as decisões e aplica as orientações. |
 
 A MEL-07 usa o acompanhamento de MEL-03.4 e o canal de decisão necessária de MEL-03.6 para abrir a dúvida da tarefa e receber uma orientação diretamente no Desktop.
@@ -193,6 +201,10 @@ A MEL-15 usa o estado recuperado pela MEL-03.4 para explicar o que aconteceu e o
 A MEL-08 amplia a prévia de MEL-03.3 com a lista ordenada de tarefas que o EvoHarness seleciona para o lote Spec Kit.
 
 A MEL-12 fornece ao diagnóstico de atualização da MEL-03.8 um resumo das mudanças efetivamente aplicadas ao YAML.
+
+### Histórico do protótipo Desktop
+
+Os resultados abaixo pertencem às entregas 001 e 002. As tarefas web exigem validação própria.
 
 Na MEL-03.3, a tela do projeto em modo CLI já oferece a seleção da fonte das tarefas, o
 resumo com origem e encaminhamento e a prévia mascarada. A confirmação usa o identificador
@@ -229,6 +241,8 @@ execução comprovadamente ativa ao acompanhamento. As consultas posteriores pod
 atualizar o histórico quando chega um resultado verificável e respeitam a navegação
 do usuário.
 
+### Integrações futuras da Web
+
 Quando MEL-02.1 estiver disponível, a preparação da execução expõe a opção de calibração e indica quando um tempo explícito impede seu uso na rodada. O dashboard consulta a telemetria de MEL-01 para exibir o limite efetivo e a justificativa registrada pelo EvoHarness.
 
 Os segredos ficam em texto plano no YAML local, conforme a especificação. A interface informa que os arquivos e backups podem conter valores legíveis e oculta esses valores nas prévias, telas comuns, registros, notificações e diagnósticos.
@@ -246,7 +260,7 @@ Os segredos ficam em texto plano no YAML local, conforme a especificação. A in
 ### Decisões técnicas e validação
 
 - Inventariar quais versões, flags, eventos, validações e estados de processos a CLI expõe e quais dados da Skill são verificáveis.
-- Definir como reencontrar uma execução ativa ao reabrir o app e como validar instalação, bandeja, notificações e distribuição em Windows e Linux.
+- Validar acesso entre dispositivos, revogação, perda da conexão e reconciliação com o processo local. Verificar o isolamento entre contas em cada operação e fluxo de eventos.
 - Definir contratos de armazenamento e migração para os YAMLs do app e testes dos fluxos de sucesso, erro, recuperação e compatibilidade. Verificar em repositórios de tecnologias diferentes e confirmar que a CLI funciona de forma independente.
 
 ### Evolução futura
@@ -383,7 +397,7 @@ Como solução temporária, os cinco itens auxiliares foram convertidos em marca
 
 <a id="mel-07"></a>
 
-## MEL-07 · Encaminhar dúvidas bloqueantes por hook e responder no Desktop
+## MEL-07 · Encaminhar dúvidas bloqueantes por hook e responder na Web
 
 **Dependências e referências.** MEL-03.4 e MEL-03.6 para acompanhamento e notificação. MEL-04 para reaproveitar o contexto.
 
@@ -392,25 +406,25 @@ Como solução temporária, os cinco itens auxiliares foram convertidos em marca
 **Escopo inicial**
 
 - O agente declara a dúvida bloqueante em uma resposta estruturada, com a pergunta e o contexto mínimo para decidir. O EvoHarness registra a pendência com o projeto, a tarefa, a etapa e a tentativa, e suspende novas chamadas daquela tarefa enquanto aguarda a resposta.
-- Ao registrar a pendência, o EvoHarness dispara um hook configurável com um evento versionado e um identificador da dúvida. A primeira implementação usa o canal de notificação do Desktop. O usuário pode configurar outro destino ou uma integração própria sem depender da CLI do agente.
-- Ao abrir a notificação, o Desktop mostra a pergunta, o contexto relevante e um campo para o usuário responder com uma decisão, uma explicação ou uma orientação. O EvoHarness grava a resposta vinculada à dúvida e inclui seu texto no prompt novo da próxima chamada da tarefa.
+- Ao registrar a pendência, o EvoHarness dispara um hook configurável com um evento versionado e um identificador da dúvida. A primeira implementação usa o canal de notificação da Web. O usuário pode configurar outro destino ou uma integração própria sem depender da CLI do agente.
+- Ao abrir a notificação, a Web mostra a pergunta, o contexto relevante e um campo para o usuário responder com uma decisão, uma explicação ou uma orientação. O EvoHarness grava a resposta vinculada à dúvida e inclui seu texto no prompt novo da próxima chamada da tarefa.
 - A dúvida e a resposta persistem entre reinícios. A espera pela resposta fica fora do tempo do agente e da contagem de retentativas. O aceite da implementação continua sendo verificado pelo EvoHarness.
 
 **Critérios de conclusão**
 
 - Uma dúvida declarada pelo agente gera uma pendência e uma notificação que abre a tela da tarefa. A resposta enviada por essa tela aparece no primeiro prompt após a retomada.
-- Se o Desktop fechar ou o hook falhar, a dúvida continua disponível para consulta e resposta. Reentregar o mesmo evento mantém uma única pendência.
+- Se o usuário fechar a aba ou o hook falhar, a dúvida continua disponível para consulta e resposta. Reentregar o mesmo evento mantém uma única pendência.
 - Um teste usa um hook personalizado para receber o evento. Outro confirma que a orientação persiste após reinício e permanece vinculada à tarefa e à etapa que a solicitaram.
 
 <a id="mel-08"></a>
 
 ## MEL-08 · Mostrar o plano de tarefas ao montar o comando de execução
 
-**Dependências e referências.** MEL-03.3 para a prévia no Desktop e `run --speckit --plan-only` para a seleção.
+**Dependências e referências.** MEL-03.3 para a prévia na Web e `run --speckit --plan-only` para a seleção.
 
 **Objetivo.** Mostrar, na tela de preparação da execução, quais tarefas do Spec Kit o EvoHarness pretende executar e em que ordem.
 
-- Ao montar um comando com `--speckit`, o Desktop consulta o planejador do EvoHarness com os parâmetros da execução que está sendo preparada. A prévia usa a mesma fonte, o mesmo tamanho de lote e a mesma resolução de dependências da execução real.
+- Ao montar um comando com `--speckit`, a Web consulta o planejador do EvoHarness com os parâmetros da execução que está sendo preparada. A prévia usa a mesma fonte, o mesmo tamanho de lote e a mesma resolução de dependências da execução real.
 - Mostrar o ID e o título de cada tarefa na ordem planejada, com as dependências que determinam a sequência. Exibir a política do lote, explicando se ele para na primeira falha ou se segue com tarefas independentes.
 - Atualizar a prévia quando a fonte, o tamanho do lote ou a política mudar. Se a seleção estiver vazia ou o planejamento falhar, mostrar o motivo na tela.
 
@@ -599,18 +613,20 @@ O EvoHarness mantém a decisão de aprovação no orquestrador e reutiliza os ru
 
 <a id="mel-15"></a>
 
-## MEL-15 · Orientar a recuperação de execuções no Desktop sem LLM
+## MEL-15 · Orientar a recuperação de execuções na Web sem LLM
+
+**Implementada em 29/12/2026.** O painel consulta o último diário isolado do projeto e usa Git em modo de leitura. A simulação em `tests_web/test_recovery.py` confirmou os commits das tarefas T-001, T-002 e T-010, alterações locais no checklist, o critério aprovado e a cópia de T-011. Na fase `test_first` interrompida, a prévia de retomada foi recusada. Para uma execução parcial, o painel indicou que a CLI precisa confirmar a retomada e deixou de sugerir o registro do checklist. Depois de um commit manual, identificou a mudança de base. O diagnóstico não faz commits nem descarta arquivos.
 
 **Dependências e referências.** MEL-03.4 para acompanhamento. Usar estados e capacidades da CLI instalada, além da evidência local do Git e do diário.
 
-Ao reabrir uma execução interrompida ou parcial, o Desktop deve explicar o que já entrou no Git, o que segue na worktree da tarefa e o que impede a próxima ação. A orientação deve funcionar offline, com regras determinísticas sobre o diário local, a versão da CLI e o estado do Git.
+Ao reabrir uma execução interrompida ou parcial, a Web deve explicar o que já entrou no Git, o que segue na worktree da tarefa e o que impede a próxima ação. O backend deve produzir o diagnóstico local sem uma LLM, com regras determinísticas sobre o diário local, a versão da CLI e o estado do Git.
 
 - Mostrar a fase interrompida, o último critério aprovado, a causa registrada e os commits integrados. Exibir separadamente os checkboxes atualizados no checkout principal e os arquivos preservados na worktree da tarefa.
 - Indicar se a CLI instalada permite retomar a execução atual. Se a retomada estiver indisponível, explicar por quê, oferecer acesso à worktree preservada e orientar o início de uma nova rodada limitada à tarefa pendente.
 - Se somente o checklist das tarefas aprovadas estiver sem commit, mostrar o diff e orientar o registro dessas marcações antes de iniciar um novo lote. Conferir a base e o checklist antes de sugerir um commit, pois a mudança de `HEAD` pode impedir uma retomada válida.
 - Preservar alterações locais. Qualquer commit ou descarte exige uma ação explícita do usuário.
 
-**Critério de conclusão.** Um teste do Desktop reproduz o caso observado na 0.17.1. T-001, T-002 e T-010 têm commits integrados e checkboxes locais. T-011 está em `interrupted` durante `test_first`, com alterações preservadas. Sem acesso a um LLM, o Desktop explica por que `--resume` está indisponível, mostra a evidência e orienta uma nova execução sem perder trabalho. Outro caso cobre uma retomada válida antes de qualquer commit manual no checklist.
+**Critério de conclusão.** Um teste da Web reproduz o caso observado na 0.17.1. T-001, T-002 e T-010 têm commits integrados e checkboxes locais. T-011 está em `interrupted` durante `test_first`, com alterações preservadas. Sem acesso a um LLM, a Web explica por que `--resume` está indisponível, mostra a evidência e orienta uma nova execução sem perder trabalho. Outro caso cobre uma retomada válida antes de qualquer commit manual no checklist.
 
 
 <a id="mel-16"></a>
@@ -653,6 +669,8 @@ Experimentar uma sequência de correções quando o mesmo erro persistir. Primei
 
 ## MEL-22 · Recuperar planos inválidos e interromper ciclos sem progresso
 
+A [MEL-28](#mel-28) trata a repetição de erros do runner na etapa de criação do teste.
+
 **Dependências e referências.** Evidência da T009. Integrações posteriores com MEL-17 e MEL-19.
 
 **Prioridade P1.** Evitar que uma tarefa consuma o orçamento inteiro sem sair de `planning`. Na [T009 do Bomber](historico-de-problemas.md#t009-no-bomber-em-24122026), 150 chamadas alternaram entre dois diagnósticos por cerca de 4 horas e 8 minutos. A causa exata da execução original permanece em aberto. A versão `0.37.0` registra a estrutura rejeitada, reúne erros recentes no pedido de reparo e detecta ciclos por conteúdo. Consulte o [guia de recuperação](fluxo-de-execucao.md#recuperação-de-planos-inválidos).
@@ -673,6 +691,12 @@ O escopo é a rejeição de formato do plano, registrada como `planning_format`.
 <a id="mel-23"></a>
 
 ## MEL-23 · Investigar falhas repetidas no teste de aceite
+
+**Correção na CLI `1.1.0`.** Na [T014](historico-de-problemas.md#t014-tap), o corte de linhas impediu a contagem da recorrência. O EvoHarness passou a guardar os nomes dos cenários antes do corte. O teste `test_long_report_keeps_failure_identity_before_truncation` falhou antes da mudança e passou depois. Variações na duração preservam o nome e uma falha diferente produz outro nome.
+
+A [MEL-28](#mel-28) trata a repetição de erros do runner na etapa de criação do teste.
+
+A [MEL-27](#mel-27) reutiliza a revisão do teste quando o resultado depende dos finais de linha.
 
 **Dependências e referências.** T009 e auditoria da interrupção.
 
@@ -710,6 +734,8 @@ Em 26/12/2026, os quatro grupos da regressão da CLI aprovaram os 602 casos cole
 
 <a id="mel-25"></a>
 ## MEL-25 · Preservar o progresso entre tentativas
+
+A [MEL-31](#mel-31) recupera arquivos preservados que o agente omitiu da lista acumulada.
 
 **Dependências e referências.** MEL-04.3, MEL-09 e MEL-23
 
@@ -751,6 +777,8 @@ A suíte de referência passou em 615 casos antes da implementação. A regress�
 <a id="mel-26"></a>
 ## MEL-26 · Validar o checkout e explicar o tempo do aceite
 
+A [MEL-27](#mel-27) orienta a escrita de testes portáteis e permite revisar divergências reproduzíveis antes da integração.
+
 **Dependências e referências.** MEL-25
 
 A T010 de 27/12/2026 passou no isolamento e falhou após a integração. O Git converteu as quebras de linha. A memória descartou o diagnóstico de uma edição própria. O relatório não separava a espera pelo agente do tempo de validação.
@@ -763,3 +791,91 @@ A T010 de 27/12/2026 passou no isolamento e falhou após a integração. O Git c
 | MEL-26.4 | P1 · nenhuma | Separar tempo total, agente e validação de `test_first` na auditoria local. Validação aprovada em `test_authoring_time`. |
 
 Os cinco casos de `tests/test_checkout_validation.py` falharam na versão anterior. A regressão da CLI passou em 630 casos. A conferência final de recuperação, integração, memória, auditoria e referências passou em 48 casos. O teste de retomada também comprovou que o diário só recupera o resultado aprovado após a conferência dos bytes. No Bomber, a correção do teste em `daf4437` passou com LF e CRLF e detectou a retirada de um membro da união. O relatório da execução real atribui 1.260,339 dos 1.262,647 segundos da escrita do teste à chamada do agente. A causa interna dessa espera permanece desconhecida. Veja a [ocorrência da T010](historico-de-problemas.md#27122026--t010-aprovada-na-execução-isolada-falha-no-checkout-com-crlf).
+
+
+<a id="mel-27"></a>
+
+## MEL-27 · Prevenir testes sensíveis aos finais de linha
+
+**P1 · Implementada na CLI `1.1.0`.** Nas [tarefas T010 e T012](historico-de-problemas.md#27122026--t010-aprovada-na-execução-isolada-falha-no-checkout-com-crlf), os testes gerados dependeram de quebras de linha LF. A [MEL-26](#mel-26) protege o checkout. A [recuperação por finais de linha](fluxo-de-execucao.md#finais-de-linha-no-teste-de-aceite) permite corrigir um teste elegível sem repetir a implementação.
+
+1. `MEL-27.1` depende da `MEL-26`. O agente recebe orientação sobre LF e CRLF na escrita e na revisão de testes. O caso `test_portability_guidance_only_for_tests` falhou antes da mudança e passou depois.
+2. `MEL-27.2` depende da `MEL-27.1`. O EvoHarness compara o mesmo comando em cópias independentes. Em 29/12/2026, cópias dos arquivos da T012 reproduziram `LF=0` e `CRLF=1`. Os casos `test_ambiguous_checkout_is_not_reviewed` e `test_unconfirmed_conversion` verificam que diferenças ambíguas e resultados instáveis não autorizam a revisão.
+3. `MEL-27.3` depende da `MEL-27.2` e da [MEL-23](#mel-23). O caso `test_checkout_review[repair]` bloqueava no checkout antes da mudança. Agora passa com uma chamada de implementação e revisão na base original. Os casos `explicit`, `budget` e `weaken` impedem a integração quando o contrato exige LF, falta saldo ou o teste perde a falha funcional.
+
+Os casos estão em [tests/test_line_endings.py](../tests/test_line_endings.py). A reprodução da T012 validou o diagnóstico em cópias. A tarefa foi posteriormente [recuperada na execução de 29/12](historico-de-problemas.md#29122026--agente-de-testes-tenta-remover-a-worktree-na-t012).
+
+**Validação da CLI em 29/12/2026.** Passaram 989 casos em seis grupos e dois casos complementares de checkout incompleto e perda de cenário por formato. A medição combinada cobriu 6.668 de 6.668 linhas e 2.876 de 2.876 decisões em `harness.py`, `core/` e `adapters/`. Os 19 testes de referências passaram após a atualização do guia e do diagrama.
+
+<a id="mel-28"></a>
+
+## MEL-28 · Recuperar erros repetidos na criação do teste
+
+A [MEL-33](#mel-33) propõe observar o progresso durante uma chamada.
+
+**P1 · Implementada na CLI `1.1.0`.** A [T012](historico-de-problemas.md#29122026--agente-de-testes-tenta-remover-a-worktree-na-t012) repetiu o mesmo erro de carregamento. O contador ficou em um porque os caminhos temporários e as durações mudaram. O EvoHarness agora usa a repetição para [orientar a próxima tentativa](fluxo-de-execucao.md#recuperação-de-erros-na-criação-do-teste). A [MEL-22](#mel-22) continua responsável pelo planejamento e a [MEL-23](#mel-23) pela investigação durante a implementação.
+
+1. `MEL-28.1` não tem pré-requisito externo. A comparação ignora o identificador da cópia temporária, o horário no início da linha e a duração TAP. A evidência original permanece no diário. As saídas reais das chamadas 4 e 5 da T012 produziram a mesma chave, inclusive nos caminhos do Windows com barras duplicadas.
+2. `MEL-28.2` depende da `MEL-28.1`. O agente recebe as linhas apontadas pelo runner e instruções para corrigir a preparação do teste. O caso `test_repair_context_reads_only_reported_test_lines` restringe os trechos aos testes envolvidos.
+3. `MEL-28.3` depende da `MEL-28.2`. A terceira ocorrência inicia outra estratégia com o saldo existente. A quarta acrescenta a busca de referências. A contagem recomeça quando o erro muda. Em [tests/test_test_first_recovery.py](../tests/test_test_first_recovery.py), a contagem inicial era `1, 1, 1, 1`. A regressão exige `1, 1, 2, 3`, falha funcional comprovada antes da implementação e publicação da tarefa aprovada.
+
+**Validação em 29/12/2026.** Os dois cenários de recuperação concluíram a tarefa com um agente simulado, inclusive após a quarta ocorrência com um trecho de referência. Os 995 testes da CLI passaram. A medição cobriu 6.704 linhas e 2.892 decisões, sem lacunas. Os 19 testes de referências passaram após a atualização do diagrama. A T012 real foi usada para conferir o diagnóstico, sem executar o agente.
+
+**Correção de 29/12/2026.** A normalização também reconhece caminhos temporários que apontam diretamente para `src`. O teste `test_execution_error_outside_checkout` falhou antes da correção e passou depois. A comparação preserva os nomes de arquivos diferentes. O horário agora aparece nas [mensagens de execução](fluxo-de-execucao.md#horário-no-terminal) para correlacionar as fases demoradas com os registros do agente. Os testes `test_terminal_run_time` e `test_terminal_multiline_and_heartbeat` verificam o formato, a continuidade e a ausência de duplicação.
+
+**Validação final em 29/12/2026.** A CLI passou nos 998 casos da suíte Python com cobertura de 6.717 de 6.717 linhas e 2.894 de 2.894 decisões. As quatro saídas das tentativas 7 a 10 da T012 passaram a produzir uma única chave de comparação. A [recuperação da T012](historico-de-problemas.md#29122026--agente-de-testes-tenta-remover-a-worktree-na-t012) confirmou a impressão dos horários na execução completa.
+
+<a id="mel-31"></a>
+
+## MEL-31 · Recuperar omissões na declaração de arquivos
+
+**P0 · Implementada na CLI `1.1.0`, primeira entrega após a MEL-28.** Na [T013](historico-de-problemas.md#29122026--t013-aprovada-após-repetição-de-erros-de-escopo-e-teste-restritivo), três respostas omitiram `index.ts` apesar de o arquivo permanecer idêntico à candidata anterior.
+
+1. `MEL-31.1` usa a candidata preservada da [MEL-25](#mel-25) ou o escopo explícito. O caso `test_isolated_implementation_retries_from_valid_partial_diff[omitted]` falhou antes da mudança e passou depois. A tarefa simulada foi integrada na segunda tentativa.
+2. `MEL-31.2` depende da etapa anterior. O diário guarda `reconciled_paths` e o runner ainda decide o aceite. Os seis casos de recuperação passaram, inclusive com arquivo excedente e violação de escopo. [Limites](fluxo-de-execucao.md#arquivos-omitidos-na-implementação).
+
+<a id="mel-30"></a>
+
+## MEL-30 · Filtrar as ferramentas disponíveis ao agente
+
+**P1 · Implementada na CLI `1.1.0`, segunda entrega.** As seis recusas de remoção de worktree na T013 mostraram que uma ferramenta proibida ainda estava visível.
+
+1. `MEL-30.1` depende dos perfis da [MEL-20](#mel-20). O adaptador aplica uma lista de ferramentas por papel somente no servidor privado compatível. O teste com Node verificou a remoção de ferramentas desconhecidas, a preservação de configurações externas e a limpeza.
+2. `MEL-30.2` depende do filtro. O ensaio local com `opencode debug agents --standalone` no OpenCode `2.5.1` confirmou três ferramentas de leitura no planejador e seis nos perfis de escrita. Nenhum catálogo continha `opencode_worktree_remove`. [Condições de uso](fluxo-de-execucao.md#ferramentas-do-opencode).
+
+<a id="mel-29"></a>
+
+## MEL-29 · Separar idiomas por finalidade
+
+**P1 · Implementada na CLI `1.1.0`, terceira entrega.** A primeira resposta da T013 usou uma descrição como nome de símbolo. A relação causal com o idioma permanece incerta.
+
+1. `MEL-29.1` reutiliza o assistente da [MEL-20](#mel-20). O contrato de [configuração de idiomas](fluxo-de-execucao.md#idiomas-do-projeto) usa perguntas, prévia e revisão antes da gravação. O teste `test_language_wizard_round_trip` preservou o comando personalizado e o comentário sem exibir o segredo.
+2. `MEL-29.2` depende das respostas validadas. O teste `test_language_policy_preserves_symbols` conferiu os prompts de planejamento, escrita de testes e implementação e a recusa de valores inválidos. A orientação não garante o idioma do raciocínio interno do modelo.
+
+**Validação conjunta de 29/12/2026.** As melhorias `MEL-31`, `MEL-30` e `MEL-29` passaram nos 1.010 casos da CLI. A cobertura alcançou 6.819 de 6.819 linhas e 2.932 de 2.932 decisões. A prévia no Bomber mostrou `pt-BR`, `en`, `pt-BR` e `project`, sem gravar o YAML. A T014 já estava em execução com a versão anterior.
+
+<a id="mel-32"></a>
+
+## MEL-32 · Verificar a estrutura exigida pelo contrato
+
+Na T014 o teste 10 rejeitou `ItemNoChao[]` pelo nome. A revisão recuperou um dos quatro testes. Na árvore `688694c`, renomear apenas o tipo auxiliar `MorteSubitaEspiral` para `MorteSubita` em uma cópia elevou o resultado de 33 para 34 aprovações. O teste 14 impôs um nome ausente do contrato. A T015 continua pendente.
+
+**P1 · Implementada na CLI `1.1.0` após a MEL-31.** A [ocorrência da T014](historico-de-problemas.md#t014-tap) e uma tarefa isolada permitiram validar a mudança sem antecipar a T015.
+
+1. `MEL-32.1` orienta o QA e a investigação a separar nomes obrigatórios de nomes livres. O adaptador pode fornecer uma cópia equivalente. O teste de aceite gerado deve continuar passando nessa cópia.
+2. `MEL-32.2` usa a mesma infraestrutura para retirar um campo interno de forma independente. A ausência deve reprovar o teste. Em `tests/test_mutation_controls.py`, os controles falharam antes da implementação e passaram depois. O caso `alias` percorreu criação do teste, implementação, revisão do teste e revalidação com o produto preservado.
+
+Consulte o [escopo dos controles](fluxo-de-execucao.md#sensibilidade-do-teste-de-aceite). Nomes exportados podem ter consumidores externos. O adaptador preserva esses nomes e a investigação usa a evidência do contrato.
+
+<a id="mel-33"></a>
+
+## MEL-33 · Observar progresso durante uma chamada
+
+**P1 · Implementada na CLI `1.1.0` após a MEL-32.** As tentativas 20 a 25 da T014 mantiveram a mesma árvore. Alterações no código e avanço nos testes continuam sendo evidências independentes.
+
+1. `MEL-33.1` compara eventos concluídos de uma chamada. A leitura local de 30 sessões da T014 encontrou 195 consultas e 18 edições. Nenhuma sessão atingiu o limiar de repetição idêntica. A T015 permanece pendente. O histórico da T012 mostrou 47 consultas em três chamadas sem edição.
+2. `MEL-33.2` usa essas observações para orientar somente a tentativa seguinte da mesma tarefa e fase. O aviso não cancela o processo. Em `tests/test_tool_activity.py`, as simulações distinguiram consultas diferentes, pedidos repetidos, edição posterior e fonte indisponível. Em `tests/test_progress_recovery.py`, a orientação apareceu apenas na segunda das três chamadas e a tarefa passou.
+
+Consulte os [limiares e a telemetria](fluxo-de-execucao.md#atividade-durante-a-chamada).
+
+**Validação conjunta de 29/12/2026.** A suíte passou nos 1.027 casos da rodada completa. O caso adicional sobre a prioridade do observador personalizado passou junto com os outros nove testes de atividade. A cobertura combinada atingiu 6.925 de 6.925 linhas e 2.980 de 2.980 decisões. Os 55 arquivos Python instalados coincidiram com o repositório. O comando `evoharness --version` confirmou `1.1.0`.

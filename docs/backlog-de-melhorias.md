@@ -1,8 +1,8 @@
 # Backlog de melhorias do EvoHarness
 
-Das **26 melhorias principais**, **10 estão implementadas** e **16 ainda têm trabalho em aberto**. Dessas 16, cinco têm entrega parcial, oito são propostas, duas aguardam avaliação e uma ficou para uma entrega futura.
+Das **33 melhorias principais**, **18 estão implementadas** e **15 ainda têm trabalho em aberto**. Dessas 15, sete têm entrega parcial, seis são propostas e duas aguardam avaliação.
 
-A tabela mostra primeiro o que falta. Clique no identificador para consultar critérios, dependências e evidências. As linhas com número decimal detalham a melhoria principal e ficam fora da contagem. A parte visual do Desktop está fora da versão 1.0.
+A tabela mostra primeiro o que falta. Clique no identificador para consultar critérios, dependências e evidências. As linhas com número decimal detalham a melhoria principal e ficam fora da contagem. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
@@ -17,24 +17,31 @@ A tabela mostra primeiro o que falta. Clique no identificador para consultar cri
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
 | <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Proposta** | Transformar o histórico em sugestões verificáveis | — | Incluir a calibração automática da MEL-02.1. |
 | <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Proposta** | Configurar pausa entre tarefas em lote | — | Permitir definir o intervalo entre tarefas. |
-| <a id="mel-07"></a>[`MEL-07`](detalhes-das-melhorias.md#mel-07) | **Proposta** | Encaminhar dúvidas bloqueantes por hook e responder no Desktop | — | Enviar a dúvida e receber a resposta do usuário. |
-| <a id="mel-08"></a>[`MEL-08`](detalhes-das-melhorias.md#mel-08) | **Proposta** | Mostrar o plano de tarefas ao montar o comando de execução | `run --speckit --plan-only` na CLI. | Exibir a prévia no Desktop. |
+| <a id="mel-07"></a>[`MEL-07`](detalhes-das-melhorias.md#mel-07) | **Proposta** | Encaminhar dúvidas bloqueantes por hook e responder na Web | — | Enviar a dúvida e receber a resposta do usuário. |
+| <a id="mel-08"></a>[`MEL-08`](detalhes-das-melhorias.md#mel-08) | **Parcial** | Mostrar o plano de tarefas ao montar o comando de execução | Prévia web com IDs, títulos, dependências e lote testados. | Detalhar os motivos de plano vazio ou inválido. |
 | <a id="mel-10"></a>[`MEL-10`](detalhes-das-melhorias.md#mel-10) | **Proposta** | Verificar segurança durante implementação e aceite | — | Integrar verificações de segurança ao fluxo de aceite. |
 | <a id="mel-12"></a>[`MEL-12`](detalhes-das-melhorias.md#mel-12) | **Proposta** | Exibir as alterações feitas na migração da configuração | Migração do YAML. | Mostrar as diferenças. |
-| <a id="mel-15"></a>[`MEL-15`](detalhes-das-melhorias.md#mel-15) | **Proposta** | Orientar a recuperação de execuções no Desktop sem LLM | — | Indicar como retomar a execução com base no estado local. |
 | <a id="mel-17"></a>[`MEL-17`](detalhes-das-melhorias.md#mel-17) | **A avaliar** | Avaliar decomposição semântica pelo agente | — | Comparar com o fluxo atual. |
 | <a id="mel-19"></a>[`MEL-19`](detalhes-das-melhorias.md#mel-19) | **A avaliar** | Avaliar recuperação progressiva de falhas repetidas | — | Comparar com o fluxo atual. |
-| <a id="mel-03"></a>[`MEL-03`](detalhes-das-melhorias.md#mel-03) | **Entrega futura** | Criar o aplicativo de apoio do EvoHarness | `capabilities --json` na CLI e protótipos do Desktop. | Validar a integração em entrega futura. |
+| <a id="mel-03"></a>[`MEL-03`](detalhes-das-melhorias.md#mel-03) | **Parcial** | Operar o EvoHarness Web com acesso remoto autenticado | Backend único, painel, contas e execução local. 16 testes web aprovados. | Concluir as [pendências da entrega 004](../specs/004-evoharness-web/tasks.md). |
 | <a id="mel-09"></a>[`MEL-09`](detalhes-das-melhorias.md#mel-09) | **Implementada** | Guiar a implementação por critério no Spec Kit isolado | O agente trabalha por critério com testes de aceite independentes. | — |
 | <a id="mel-13"></a><a id="mel-13--atingir-100-de-cobertura-de-código-e-dos-fluxos-da-cli-python"></a>[`MEL-13`](detalhes-das-melhorias.md#mel-13) | **Implementada** | Atingir 100% de cobertura de código e dos fluxos da CLI Python | 100% das linhas e decisões no escopo da CLI e fluxos verificados. | — |
 | <a id="mel-16"></a>[`MEL-16`](detalhes-das-melhorias.md#mel-16) | **Implementada** | Revalidar candidatas entre execuções isoladas | O EvoHarness confere a candidata antes de reutilizá-la. | — |
-| <a id="mel-20"></a>[`MEL-20`](detalhes-das-melhorias.md#mel-20) | **Implementada** | P1 · Configurar perfis por etapa com orientação na CLI e no Desktop | A CLI permite configurar agentes por etapa com `evoharness configure`. | — |
+| <a id="mel-20"></a>[`MEL-20`](detalhes-das-melhorias.md#mel-20) | **Implementada** | P1 · Configurar perfis por etapa com orientação na CLI | A CLI permite configurar agentes por etapa com `evoharness configure`. | — |
 | <a id="mel-21"></a>[`MEL-21`](detalhes-das-melhorias.md#mel-21) | **Implementada** | P1 · Separar adaptadores de tecnologia do núcleo | Os adaptadores identificam os comandos nativos do projeto. | — |
 | <a id="mel-22"></a>[`MEL-22`](detalhes-das-melhorias.md#mel-22) | **Implementada** | P1 · Recuperar planos inválidos e interromper ciclos sem progresso | O EvoHarness pede correções e detecta ciclos de planos inválidos. | — |
 | <a id="mel-23"></a>[`MEL-23`](detalhes-das-melhorias.md#mel-23) | **Implementada** | P1 · Investigar falhas repetidas no teste de aceite | O EvoHarness investiga falhas recorrentes no teste de aceite. | — |
 | <a id="mel-24"></a>[`MEL-24`](detalhes-das-melhorias.md#mel-24) | **Implementada** | P0 · Verificar a eficácia do aceite e barrar temporários | O EvoHarness verifica se o teste detecta a falha e barra arquivos temporários. | — |
 | <a id="mel-25"></a>[`MEL-25`](detalhes-das-melhorias.md#mel-25) | **Implementada** | P0 · Preservar o progresso entre tentativas | O EvoHarness preserva o progresso da tarefa ao tentar novamente. | — |
 | <a id="mel-26"></a>[`MEL-26`](detalhes-das-melhorias.md#mel-26) | **Implementada** | P0 · Validar o checkout e explicar o tempo do aceite | O EvoHarness verifica o checkout e detalha o tempo do teste de aceite. | — |
+| <a id="mel-27"></a>[`MEL-27`](detalhes-das-melhorias.md#mel-27) | **Implementada** | P1 · Prevenir testes frágeis diante de finais de linha diferentes | A CLI orienta a escrita, compara LF e CRLF e pede revisão do teste elegível sem perder a implementação. | — |
+| <a id="mel-28"></a>[`MEL-28`](detalhes-das-melhorias.md#mel-28) | **Implementada** | P1 · Recuperar erros repetidos na criação do teste | A CLI reconhece a repetição e muda a orientação do agente até obter uma falha funcional ou atingir o limite da etapa. | — |
+| <a id="mel-15"></a>[`MEL-15`](detalhes-das-melhorias.md#mel-15) | **Implementada** | Orientar a recuperação de execuções na Web sem LLM | `test_recovery.py` verificou interrupção, checklist, arquivos preservados e mudança de base. A CLI decide a retomada. | — |
+| <a id="mel-32"></a>[`MEL-32`](detalhes-das-melhorias.md#mel-32) | **Implementada** | P1 · Validar o contrato sem exigir nomes auxiliares | O teste isolado comprovou a revisão de um nome livre e a reprovação por ausência de campo. | — |
+| <a id="mel-33"></a>[`MEL-33`](detalhes-das-melhorias.md#mel-33) | **Implementada** | P1 · Observar consultas durante a chamada | Agente simulado e sessões locais confirmaram a distinção entre repetição e consultas diferentes. O EvoHarness orienta a tentativa seguinte. | — |
+| <a id="mel-31"></a>[`MEL-31`](detalhes-das-melhorias.md#mel-31) | **Implementada** | P0 · Recuperar omissões na declaração de arquivos | O Git confirma arquivos de produto permitidos ou preservados. A CLI registra a recuperação e executa os testes. | — |
+| <a id="mel-30"></a>[`MEL-30`](detalhes-das-melhorias.md#mel-30) | **Implementada** | P1 · Limitar as ferramentas do OpenCode por perfil | O servidor privado filtra o catálogo dos perfis gerenciados compatíveis. | — |
+| <a id="mel-29"></a>[`MEL-29`](detalhes-das-melhorias.md#mel-29) | **Implementada** | P1 · Separar idiomas de interação e trabalho | `configure --languages` separa comunicação, trabalho, documentação e novos identificadores. | — |
 
 ## Escopo e atualização
 
@@ -42,7 +49,7 @@ Desde 27/12/2026, o [plano de estabilização da 1.0](estabilizacao-1.0.md) orie
 
 Melhorias propostas para entender como as tarefas são executadas, usar essa evidência para melhorar as próximas rodadas e facilitar o desenvolvimento com a CLI. As propostas se aplicam a projetos de qualquer tecnologia e a qualquer fonte de tarefas.
 
-A 1.0 é exclusiva da CLI, do núcleo e dos adaptadores. A interface gráfica (Desktop) fica para uma entrega futura. Essa decisão vale também para a parte visual das melhorias que combinam CLI e Desktop. Os registros anteriores de protótipos e testes permanecem como histórico.
+A 1.0 é exclusiva da CLI, do núcleo e dos adaptadores. A entrega Web tem validação independente. Essa decisão vale também para a parte visual das melhorias que combinam CLI e Web. Os registros anteriores de protótipos e testes permanecem como histórico.
 
 Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos dois sentidos as dependências, os dados compartilhados e os critérios de conclusão que a mudança afetar. Identifique o que é pré-requisito e o que é integração posterior.
 

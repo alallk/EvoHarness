@@ -111,6 +111,30 @@ def preserves_cases(original: str, reviewed: str) -> bool:
                for adapter in registered_adapters() if adapter.preserves_cases)
 
 
+def execution_failure_key(output: str) -> str:
+    """Remove ruído de execução sem descartar o erro nem o caso afetado."""
+    stable = re.sub(r"evoharness-acceptance-[\w-]+(?=[/\\])", "<run>", output)
+    stable = re.sub(r"(?m)^\s*\[?\d{4}-\d\d-\d\d[T ]\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)?\]?\s+", "", stable)
+    stable = re.sub(r"(?m)^[ \t]*(?:#\s*)?duration_ms:?\s+[\d.]+[ \t]*\r?$", "", stable)
+    return " ".join(stable.split())
+
+
+def failing_test_lines(repo: Path, paths: set[str], output: str) -> str:
+    """Limita a leitura aos testes da tentativa e às linhas citadas pelo runner."""
+    snippets = []
+    for name in sorted(paths):
+        path = repo / name
+        if (not name.startswith("tests/") or path.resolve() != path or not path.is_file()
+                or path.stat().st_size > 1_048_576):
+            continue
+        locations = re.findall(re.escape(name) + r'(?::|", line )(\d{1,8})\b', output.replace("\\", "/"))
+        lines = path.read_text(encoding="utf8", errors="replace").splitlines()
+        for number in dict.fromkeys(map(int, locations)):
+            if 0 < number <= len(lines):
+                snippets.append(f"{name}:{number}: {lines[number-1][:180]}")
+    return "\n".join(snippets[:4])[:900]
+
+
 def runner_diagnostics(output: str) -> tuple[str, ...]:
     for adapter in registered_adapters():
         if adapter.diagnostics and (messages := adapter.diagnostics(output)):

@@ -10,6 +10,7 @@ import subprocess
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 from queue import Empty, Queue
+from tempfile import TemporaryDirectory
 from threading import Thread
 from time import monotonic, sleep
 from urllib.parse import quote, urlsplit
@@ -72,11 +73,52 @@ class OpenCodeSession:
 
 
 @contextmanager
+def phase_catalog(template: str, env: dict):
+    """Filtra somente o catálogo do servidor privado desta chamada."""
+    role = re.search(r"(?:^|\s)--agent[= ]+evo-(planner|qa|developer)(?:-local)?(?=\s|$)", template)
+    if not role or "OPENCODE_CONFIG_CONTENT" in env:
+        yield
+        return
+    allowed = ["read", "glob", "grep"]
+    if role[1] != "planner":
+        allowed.extend(["edit", "write", "patch"])
+    with TemporaryDirectory(prefix="evo-catalog-") as directory:
+        root = Path(directory)
+        manifest = {"name": "evo-phase-tools", "type": "module", "exports": {".": "./index.js"}}
+        (root / "package.json").write_text(json.dumps(manifest), encoding="utf8")
+        script = "const allowed = new Set(" + json.dumps(allowed) + """);
+export default {
+    id: "evo-phase-tools",
+    async setup(ctx) {
+        await ctx.tool.transform(editor => {
+            for (const {id} of editor.list()) {
+                if (!allowed.has(id)) editor.remove(id);
+            }
+        });
+    }
+};
+"""
+        (root / "index.js").write_text(script, encoding="utf8")
+        env["OPENCODE_CONFIG_CONTENT"] = json.dumps({"plugins": [root.as_uri()]})
+        try:
+            yield
+        finally:
+            del env["OPENCODE_CONFIG_CONTENT"]
+
+
+@contextmanager
 def managed_opencode(template: str, command: str, cwd: Path, startup_timeout: float):
-    """Prepare a v2 session while preserving CLI flags and output handling."""
+    env = dict(os.environ)
+    with phase_catalog(template, env):
+        with _private_server(template, command, cwd, startup_timeout, env) as invocation:
+            yield invocation
+
+
+@contextmanager
+def _private_server(template, command, cwd, startup_timeout, env):
     match = _STANDALONE.match(template.lstrip())
     password = secrets.token_urlsafe(32)
-    env = {**os.environ, "OPENCODE_PASSWORD": password, "OPENCODE_SERVER_PASSWORD": password,
+    env = {**env, "OPENCODE_PASSWORD": password, "OPENCODE_SERVER_PASSWORD": password,
            "OPENCODE_SERVER_USERNAME": "opencode"}
     executable = match["exe"]
     server_args = [executable.strip('"'), "serve", "--hostname", "127.0.0.1", "--port", "0", "--stdio"]
@@ -156,7 +198,14 @@ def capabilities(executable=None):
                 supported = match[1] == "2"
         except (OSError, subprocess.TimeoutExpired):
             pass
+    catalog = {
+        "supported_profile_names": ["evo-planner", "evo-qa", "evo-developer"],
+        "requires": "private standalone server with tool.transform",
+        "custom_config_content": "OPENCODE_CONFIG_CONTENT" in os.environ,
+        "verified_version": "2.5.1",
+    }
     return dict(installed=bool(binary), version=version, profiles=supported, permissions=supported,
+                tool_catalog=catalog,
                 fresh_session=supported, model_selection=supported, available_models=None)
 
 
@@ -174,6 +223,31 @@ def session_rejections(session_id, database=None):
                 SELECT json_extract(data,'$.name'), json_extract(data,'$.state.input.path')
                 FROM session_part WHERE session_id=? AND type='tool'
                 AND json_extract(data,'$.state.error.type')='permission.rejected'
+                ORDER BY time_created, ordinal
+            """, (session_id,)).fetchall()
+    except (OSError, sqlite3.Error):
+        return []
+
+
+def session_activity(session_id, database=None):
+    """Retorna pedidos da sessão atual sem consultar respostas ou mensagens."""
+    import sqlite3
+    from contextlib import closing
+
+    db = database or Path(os.getenv("XDG_DATA_HOME") or Path.home()/".local/share")/"opencode/opencode.db"
+    try:
+        with closing(sqlite3.connect(db.resolve().as_uri()+"?mode=ro", uri=True, timeout=0.05)) as conn:
+            return conn.execute("""
+                SELECT CASE
+                    WHEN json_extract(data,'$.state.status')='completed' THEN
+                        CASE WHEN json_extract(data,'$.name') IN ('read','grep','glob') THEN 'read'
+                             WHEN json_extract(data,'$.name') IN ('edit','write','patch') THEN 'edit'
+                             ELSE 'other' END
+                    ELSE 'other' END,
+                    CASE WHEN json_extract(data,'$.name') IN ('read','grep','glob')
+                        THEN json_extract(data,'$.name') || ':' || json_extract(data,'$.state.input') END
+                FROM session_part WHERE session_id=? AND type='tool'
+                AND json_extract(data,'$.state.status') IN ('completed','error')
                 ORDER BY time_created, ordinal
             """, (session_id,)).fetchall()
     except (OSError, sqlite3.Error):

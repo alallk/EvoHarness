@@ -15,6 +15,11 @@ config_schema_version: 1
 # Idioma das mensagens do EvoHarness e dos textos destinados ao usuário.
 # Valores aceitos: pt-BR e en. As instruções internas dos prompts usam inglês.
 locale: pt-BR
+# Ajuste com evoharness configure --languages. Nomes explícitos permanecem intactos.
+agent_language:
+  working: en
+  documentation: pt-BR
+  code: project
 
 # Use evoharness configure para conferir as três etapas e escolher os perfis.
 # evoharness configure --check mostra as regras e recusas da última execução.

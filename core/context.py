@@ -14,7 +14,7 @@ from adapters.document_context import document_context, document_names
 from adapters.task_acceptance import acceptance_reference, test_authoring_instructions
 from core.acceptance_investigation import select_investigation_excerpts
 from core.internal_tasks import PREFIX, STATUS
-from core.locale import response_language
+from core.locale import language_instruction, response_language
 from core.models import RunConfig, Task
 from core.redaction import redact
 
@@ -153,6 +153,7 @@ class ContextBuilder:
             "when ready, or missing_contract (one specific question) otherwise. "
             f"Write the question in {response_language()}.\n"
         )
+        prompt += language_instruction(config.agent_language)
         if previous_error:
             prompt += (
                 f"Previous investigation rejected: {previous_error}\n"
@@ -209,7 +210,8 @@ class ContextBuilder:
             else "Use the available shell's syntax to run commands."
         )
         if test_first:
-            environment = "Use native file tools only. Save the requested test under tests/ and stop."
+            environment = "Use native file tools only. Save the requested test under tests/ and stop. " \
+                "When reading text, accept LF and CRLF unless the contract requires exact bytes or line endings."
         template = template.replace("{execution_environment}", environment)
         rules_text = self._collect_rules(config.rules_files)
         if learned_rules:
@@ -265,6 +267,7 @@ class ContextBuilder:
                 )
             instructions += (
                 "The task describes the expected result, not an instruction to implement it now. "
+                "Verify required fields and their structure. Accept equivalent helper names unless the contract fixes them. "
                 "Only write tests/. Production files and task documents are read-only. "
                 "Do not run commands or retry denied edits. EvoHarness runs the tests. "
                 "\nWrite black-box unit tests for each eligible operation in scope. Use Arrange, Act, Assert "
@@ -315,7 +318,7 @@ class ContextBuilder:
                 f"{protocol} Use strings for title, objective, reason, criterion_id, and acceptance_cmd. "
                 "EvoHarness will run the prerequisite before restarting this step."
             )
-        instructions += f"\nWrite user-facing explanations in {response_language()}."
+        instructions += "\n" + language_instruction(config.agent_language, writing=True)
         template = template.replace("{work_instructions}", instructions)
         criteria = "\n".join(f"- [{criterion.id}] {criterion.description}" for criterion in task.criteria)
         template = template.replace("{criteria}", criteria or "Acceptance is based on the task objective.")

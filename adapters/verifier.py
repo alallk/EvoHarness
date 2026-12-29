@@ -18,7 +18,7 @@ from tempfile import TemporaryDirectory
 from adapters.process import run_shell
 from adapters.protected_paths import PROTECTED_DIRECTORIES, WRITABLE_PATHSPEC, ProtectedPathError, preserve_specifications
 from adapters.sandbox import sandbox_command
-from adapters.task_acceptance import contract_evidence, registered_adapters
+from adapters.task_acceptance import contract_evidence, failure_identity, registered_adapters
 from core.redaction import redact
 from core.validation_outcome import ContractEvidence
 
@@ -46,6 +46,7 @@ class CheckResult:
     test_execution_error: bool = False
     environment_failure: bool = False
     contract_evidence: ContractEvidence | None = None
+    failed_cases: tuple[str, ...] = ()
 
     @property
     def functional_failure(self) -> bool:
@@ -135,6 +136,7 @@ class Verifier:
                 contract_evidence=contract_evidence(self.repo_path, proc.stdout, deliveries, tests)
                 if deliveries and tests and exit_code == 2 and not sandbox_failed else None,
                 output=self.sanitize_output(proc.stdout),
+                failed_cases=failure_identity(redact(proc.stdout)) if exit_code == 1 else (),
                 duration_sec=elapsed,
                 missing_test_target=exit_code == 1 and any(
                     a.missing_target and a.missing_target(cmd, proc.stdout) for a in registered_adapters()
@@ -155,6 +157,38 @@ class Verifier:
                 output=self.sanitize_output(f"{message}\n{exc.output or ''}"),
                 duration_sec=elapsed,
             )
+
+    def checkout_line_endings(self, tree: str, paths: set[str]):
+        """Isola uma única conversão de texto entre a candidata e o checkout."""
+        files = sorted(paths)
+        for name in files:
+            path = self.repo_path / name
+            if (not path.is_relative_to(self.repo_path) or path.resolve() != path
+                    or not path.is_file() or path.stat().st_size > 1_048_576):
+                return None
+        difference = None
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            index = root / "index"
+            checkout = root / "checkout"
+            checkout.mkdir()
+            self.git_output("read-tree", tree, index=index)
+            self.git_output("checkout-index", f"--prefix={checkout.as_posix()}/", "-z", "--stdin",
+                            index=index, path_input="\0".join(files) + "\0")
+            for name in files:
+                target = checkout / name
+                if target.resolve() != target or not target.is_file():
+                    return None
+                source = (self.repo_path / name).read_bytes()
+                actual = target.read_bytes()
+                if source == actual:
+                    continue
+                lf = source.replace(b"\r\n", b"\n")
+                crlf = lf.replace(b"\n", b"\r\n")
+                if difference or b"\0" in lf or b"\r" in lf or {source, actual} != {lf, crlf}:
+                    return None
+                difference = (name, source, "LF" if source == lf else "CRLF")
+        return difference
 
     def run_command_in_tree(self, cmd: str, tree: str, *, control: tuple[str, bytes] | None = None,
                             deliveries: list[dict] | None = None, tests: set[str] | None = None) -> CheckResult:

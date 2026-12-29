@@ -1,21 +1,25 @@
-﻿# Constituição do EvoHarness Desktop
+# Constituição do EvoHarness Web
+
+Esta constituição rege a interface web, o backend único e sua integração local com a CLI.
+A [entrega 004](../../specs/004-evoharness-web/spec.md) descreve o produto e os critérios de aprovação.
+A CLI, o núcleo e os adaptadores continuam sob as regras do [AGENTS.md](../../AGENTS.md).
 
 ## Princípios fundamentais
 
 ### I. EvoHarness independente e agnóstico
 
-O Desktop é uma ferramenta complementar. A CLI e a Skill devem continuar instaláveis e utilizáveis
-por conta própria. O app deve aceitar projetos de qualquer tecnologia, agente ou fonte de tarefas
+A Web é uma interface complementar. A CLI e a Skill devem continuar instaláveis e utilizáveis
+por conta própria. A aplicação deve aceitar projetos de qualquer tecnologia, agente ou fonte de tarefas
 suportados pelo EvoHarness, preservando o uso do runner nativo de cada projeto.
 
 O EvoHarness é responsável por inicializar o projeto, executar tarefas, validar aceites,
 registrar decisões de aprendizado e atualizar a fonte das tarefas. Com `--speckit`, somente o
-EvoHarness marca a tarefa aprovada no `tasks.md` selecionado. Operações do app devem preservar
+EvoHarness marca a tarefa aprovada no `tasks.md` selecionado. Operações da aplicação devem preservar
 documentos e alterações locais em `specs/`, `.specs/` e `.specify/`.
 
 ### II. Integração por contratos verificáveis
 
-O app deve oferecer opções cuja compatibilidade com a CLI instalada possa verificar, validar
+A aplicação deve oferecer opções cuja compatibilidade com a CLI instalada possa verificar, validar
 parâmetros e encaminhar as operações pelos contratos do EvoHarness. Valores de opções incompatíveis
 devem ser preservados no perfil como inativos e excluídos da invocação. No modo Skill, a execução de
 tarefas pela CLI deve ficar indisponível, com indicação explícita na interface.
@@ -24,72 +28,97 @@ Cada estado, progresso, resultado de aceite e notificação deve ser sustentado 
 verificável da CLI ou da Skill. Dados ausentes ou impossíveis de verificar devem aparecer como
 indisponíveis. A conclusão de uma tarefa exige evidência da origem correspondente.
 
-### III. Execução segura e continuidade
+### III. Execução por máquina e continuidade
 
-A primeira versão deve admitir uma execução ativa por vez entre todos os projetos cadastrados.
-Enquanto houver uma execução ativa, o app deve impedir o início de outra. A parada deve respeitar
-os pontos seguros do EvoHarness. O app deve aguardar o resultado verificável da solicitação e
-delegar ao EvoHarness a retomada do ponto de trabalho.
+A primeira entrega admite uma execução ativa por máquina entre os projetos cadastrados.
+O backend deve verificar a ocupação da máquina antes de iniciar uma rodada. Ações simultâneas
+em duas abas e reenvios do mesmo pedido devem produzir no máximo uma execução. A confirmação
+de início deve corresponder à prévia validada. Uma alteração de parâmetros exige nova revisão.
 
-Se o usuário encerrar o app e optar por deixar a execução rodando, o app deve verificar o estado
-disponível ao reabrir antes de retomar o acompanhamento. Se a verificação for inconclusiva, deve
-exibir a indisponibilidade do estado.
+Fechar a aba, sair da conta ou perder a conexão mantém a execução local. A parada exige
+confirmação explícita e deve respeitar os pontos seguros do EvoHarness. Só a CLI confirma
+o resultado da parada e determina se a execução pode ser retomada.
+
+Sem conexão, a Web deve mostrar o horário da última evidência e bloquear novos comandos.
+Ao reconectar, o backend deve consultar a CLI antes de liberar ações. Se o estado permanecer
+inconclusivo, a Web deve indicar a indisponibilidade e impedir um início concorrente.
+Pedidos vencidos ou enviados antes da desconexão não podem disparar uma nova execução.
 
 ### IV. Dados locais, preservação e consentimento
 
-Os dados próprios do app devem permanecer em armazenamento local fora dos repositórios, em YAML
-com versão de esquema. O perfil local deve partir dos valores globais na primeira ativação.
+As preferências da Web devem ficar no servidor, fora dos repositórios, com exportação versionada.
+A configuração de cada projeto continua no YAML administrado pela CLI. O perfil local deve partir dos valores globais na primeira ativação.
 Depois disso, os perfis devem preservar seus próprios valores, inclusive ao alternar o perfil
 ativo. Opções novas devem receber seus padrões sem sobrescrever valores existentes.
 
 Toda migração deve criar uma cópia de segurança antes de alterar os dados e validar o resultado
-antes de usá-lo. Em caso de erro, o app deve preservar o arquivo problemático, sinalizar a falha
+antes de usá-lo. Em caso de erro, o backend deve preservar o arquivo problemático, sinalizar a falha
 e permitir a recuperação a partir de uma cópia válida.
 
 A interface deve informar que os arquivos YAML e seus backups podem conter segredos em texto
 plano. As prévias, os logs, as notificações e os diagnósticos devem ocultar esses valores.
-Exportações devem omitir segredos por padrão. Incluí-los exige confirmação explícita.
+
+A exportação pela Web deve excluir segredos. O serviço recebe apenas dados necessários à
+operação autorizada. Credenciais locais, arquivos de configuração brutos e conteúdo dos
+repositórios permanecem na máquina do servidor.
 
 Correções de configuração, remoções de dados e decisões de aprendizado exigem ação explícita do
 usuário. A confirmação deve corresponder ao escopo apresentado. Correções aplicadas devem ser
-validadas e a remoção deve se restringir aos dados próprios do app abrangidos pela confirmação.
+validadas e a remoção deve se restringir aos dados próprios da aplicação abrangidos pela confirmação.
 
 ### V. Auditoria e aprendizado rastreáveis
 
-O app deve permitir auditar o histórico, consultar os registros que sustentam os achados, revisar
+A aplicação deve permitir auditar o histórico, consultar os registros que sustentam os achados, revisar
 propostas, mantê-las pendentes, aprovar ou desativar orientações e acompanhar sua aplicação.
 Deve distinguir sinais observados, propostas pendentes e orientações aprovadas ou desativadas.
 A revisão deve identificar o conteúdo proposto, as etapas de aplicação e as rodadas de origem.
 
 O EvoHarness detecta sinais, registra as decisões e aplica orientações aprovadas explicitamente
-apenas nas etapas pertinentes, preservando a independência dos aceites. O app deve confirmar cada
+apenas nas etapas pertinentes, preservando a independência dos aceites. A aplicação deve confirmar cada
 decisão pelo estado registrado e vincular a aplicação às tentativas correspondentes. Comparações
 antes e depois devem usar rodadas equivalentes, indicar a base da comparação e informar quando
 faltarem dados comparáveis. Recursos de auditoria e métricas devem refletir as capacidades
 verificadas da integração, inclusive à medida que MEL-01 e MEL-02 evoluírem.
 
-### VI. Qualidade multiplataforma
+Cada ação remota aceita ou recusada deve gerar um registro de auditoria com ator, horário,
+recurso, ação e resultado. O registro deve excluir credenciais e comandos brutos.
 
-A primeira versão do EvoHarness Desktop tem Windows como plataforma obrigatória.
-Valide no Windows as integrações nativas previstas no plano para aprovar a primeira
-versão. O idioma padrão é português do Brasil, com opção de inglês.
+### VI. Validação da entrega remota
 
-A continuidade do suporte ao Linux e a implementação do suporte ao macOS ficam
-para uma mesma entrega futura. Essa entrega deve definir o escopo e validar
-nativamente os contratos e fluxos críticos em cada sistema antes de aprovar o
-suporte. A evidência Linux já coletada serve de referência para a retomada.
+A primeira entrega deve oferecer português do Brasil por padrão e inglês como opção.
+O plano deve identificar os navegadores e sistemas das máquinas do servidor que serão validados.
+A aprovação exige evidência dos contratos da CLI e dos fluxos críticos em dois navegadores,
+duas contas com projetos distintos, projetos de tecnologias diferentes e agentes diferentes.
 
-A aprovação da primeira versão e de mudanças que afetem esses fluxos exige testes dos contratos
-com a CLI e dos fluxos críticos. A cobertura deve incluir parada segura, recuperação após
-reabertura, migração e recuperação de YAML, proteção de segredos e confirmação de alterações,
-com casos de sucesso e falha.
+Os testes devem cobrir sucesso e falha no cadastro, na confirmação de alterações, na proteção
+de segredos, na parada e na reconexão por outro dispositivo. Cada migração deve demonstrar
+que preserva os valores anteriores e permite recuperar o YAML. Antes da publicação na internet,
+a equipe deve validar o isolamento entre contas, a revogação durante o acompanhamento,
+a prevenção de operações duplicadas e a recuperação do serviço em ambiente de teste.
+Acesso indevido ou execução duplicada impede a publicação.
+
+### VII. Autenticação e autorização remota
+
+O acesso remoto exige HTTPS. O modo de desenvolvimento com HTTP fica restrito a localhost
+em 127.0.0.1. Todo acesso a recursos privados exige sessão autenticada. O serviço deve
+verificar a autorização por conta, máquina, projeto e ação em cada pedido e assinatura de
+eventos. Na primeira entrega, cada conta acessa somente os próprios recursos. Uma sessão
+expirada ou revogada deve perder o acesso, inclusive aos fluxos de eventos já abertos.
+
+Um único backend serve os arquivos da interface e a API na mesma origem. O operador deve
+autorizar e revogar os projetos de cada conta localmente. Cada operação deve verificar o
+acesso atual ao projeto, inclusive durante o acompanhamento de uma execução.
+
+O usuário autoriza os diretórios na máquina. O backend deve rejeitar caminhos e links que
+escapem das raízes permitidas. A Web só pode selecionar projetos e operações autorizados.
+A API não deve oferecer terminal, comandos arbitrários ou edição remota de comandos executáveis.
 
 ## Decisões técnicas
 
-O aplicativo desktop deve usar Tauri 2 e Rust. A escolha da biblioteca de interface, do protocolo
-interno e do empacotamento cabe ao planejamento. A especificação e o plano devem detalhar telas,
-configuração, retenção e distribuição conforme os requisitos do produto e os contratos
-verificados do EvoHarness.
+O navegador acessa o serviço web. O backend local usa os contratos versionados
+da CLI. Git, agentes de IA e testes executam na máquina do servidor. O planejamento deve
+justificar as tecnologias da interface, do backend e da autenticação.
+A escolha deve preservar a independência da CLI e permitir validar os princípios acima.
 
 ## Revisão e critérios de aceite
 
@@ -103,7 +132,7 @@ Quando a falha for de ambiente, diagnostique o ambiente antes de avaliar o aceit
 
 ## Governança
 
-Esta constituição orienta as especificações, os planos, a implementação e as revisões do Desktop,
+Esta constituição orienta as especificações, os planos, a implementação e as revisões da Web,
 em conjunto com o `AGENTS.md` do EvoHarness. Alterações no próprio EvoHarness devem passar por
 revisão e testes. Quando afetarem comandos, opções ou comportamento, devem incluir a revisão
 do README, dos exemplos, do guia aplicável, dos documentos e dos diagramas afetados.
@@ -138,4 +167,13 @@ revisados para esses aceites devem declarar a matriz correspondente. Os
 resultados já registrados continuam vinculados à matriz usada na sua aprovação,
 incluindo os testes Linux da entrega 002.
 
-**Versão** 3.0.0 | **Ratificação** 2026-12-05 | **Última alteração** 2026-12-07
+### Emenda 4.0.0 · 2026-12-29
+
+O responsável pelo projeto escolheu uma aplicação web com autenticação e acesso pela internet
+em substituição ao aplicativo Desktop. A mudança exige autorização remota e continuidade
+independente do navegador. O backend único serve a interface e a API e chama a CLI no mesmo host. A entrega 004 passa a orientar os planos e os novos aceites.
+Os requisitos de Tauri, Rust, bandeja e instalador nativo ficam restritos ao histórico das
+entregas 001 e 002. Os resultados anteriores conservam sua validade para o protótipo.
+A interface visual continua fora dos critérios de liberação da CLI 1.0.
+
+**Versão** 4.0.0 | **Ratificação** 2026-12-05 | **Última alteração** 2026-12-29

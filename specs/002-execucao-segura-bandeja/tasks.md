@@ -14,6 +14,8 @@ verificações B01–B25 vêm da especificação. Escreva os testes de contrato 
 implementar suas interfaces. Na implementação de cada fluxo, reutilize o teste
 funcional que reproduz a falha ou observe a falha esperada antes de corrigir.
 
+> **Histórico do Desktop.** O trabalho futuro segue as [tarefas do EvoHarness Web](../004-evoharness-web/tasks.md). Os aceites abaixo se referem ao protótipo nativo.
+
 ## Fase 1 · Extensão do contrato e base de execução
 
 - [x] T001 Criar casos de contrato para a execução em `apps/desktop/src-tauri/tests/execution_contract.rs`. Depende da entrega 001 concluída. **Aceite** Fixtures para: CLI com `auto-calibration:1` e `task-delay:1`, CLI 0.4.0 sem essas capacidades, processo que responde a SIGINT com código 130, processo que ignora SIGINT, processo que encerra antes do sinal, e CLI que aplica pausa entre tarefas. As asserções verificam saída sanitizada e ausência de segredos.

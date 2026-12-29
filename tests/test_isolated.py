@@ -1366,7 +1366,7 @@ def test_python_terminal_failure_does_not_treat_conditional_failure_as_unconditi
     assert terminal_acceptance_failures(tmp_path, {name}, "T01") == [f"{name}:{line}" for line in lines]
 
 
-@pytest.mark.parametrize("outcome", ["repair", "timeout_repair", "same_failure", "scope_violation"])
+@pytest.mark.parametrize("outcome", ["repair", "timeout_repair", "same_failure", "scope_violation", "omitted", "extra"])
 def test_isolated_implementation_retries_from_valid_partial_diff(tmp_path, outcome):
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
@@ -1396,6 +1396,10 @@ def test_isolated_implementation_retries_from_valid_partial_diff(tmp_path, outco
         f"    if {outcome!r} in ('repair', 'timeout_repair'):\n"
         "        Path('second.txt').write_text('done')\n"
         "        files.append('second.txt')\n"
+        f"    if {outcome!r} in ('omitted', 'extra'):\n"
+        "        Path('second.txt').write_text('done')\n"
+        "        files = ['second.txt']\n"
+        f"        if {outcome!r} == 'extra': files.append('unknown.txt')\n"
         f"    if {outcome!r} == 'scope_violation':\n"
         "        Path('tests/accept.py').write_text('assert True')\n"
         "        files.append('tests/accept.py')\n"
@@ -1405,7 +1409,7 @@ def test_isolated_implementation_retries_from_valid_partial_diff(tmp_path, outco
     )
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
-    repaired = outcome in ("repair", "timeout_repair")
+    repaired = outcome in ("repair", "timeout_repair", "omitted")
     code = main([
         "run", "--repo", str(tmp_path), "--task", "Produce two results", "--isolated", "--non-interactive",
         "--verify", f'"{sys.executable}" tests/accept.py', "--max-retries",
@@ -1417,9 +1421,11 @@ def test_isolated_implementation_retries_from_valid_partial_diff(tmp_path, outco
     state = json.loads(journal.read_text(encoding="utf-8"))
     attempts = state["attempts"]
     assert len(attempts) == (3 if outcome == "same_failure" else 2)
+    if outcome == "omitted":
+        assert attempts[1]["reconciled_paths"] == ["first.txt"]
     assert attempts[0]["stage_failed"] == "acceptance"
     assert attempts[0]["agent_exit_code"] == (124 if outcome == "timeout_repair" else 0)
-    assert attempts[1]["stage_failed"] == ("" if repaired else "agent_scope" if outcome == "scope_violation" else "acceptance")
+    assert attempts[1]["stage_failed"] == ("" if repaired else "agent_scope" if outcome in ("scope_violation", "extra") else "acceptance")
     assert state["transition"] == ("completed" if repaired else "partial")
     candidate = tmp_path if repaired else Path(state["worktree"])
     assert (candidate / "first.txt").read_text() == "preserved"

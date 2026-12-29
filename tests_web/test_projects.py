@@ -1,0 +1,135 @@
+import pytest
+from test_service import login, post, state
+
+from apps.web.server import grant
+
+
+def test_project_catalog(tmp_path, app):
+    a = login(app)
+    root = tmp_path / "ana"
+    with pytest.raises(ValueError):
+        grant(app, "ana", "ana", root, {"bad": ["tasks-file", "../leo"]})
+    with pytest.raises(ValueError):
+        grant(app, "ana", "ana", root, {"bad": ["agent-cmd", "echo hello"]})
+    moved = tmp_path / "new"
+    root.rename(moved)
+    assert not state(a).json["projects"][0]["available"]
+    assert post(a, "preview", project="ana", source="demo").status_code == 409
+    (moved / "tasks.yaml").write_text(
+        "tasks:\n  - id: T01\n    title: Example\n    objective: Do it\n"
+    )
+    (moved / "tasks.md").write_text("- [ ] T001 First\n- [ ] T002 Second\n")
+    grant(
+        app,
+        "ana",
+        "ana",
+        moved,
+        {
+            "one": ["task", "secret text"],
+            "two": ["tasks-file", "tasks.yaml"],
+            "three": ["speckit", "tasks.md"],
+        },
+    )
+    for key in ["one", "two", "three"]:
+        r = post(a, "preview", project="ana", source=key)
+        assert r.status_code == 200 and "secret text" not in r.text
+    assert r.json["tasks"] == ["T001"]
+    assert post(a, "remove", project="ana").status_code == 400
+    assert post(a, "remove", project="ana", confirm=True).status_code == 200
+    assert state(a).json["projects"] == [] and moved.is_dir()
+
+
+def test_modes_and_settings(app):
+    a = login(app)
+    assert (
+        post(
+            a, "settings", project="ana", options={"agent_cmd": "bad"}, confirm=True
+        ).status_code
+        == 400
+    )
+    assert (
+        post(
+            a, "settings", project="ana", options={"mode": "skill"}, confirm=True
+        ).status_code
+        == 200
+    )
+    assert post(a, "preview", project="ana", source="demo").status_code == 409
+    assert (
+        post(
+            a,
+            "settings",
+            project="ana",
+            options={"mode": "cli", "batch": 2},
+            confirm=True,
+        ).status_code
+        == 200
+    )
+    assert post(a, "preview", project="ana", source="demo", cmd="x").status_code == 400
+    assert post(a, "preview", project="ana", source="demo").json["kind"] == "task"
+
+
+def test_language_contract_and_links(tmp_path, app):
+    import os
+    import subprocess
+
+    a = login(app)
+    r = post(a, "languages", project="ana")
+    assert r.status_code == 200
+    answers = {q["id"]: q["default"] for q in r.json["questions"]}
+    answers["working"] = "pt-BR"
+    body = {"project": "ana", "revision": r.json["revision"], "answers": answers}
+    assert post(a, "languages", **body).status_code == 200
+    assert not (tmp_path / "ana" / ".harness" / "config.yaml").exists()
+    assert post(a, "languages", confirm=True, **body).status_code == 200
+    assert post(a, "languages", confirm=True, **body).status_code == 409
+    external = tmp_path / "leo"
+    (external / "test.md").write_text("- [ ] T001 Task")
+    link = tmp_path / "ana" / "outside"
+    if os.name == "nt":
+        subprocess.run(
+            ["cmd.exe", "/c", "mklink", "/J", str(link), str(external)], check=True
+        )
+    else:
+        link.symlink_to(external, target_is_directory=True)
+    with pytest.raises(ValueError):
+        grant(
+            app, "ana", "ana", tmp_path / "ana", {"one": ["speckit", "outside/test.md"]}
+        )
+
+
+def test_order_and_batch(app, tmp_path):
+    root = tmp_path / "ana"
+    spec = root / "tasks.md"
+    spec.write_text(
+        "- [ ] T002 Later\n- [ ] T001 First\n\nT001 -> T002\n", encoding="utf8"
+    )
+    grant(app, "ana", "ana", root, {"plan": ["speckit", "tasks.md"]})
+    a = login(app)
+    assert post(a, "preview", project="ana", source="plan").json["tasks"] == ["T001"]
+    post(a, "profile", project="ana", scope="local", options={"batch": 2}, confirm=True)
+    plan = post(a, "preview", project="ana", source="plan").json
+    assert plan["tasks"] == ["T001", "T002"]
+    assert plan["items"][1] == {
+        "id": "T002",
+        "title": "Later",
+        "dependencies": ["T001"],
+    }
+    assert "[x]" not in spec.read_text()
+
+
+def test_unavailable_resume(app, tmp_path):
+    import json
+
+    root = tmp_path / "ana"
+    folder = root / ".harness/state"
+    folder.mkdir(parents=True)
+    key = "a" * 32
+    (folder / (key + ".json")).write_text(
+        json.dumps(
+            {"schema_version": 1, "transition": "interrupted", "phase": "test_first"}
+        )
+    )
+    grant(app, "ana", "ana", root, {"pending": ["resume", key]})
+    result = post(login(app), "preview", project="ana", source="pending")
+    assert result.status_code == 409
+    assert result.json["error"] == "resume_unavailable"

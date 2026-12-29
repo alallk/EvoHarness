@@ -33,7 +33,8 @@ def fragments(task: Task) -> list[tuple[AcceptanceCriterion, str]]:
     return parts
 
 
-def planning_prompt(task: Task, error: str = "", *, budget: int | None = None) -> str:
+def planning_prompt(task: Task, error: str = "", *, budget: int | None = None, languages=None) -> str:
+    from core.locale import language_instruction
     data = [[i, c.id, text] for i, (c, text) in enumerate(fragments(task), 1)]
     context = {
         "task": task.id, "constraints": task.constraints, "allowed_paths": task.allowed_paths,
@@ -60,6 +61,7 @@ def planning_prompt(task: Task, error: str = "", *, budget: int | None = None) -
         "availability: new, existing or unknown.\n"
         + (f"Previous plan rejected. Fix all recent errors together, then return the entire plan:\n{error}\n" if error else "")
     )
+    prefix += language_instruction(languages or {})
     if re.search(r"^deliveries\[\d+\]\.name:", error, re.M):
         candidates = list(dict.fromkeys(
             (number, token)

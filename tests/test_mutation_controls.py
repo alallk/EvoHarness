@@ -10,7 +10,7 @@ from harness import main
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node indisponível")
-@pytest.mark.parametrize("mode", ["weak", "repair", "sidecars", "product_tmp", "strong", "wrong_key"])
+@pytest.mark.parametrize("mode", ["alias", "weak", "repair", "sidecars", "product_tmp", "strong", "wrong_key"])
 def test_isolated_control_and_scope(tmp_path, mode):
     def git(*args):
         subprocess.run(["git", *args], cwd=tmp_path, check=True)
@@ -38,6 +38,8 @@ if sys.argv[1] == "qa":
     field = "código:" if mode == "strong" or (review and mode == "repair") else "código"
     if mode == "wrong_key":
         field = "codigo"
+    if mode == "alias":
+        field = "código:" if review else "código: Detail;"
     files[name] = """import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync, existsSync} from 'node:fs';
@@ -54,6 +56,8 @@ else:
     files["item.ts"] = "export interface Item {\n  // código\n  código: string;\n}\n"
     if mode == "wrong_key":
         files["item.ts"] = 'export interface Item {\n  // código\n  "codigo": string;\n}\n'
+    if mode == "alias":
+        files["item.ts"] = "interface Detail { value: number; }\n" + files["item.ts"].replace("string;", "Detail;")
     if mode == "product_tmp":
         files["scratch.tmp"] = "temporary"
 for name, content in files.items():
@@ -73,7 +77,7 @@ agent_cmd: '"{sys.executable}" agent.py dev "{{prompt_file}}"'
                  "--no-decompose", "--speckit", "tasks.md", "--max-retries", "2"])
     journal = next((tmp_path / ".harness/state").glob("*.json"))
     attempts = json.loads(journal.read_text(encoding="utf8"))["attempts"]
-    success = mode in {"repair", "strong"}
+    success = mode in {"repair", "strong", "alias"}
     assert code == int(not success)
     assert ("[x]" in (tmp_path / "tasks.md").read_text(encoding="utf8")) == success
     assert (tmp_path / "item.ts").exists() == success
@@ -98,7 +102,10 @@ agent_cmd: '"{sys.executable}" agent.py dev "{{prompt_file}}"'
         assert attempts[2]["acceptance_review"]
         assert attempts[-1]["phase"] == "revalidation"
         assert attempts[-1]["passed"] == success
-    if success:
+    if mode == "alias":
+        assert "equivalent:objetivo:Item.código" in impl["validation_durations_sec"]
+        assert "código: Detail;" in (tmp_path / "item.ts").read_text(encoding="utf8")
+    elif success:
         assert "código: string;" in (tmp_path / "item.ts").read_text(encoding="utf8")
 
 def test_typescript_field_control_respects_boundaries_and_encoding():
@@ -206,3 +213,59 @@ def test_interface_filename_is_not_a_required_property():
     assert list(field_mutations("src/Item.ts", source, "Criar src/Item.ts com Item.id")) == [
         ("Item.id", source.replace(b"id: number;", b""))
     ]
+
+@pytest.mark.parametrize("restrictive", [True, False])
+def test_equivalent_and_missing_fields_use_independent_copies(tmp_path, restrictive):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    from adapters.verifier import CheckResult
+    from core.candidate_controls import check_sensitivity
+    from core.loop import _Validation
+    from core.models import Task, CriterionEvidence
+
+    original = b"interface Detail { value: number; }\nexport interface Item {\n  part: Detail;\n}\n"
+    path = tmp_path / "item.ts"
+    path.write_bytes(original)
+    copies = []
+
+    def run(command, tree, *, control=None):
+        body = control[1] if control else original
+        copies.append(body)
+        ok = b"part:" in body and (not restrictive or b"part: Detail;" in body)
+        return CheckResult(ok, int(not ok), "failure", 0.1)
+
+    task = Task("T01", "Item", "Item.part", acceptance_cmd="check")
+    result = _Validation(criteria=[CriterionEvidence("objetivo", "PASSED", "check")])
+    check_sensitivity(tmp_path, SimpleNamespace(run_command_in_tree=run), nullcontext,
+                      task, "tree", ["item.ts"], result, generated=True)
+    assert result.failed_stage == ("weak_acceptance" if restrictive else "")
+    assert result.criteria[0].status == ("INCONCLUSIVE" if restrictive else "PASSED")
+    assert original in copies and any(b"part:" not in c for c in copies)
+    assert any(b"part:" in c and b"Detail" not in c for c in copies)
+    assert path.read_bytes() == original
+
+
+def test_equivalence_requires_a_free_private_name():
+    from adapters.typescript_mutations import equivalent_names
+    source = b"interface Detail { id: number; }\nexport interface Item {\n  part: Detail;\n}\n"
+    for body, contract in [(source, "Item.part: Detail"), (b"export " + source, "Item.part"),
+                           (source, "Item.other"), (source + b"type X = Detail;", "Item.part"),
+                           (source, "Item.part and EvoEquivalent"), (b"\xff", "Item.part")]:
+        assert not list(equivalent_names("item.ts", body, contract))
+    assert not list(equivalent_names("item.txt", source, "Item.part"))
+
+
+def test_nested_field_is_checked_independently():
+    from adapters.typescript_mutations import field_mutations
+    body = b"interface Detail {\n  id: number;\n}\nexport interface Item {\n  part: Detail;\n}\n"
+    controls = dict(field_mutations("item.ts", body, "Item.part.id"))
+    assert b"part:" not in controls["Item.part"]
+    assert b"part:" in controls["Item.part.id"] and b"id:" not in controls["Item.part.id"]
+
+
+def test_nested_control_rejects_irrelevant_aliases():
+    from adapters.typescript_mutations import field_mutations, equivalent_names
+    body = b"interface Detail {\n  id: number;\n  key: number;\n}\nexport interface Item {\n  part: Detail;\n}\n"
+    assert dict(field_mutations("item.ts", body, "Item.part.key"))["Item.part.key"].count(b"id:") == 1
+    assert not list(equivalent_names("item.ts", body, "Item.missing"))
+    assert not list(equivalent_names("item.ts", body, "Item.part", "Keep Detail"))

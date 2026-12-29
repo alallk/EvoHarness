@@ -4,9 +4,9 @@ Em 27/12/2026, adotamos a versão `0.42.0`, commit `b5adffc`, como referência. 
 
 ## Escopo da versão 1.0
 
-A versão 1.0 abrange exclusivamente a interface de linha de comando (CLI), o núcleo Python e os adaptadores necessários ao uso pelo terminal. A implementação e a entrega da interface gráfica (Desktop) ficam para uma etapa futura, sem versão ou data definida.
+A versão 1.0 abrange exclusivamente a interface de linha de comando (CLI), o núcleo Python e os adaptadores necessários ao uso pelo terminal. A implementação e a entrega da [interface web](../specs/004-evoharness-web/spec.md) ficam para uma etapa futura, sem versão ou data definida.
 
-A decisão de liberar a 1.0 independe do build, dos testes, da cobertura e da validação por plataforma do Desktop. Os protótipos, requisitos e registros de testes da interface visual ficam preservados como referência. Os contratos expostos pela CLI continuam no escopo quando verificáveis pelo terminal.
+A decisão de liberar a 1.0 independe do build, dos testes, da cobertura e da validação por plataforma da interface visual. Os protótipos, requisitos e registros de testes da interface visual ficam preservados como referência. Os contratos expostos pela CLI continuam no escopo quando verificáveis pelo terminal.
 
 ## Candidata `1.0.0`
 

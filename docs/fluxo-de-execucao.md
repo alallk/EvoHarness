@@ -34,9 +34,11 @@ Na raiz de um projeto inicializado, execute `evoharness configure`. A CLI identi
 flowchart TD
     A[Selecionar projeto] --> B[CLI lê configuração e consulta versão do OpenCode]
     B --> P[Contar perfis por etapa e identificar pastas]
+    P -->|--languages| LANG[Escolher idiomas por finalidade]
+    LANG --> D
     P --> C[Escolher ferramenta, perfis, modelos e regressão]
     C --> D[CLI valida respostas e apresenta prévia]
-    D -->|Voltar| C
+    D -->|Voltar| P
     D -->|Cancelar| E[Encerrar sem gravar]
     D -->|Aplicar| F{Revisão ainda válida?}
     F -->|Não| B
@@ -58,6 +60,40 @@ O assistente procura pastas de produto como `src`, `app`, `lib`, `server`, `publ
 O assistente grava as opções em `.harness/config.yaml` e os perfis em `.opencode/agents/`. Escolha a pasta de produto que atende à tarefa. Uma pasta como `public/` fica fora do padrão `src/`. O adaptador restringe ferramentas, incluindo o shell. As regras locais dependem do OpenCode e não garantem isolamento do sistema de arquivos. Comandos personalizados têm suas próprias políticas.
 
 Se já existir um perfil diferente, mantenha o atual, use o sufixo `-local` ou autorize a substituição. Para desfazer uma substituição, copie o arquivo da pasta de backup informada para o mesmo caminho relativo na raiz, depois de revisar edições posteriores. Proteja os backups, que podem conter credenciais do YAML. Revise e faça commit dos perfis para disponibilizá-los em novas worktrees. Confira `git status --short` antes de executar `evoharness run --speckit --isolated` em projetos Spec Kit.
+
+### Ferramentas do OpenCode
+
+O EvoHarness limita o catálogo de ferramentas nas chamadas gerenciadas de `opencode run --standalone` com os perfis abaixo, inclusive variantes `-local`. Na CLI `1.1.0`, o adaptador fornece ao servidor privado um plugin temporário pela variável `OPENCODE_CONFIG_CONTENT`. O plugin usa a [transformação de ferramentas do OpenCode](https://opencode.ai/docs/build/plugins/server#tools). A CLI conserva os comandos e remove os arquivos temporários ao terminar a chamada.
+
+| Perfil | Ferramentas mantidas quando disponíveis |
+| --- | --- |
+| `evo-planner` | `read`, `glob`, `grep` |
+| `evo-qa` e `evo-developer` | As três de leitura e `edit`, `write`, `patch` |
+
+A filtragem reduz o que o modelo vê. As permissões do perfil continuam valendo para cada caminho. O filtro não concede permissões. O servidor precisa aceitar a transformação, verificada no OpenCode `2.5.1`. O adaptador preserva uma variável `OPENCODE_CONFIG_CONTENT` já definida. Nesse caso, em comandos externos, sessões retomadas, sandbox ou falha do servidor privado, o EvoHarness não garante a ocultação. Confira as permissões com `evoharness configure --check`.
+
+### Idiomas do projeto
+
+Na raiz de um projeto inicializado, execute `evoharness configure --languages` para revisar os idiomas da CLI e do agente. Enter mantém a escolha exibida. Use `/back` ou `/cancel` antes de gravar. Revise as diferenças e confirme com `yes`. O assistente preserva os comandos do projeto e cria uma cópia antes de alterar a configuração.
+
+```yaml
+locale: pt-BR
+agent_language:
+  working: en
+  documentation: pt-BR
+  code: project
+```
+
+| Campo | Efeito | Valores |
+| --- | --- | --- |
+| `locale` | Mensagens da CLI e explicações do agente ao usuário | `pt-BR`, `en` |
+| `working` | Idioma solicitado para o trabalho técnico, inclusive planejamento e investigação | `en`, `pt-BR` |
+| `documentation` | Novos comentários e documentação | `pt-BR`, `en`, `project` |
+| `code` | Novos identificadores sem grafia especificada | `project`, `en`, `pt-BR` |
+
+O exemplo mostra os valores padrão. `project` segue as convenções existentes. O EvoHarness orienta o agente a preservar os símbolos, literais, nomes de testes, arquivos e chaves de contratos, inclusive acentos e maiúsculas. Por exemplo, `Sector.tematica` mantém as duas grafias. A instrução não controla o raciocínio privado do modelo e não traduz as mensagens emitidas por programas externos.
+
+Para usar o contrato JSON versão `1`, consulte `evoharness configure --languages --json`. Salve as respostas em `idiomas.json` com as chaves planas `locale`, `working`, `documentation` e `code`. Execute `evoharness configure --languages --json --answers idiomas.json` para ver a prévia. Repita o comando com `--apply --revision REVISAO` usando o valor de `revision` da prévia. A CLI valida as respostas e recusa uma revisão desatualizada. O procedimento dispensa o Desktop e chamadas ao modelo.
 
 ### Configuração sem diálogo
 
@@ -82,6 +118,41 @@ Antes de criar a worktree isolada, a CLI verifica se a árvore de trabalho do Gi
 ### Proteção do checkout principal
 
 Na versão `0.42.0`, o EvoHarness valida a representação que o Git produz na worktree isolada. Antes da validação final, ele recria os arquivos regulares alterados a partir da árvore candidata usando um índice temporário. Isso aplica as regras locais do Git, inclusive a conversão entre LF e CRLF. O diário em `.harness/state/` lista em `checkout_changed` os caminhos cujos bytes mudaram. Se o aceite passar apenas antes da conversão, o EvoHarness bloqueia a integração. Verifique a saída do runner e a formatação dos caminhos indicados. A conversão por si só não prova a causa da falha.
+
+### Horário no terminal
+
+Durante `evoharness run`, cada linha de atividade recebe a data e a hora local no formato `[DD/MM/AAAA HH:MM:SS]`. Por exemplo, `[29/12/2026 07:58:24] [EvoHarness] [objetivo] Verificando se o aceite detecta a ausência de PlayerInputFrame.bitmask em src/shared/tipos/salao.ts.` O horário indica quando a CLI imprimiu a mensagem. Os avisos periódicos usam o horário já registrado pelo núcleo e continuam mostrando o tempo decorrido.
+
+A CLI também identifica os horários em mensagens do agente e da retomada. A prévia `--plan-only`, o contrato JSON e os registros UTC do diário mantêm o formato anterior. Nenhuma chave de configuração é necessária.
+
+### Arquivos omitidos na implementação
+
+Quando o agente declara somente parte do diff acumulado numa implementação isolada, o EvoHarness usa o Git para conferir a omissão. A resposta precisa indicar `alteracao_aplicada`, declarar pelo menos um arquivo e não conter caminhos extras nem duplicados. Cada arquivo omitido precisa estar no escopo explícito de `allowed_paths` ou permanecer idêntico à candidata preservada da etapa. Arquivos removidos, links, testes e caminhos protegidos não são recuperados por essa regra.
+
+A CLI registra os caminhos recuperados em `attempts[].reconciled_paths` e executa os testes de aceite e os demais controles. Em caso de divergência sem evidência suficiente, o agente recebe os caminhos do diff para corrigir a declaração.
+
+### Recuperação de erros na criação do teste
+
+Na execução isolada, se o teste não conseguir executar, o EvoHarness preserva o arquivo e usa as tentativas restantes de `test_first` para corrigir o problema. Consulte `failure_occurrence` em `results[].attempts[]` no arquivo `.harness/run_log.json`. O contador considera erros de execução consecutivos na mesma rodada e desconsidera variações do diretório temporário, horários no início das linhas e duração TAP. A mudança do diagnóstico reinicia a contagem. Alterar apenas um comentário sem mudar o erro não comprova progresso.
+
+| Ocorrência | Orientação para a próxima chamada, se houver saldo |
+| --- | --- |
+| Primeira | Corrigir o erro indicado pelo runner no teste preservado. |
+| Segunda | Conferir as chamadas e os argumentos nas linhas citadas pelo runner. |
+| Terceira | Refazer a preparação com um caso mínimo do projeto, mantendo cenários, nomes e asserções. |
+| Quarta em diante | Buscar exemplos nos outros testes disponíveis e comparar como registram cenários e carregam dados. |
+
+O EvoHarness continua automaticamente dentro de `--max-retries`. Nenhuma repetição autoriza editar o produto antes da validação do teste. Se o novo teste falhar pelo comportamento ausente, a implementação pode começar. Se o saldo acabar sem essa evidência, a tarefa fica pendente. Confira a saída original em `error_output`.
+
+### Finais de linha no teste de aceite
+
+A partir da versão `1.1.0`, o EvoHarness orienta o agente de testes a aceitar LF (quebra de linha simples) e CRLF (retorno de carro seguido de quebra de linha) ao ler texto, exceto quando o contrato exigir uma representação específica.
+
+Na implementação isolada com teste gerado, o EvoHarness compara os arquivos alterados com a representação do Git após o aceite e a regressão passarem. A recuperação automática exige uma única diferença de finais de linha entre arquivos regulares de até 1 MiB cada. Se houver outra diferença, continuam valendo os controles normais de eficácia e checkout.
+
+Quando o comando falha na cópia do Git, o EvoHarness repete a comparação em cópias temporárias. Consulte `stage_failed` e `validation_durations_sec` no diário. O estado `line_endings` indica duas falhas funcionais no formato do checkout e dois sucessos no formato original. Uma comparação inconclusiva gera `control_error`. Confira o comando e os arquivos antes de retomar.
+
+Se o critério exigir bytes ou finais de linha específicos, preserve o teste e corrija o produto ou a configuração do Git conforme o contrato. Nos demais casos elegíveis, com um único teste novo e saldo em `test_first`, o agente revisa apenas o teste na base original. O EvoHarness exige falha funcional na base, preservação dos cenários, aprovação nos dois formatos, regressão, controles de eficácia aplicáveis e validação final do checkout. Sem evidência suficiente, mantém a tarefa pendente.
 
 O campo `checkout_hashes` registra os arquivos da entrega antes da marcação do checklist. O EvoHarness compara esses dados com a worktree validada e com o checkout principal após o avanço da branch. Essa comparação também protege a retomada de uma integração com o registro disponível. Os comandos continuam isolados. A verificação cobre os caminhos alterados e a configuração local do Git. Ela não reproduz todas as plataformas nem detecta por si só diferenças de dependências entre ambientes.
 
@@ -162,7 +233,9 @@ flowchart TD
     NEXT -->|"Sim"| GA
     NEXT -->|"Não"| C
     GT -->|"Falha funcional ou ausência de contrato confirmada"| GC["Implementar e validar a unidade e os aceites anteriores do plano"]
-    GT -->|"Aceite inconclusivo com tentativa disponível"| GB
+    GT -->|"Erro de execução repetido com saldo"| RETRYQA["Inspecionar chamadas, refazer a preparação e buscar referências conforme a repetição"]
+    RETRYQA --> GB
+    GT -->|"Outro aceite inconclusivo com saldo"| GB
     GT -->|"Tentativas esgotadas"| J
     GC -->|"Perda estrita de aprovações para os mesmos comandos"| BACK["Restaurar a árvore anterior e registrar restored_tree"]
     BACK -->|"Há saldo e não persiste falha já investigada no produto"| GC
@@ -170,7 +243,10 @@ flowchart TD
     GC -->|"Aceite aprovado"| GV["Executar a suíte de regressão quando configurada"]
     GV -->|"Regressão falhou e há tentativa disponível"| GR["Preservar candidata e fornecer a saída da falha"]
     GR --> GC
-    GV -->|"Regressão aprovada ou sem suíte"| MUT["Conferir sensibilidade em cópias temporárias quando aplicável"]
+    GV -->|"Regressão aprovada ou sem suíte"| EOL{"Comparação de finais de linha"}
+    EOL -->|"Divergência confirmada, formato livre, teste elegível e saldo"| QARev
+    EOL -->|"Inconclusiva ou divergência sem revisão autorizada"| J
+    EOL -->|"Aprovada ou não aplicável"| MUT["Quando aplicável, remover campos e comparar estruturas equivalentes em cópias separadas"]
     MUT -->|"Unidade aprovada e há outro critério"| GA
     MUT -->|"Última unidade aprovada"| L
     MUT -->|"Aceite fraco com teste novo elegível e saldo"| QARev
@@ -187,7 +263,7 @@ flowchart TD
     QAVal -->|"Perdeu cenários TAP"| QARestore["Restaurar a candidata anterior à revisão e registrar o resultado parcial"]
     QARestore -->|"Retomada com diário compatível e saldo para a revisão"| QARev
     QARestore -->|"Sem saldo ou registro incompatível"| J
-    QAVal -->|"Controle reprovado"| J
+    QAVal -->|"Controle reprovado ou revisão falhou em LF ou CRLF"| J
     QAVal -->|"Aceite, regressão e controles aprovados"| NEXT
     QAVal -->|"Aceite falhou e há saldo de implementação"| GC
     QAVal -->|"Sem saldo ou falha impeditiva"| J
@@ -228,6 +304,11 @@ flowchart TD
     I -->|"Falha funcional ou outra checagem reprovada"| G
     I -->|"Continua inconclusiva"| J
     G --> L["Validar aceites e demais verificações"]
+    G -->|"Declaração incompleta na implementação isolada"| OMIT{"Somente omissões autorizadas ou preservadas?"}
+    OMIT -->|"Sim, escopo válido"| REC["Registrar reconciled_paths"]
+    REC --> L
+    OMIT -->|"Não, com saldo"| G
+    OMIT -->|"Não, sem saldo"| J
     G -->|"Sucesso sem envelope, com alterações e aceite obrigatório conhecido"| U
     G -->|"Erro de formato sem validação possível e diff dentro do escopo"| V
     G -->|"Timeout com aceite conhecido"| U["Verificar escopo da candidata"]
@@ -863,6 +944,8 @@ flowchart TD
 
 ## Revisão do teste de aceite
 
+Na implementação, o EvoHarness compara os nomes dos cenários que falharam por critério. O adaptador lê o relatório completo com dados sensíveis mascarados antes do corte de linhas. A tentativa guarda os nomes em `criteria_results[].failed_cases`. Se o adaptador não identificar cenários, o EvoHarness usa a saída disponível. O limite de linhas continua valendo para o texto exibido.
+
 O agente de implementação continua impedido de editar testes. Quando o teste JavaScript espera que uma função vazia lance uma exceção com `assert.throws` ou `assert.rejects`, o EvoHarness devolve a localização ao agente de testes antes de pedir a implementação.
 
 Na execução isolada, na terceira reprovação dos mesmos casos de aceite, o EvoHarness verifica se há um único teste novo em `tests/`, uma alteração separada no produto e saldo em `test_first`. O agente de implementação continua sem permissão para editar o teste. Se o adaptador reconhecer que o teste usa apenas dados locais, o EvoHarness pede revisão diretamente ao agente de testes. Essa detecção é heurística em JavaScript e Python.
@@ -895,7 +978,33 @@ Ao conferir o diff do agente e antes de publicar, o EvoHarness rejeita arquivos 
 
 O diagnóstico `agent_scope` lista os caminhos recusados. O EvoHarness restaura a etapa e, se houver saldo, pede ao agente que entregue somente os arquivos necessários. Na publicação, uma candidata com esses resíduos fica bloqueada. Se o arquivo for uma entrega intencional, informe o caminho exato na tarefa.
 
+### Atividade durante a chamada
+
+Quando a integração fornece eventos, consulte `attempts[].tool_activity`. O adaptador entrega a sequência da chamada em andamento por `AgentRunner.activity_source`. Cada evento informa a ação e uma chave que distingue os pedidos. O núcleo conta consultas (`reads`) e edições (`edits`) concluídas. Uma edição concluída ainda precisa passar pelas verificações de escopo e de aceite. O resumo não grava as chaves nem o conteúdo consultado.
+
+O adaptador do OpenCode consulta em modo de leitura os metadados da sessão privada gerenciada. Consultas ao mesmo arquivo com intervalos diferentes contam como pedidos distintos. Sem uma fonte compatível, o resumo fica vazio e os limites da chamada continuam valendo.
+
+```mermaid
+flowchart TD
+    A["Executar agente"] --> B{"Sequência repetida durante a chamada?"}
+    B -->|"Sim"| C["Avisar uma vez e continuar a chamada"]
+    B -->|"Não ou sem eventos"| D["Aguardar o resultado"]
+    C --> D
+    D --> E{"Há nova tentativa da mesma tarefa e fase?"}
+    E -->|"Não"| F["Seguir a decisão do fluxo normal"]
+    E -->|"Sim"| G{"Como terminou a chamada?"}
+    G -->|"Em repetição"| H["Pedir outra abordagem ou a indicação do bloqueio"]
+    G -->|"Tempo esgotado após pelo menos 12 consultas sem edição"| I["Concentrar a análise no critério que falhou"]
+    G -->|"Outro resultado"| J["Usar a orientação habitual"]
+```
+
+O EvoHarness identifica seis pedidos iguais consecutivos ou três repetições consecutivas de um bloco de dois ou três pedidos. A tentativa registra `repetition` se isso ocorreu em algum momento e `repeating` se a chamada terminou assim. Uma edição encerra a sequência. Se os dois motivos para mudar a orientação coincidirem, a repetição tem prioridade.
+
 ### Sensibilidade do teste de aceite
+
+Desde `1.1.0`, o adaptador pode fornecer uma cópia com estrutura equivalente para validar um teste de aceite gerado. Se o teste passar na candidata e falhar funcionalmente nessa cópia, o EvoHarness registra `weak_acceptance` e segue as regras de revisão. O controle nunca altera o produto original.
+
+O adaptador TypeScript reconhece um campo explícito como `Item.part` que usa diretamente uma interface auxiliar privada no mesmo arquivo. Para renomeá-la na cópia, o adaptador exige uma declaração simples iniciada na primeira coluna, um único uso e um nome livre no contrato. Ele preserva nomes exportados. Para `Item.part.id`, o adaptador também testa a retirada de `id` em uma interface local reconhecida, mantendo `part`. Esses controles cobrem formas simples e não demonstram equivalência geral de tipos.
 
 Escreva o nome exato da interface e do campo no critério, por exemplo `Item.código`. Desde `0.42.3`, quando o adaptador TypeScript encontra a declaração `export interface Item {`, cada propriedade explícita precisa de uma verificação independente. Se o agente declarar apenas `codigo`, o EvoHarness registra `control_error`, marca o critério como `INCONCLUSIVE` e impede a publicação. Confira a grafia no contrato, no produto e no teste. A verificação diferencia acentos e maiúsculas.
 

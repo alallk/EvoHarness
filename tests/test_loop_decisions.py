@@ -9,6 +9,22 @@ from core.loop import OrchestratorLoop, _agent_envelope
 from core.models import AcceptanceCriterion, AttemptRecord, CriterionEvidence, RunConfig, Task
 
 
+def test_long_report_keeps_failure_identity_before_truncation(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+
+    loop = OrchestratorLoop(tmp_path, RunConfig())
+    loop.verifier.max_log_lines = 6
+    task = Task("T01", "Item", "Item", acceptance_cmd="accept")
+    for duration, name in [(1, "total"), (2, "total"), (3, "saldo")]:
+        output = f"TAP version 13\n  duration_ms: {duration}\nok 1 - valor\nnot ok 2 - {name}\n" + "# detalhe\n" * 10
+        monkeypatch.setattr("adapters.verifier.run_shell", lambda *args: CompletedProcess(args, 1, output))
+        result = loop._run_validation_stages(task)
+        assert result.failed_stage == "acceptance"
+        evidence, = result.criteria
+        assert "not ok" not in evidence.output
+        assert evidence.failed_cases == [name]
+
+
 @pytest.mark.parametrize("change,stage,detail", [
     (dict(other="value"), "agent_format", "other"),
     (dict(arquivos_alterados=[42]), "agent_format", "arquivos_alterados"),
@@ -337,7 +353,7 @@ def test_plan_keeps_latest_feedback_within_budget(isolated, monkeypatch):
         prompts.append(prompt)
         return AgentResult(True, 0, next(answers), 0.01)
 
-    monkeypatch.setattr("core.loop.planning_prompt", lambda task, feedback, budget: feedback or "begin")
+    monkeypatch.setattr("core.loop.planning_prompt", lambda task, feedback, budget, languages: feedback or "begin")
     monkeypatch.setattr("core.loop.parse_plan", lambda answer: answer)
     monkeypatch.setattr("core.loop.planned_criteria", validate)
     isolated.planning_runner.run = run

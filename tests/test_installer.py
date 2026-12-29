@@ -132,6 +132,7 @@ def test_init_generates_defaults_when_example_config_is_absent(tmp_path, monkeyp
     config = yaml.safe_load((repo / CONFIG_PATH).read_text(encoding="utf-8"))
     assert config == {
         "locale": "pt-BR",
+        "agent_language": {"working": "en", "documentation": "pt-BR", "code": "project"},
         "max_envelope_text_chars": 500,
         "config_schema_version": 1,
         "agent_cmd": 'codex --ask-for-approval never exec --ephemeral --sandbox workspace-write - < "{prompt_file}"',

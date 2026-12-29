@@ -47,6 +47,7 @@ class AcceptanceAdapter:
     preserves_cases: Callable[[str, str], bool] | None = None
     # None no conteúdo identifica uma obrigação explícita sem controle aplicável.
     mutations: Callable[[str, bytes, str], Iterable[tuple[str, bytes | None]]] | None = None
+    equivalents: Callable[[str, bytes, str, str], Iterable[tuple[str, bytes]]] | None = None
     diagnostics: Callable[[str], tuple[str, ...]] | None = None
 
 

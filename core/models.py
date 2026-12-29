@@ -37,6 +37,7 @@ class CriterionEvidence:
     exit_code: int | None = None
     output: str = ""
     duration_sec: float = 0.0
+    failed_cases: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -127,6 +128,7 @@ class RunConfig:
     reuse_candidate: bool = True
     decompose: bool = False
     investigate_acceptance: bool = False
+    agent_language: dict[str, str] = field(default_factory=dict)
 
 
 @dataclass
@@ -172,6 +174,7 @@ class AttemptRecord:
     failure_occurrence: int = 0
     acceptance_review: bool = False
     permission_denials: int = 0
+    tool_activity: dict = field(default_factory=dict)
     permission_events: list[dict] = field(default_factory=list)
     task_id: str = ""
     internal_task: dict[str, str] | None = None
@@ -184,6 +187,7 @@ class AttemptRecord:
     planning_rejection: dict | None = None
     retry_memory: dict | None = None
     restored_tree: str = ""
+    reconciled_paths: list[str] = field(default_factory=list)
 
 
 @dataclass

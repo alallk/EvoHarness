@@ -23,13 +23,14 @@ from adapters.runner import AgentRunner
 from adapters.sandbox import sandbox_launcher
 from adapters.source import from_cli, from_yaml, resolve_speckit_tasks, speckit_tasks_file
 from adapters.speckit_batch import SpecKitProgress, plan_speckit_batch
+from core.terminal import run_log
 from core.auditor import HarnessAuditor
 from core.benchmark import evaluate_benchmark
 from core.config_schema import CONFIG_SCHEMA_VERSION, SCHEMA_KEY, validate_config_schema
 from core.harness_files import cleanup_candidates, project_run_lock
 from core.installer import HARNESS_DIR, init_repository, sync_project_version
 from core.isolated import DirtyWorktreeError, IsolatedLoop, original_state, resume_execution
-from core.locale import DEFAULT_LOCALE, execution_status, select_locale, tr, user_locale
+from core.locale import agent_languages, DEFAULT_LOCALE, execution_status, select_locale, tr, user_locale
 from core.learning import RULES, ProjectLearning, compare_runs
 from core.loop import OrchestratorLoop
 from core.models import RunConfig
@@ -163,6 +164,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
 
     return RunConfig(
         investigate_acceptance=args.investigate_acceptance,
+        agent_language=agent_languages(file_cfg.get("agent_language", {})),
         agent_cmd=agent_cmd,
         test_agent_cmd=test_agent_cmd or "",
         planning_agent_cmd=planning_agent_cmd or "",
@@ -326,7 +328,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
     """
     repo = args.repo.resolve()
     if not repo.exists() or not repo.is_dir():
-        print(tr(f"[EvoHarness] Erro: repositório não encontrado: {repo}", f"[EvoHarness] Error: repository not found: {repo}"), file=sys.stderr)
+        run_log(tr(f"[EvoHarness] Erro: repositório não encontrado: {repo}", f"[EvoHarness] Error: repository not found: {repo}"), file=sys.stderr)
         return 1
 
     project_config = repo / HARNESS_DIR / "config.yaml"
@@ -345,7 +347,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
                 else tr("Consulte o YAML de referência para atualizar esse arquivo alternativo.",
                         "Consult the example YAML to update this alternate file.")
             )
-            print(
+            run_log(
                 tr(f"[EvoHarness] Esquema YAML desatualizado em {config_path}. "
                    f"Esquema disponível: {CONFIG_SCHEMA_VERSION}. {guidance}",
                    f"[EvoHarness] Outdated YAML schema in {config_path}. "
@@ -411,12 +413,13 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
         )
         label = tr("selecionada(s)", "selected") if args.batch_size is not None else tr("pendente(s)", "pending")
         count = tr(f"{len(tasks)} tarefa(s) {label}", f"{len(tasks)} {label} task(s)")
-        print(f"[EvoHarness] Spec Kit: {speckit_path} | {count}.", flush=True)
+        display = print if args.plan_only else run_log
+        display(f"[EvoHarness] Spec Kit: {speckit_path} | {count}.", flush=True)
         for task in tasks:
-            print(f"  [{task.id}] {task.title}", flush=True)
+            display(f"  [{task.id}] {task.title}", flush=True)
             if args.plan_only:
                 for criterion in task.criteria:
-                    print(f"    [{criterion.id}] {criterion.description}", flush=True)
+                    display(f"    [{criterion.id}] {criterion.description}", flush=True)
         if args.plan_only:
             return 0
         if progress.completed and not isolated:
@@ -424,11 +427,11 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
         for task in tasks:
             task.protected_files = [str(speckit_path)]
     else:
-        print("[EvoHarness] Erro: informe --task, --tasks-file ou --speckit.", file=sys.stderr)
+        run_log("[EvoHarness] Erro: informe --task, --tasks-file ou --speckit.", file=sys.stderr)
         return 1
 
     if not tasks:
-        print(tr("[EvoHarness] Nenhuma tarefa pendente encontrada.", "[EvoHarness] No pending tasks found."))
+        run_log(tr("[EvoHarness] Nenhuma tarefa pendente encontrada.", "[EvoHarness] No pending tasks found."))
         return 0
 
     config = _build_run_config(args, repo, file_cfg)
@@ -465,7 +468,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
         sync_project_version(repo, update_skills=False)
     else:
         for skill_path in sync_project_version(repo):
-            print(tr(f"[EvoHarness] Skill atualizada: {skill_path}", f"[EvoHarness] Updated skill: {skill_path}"), flush=True)
+            run_log(tr(f"[EvoHarness] Skill atualizada: {skill_path}", f"[EvoHarness] Updated skill: {skill_path}"), flush=True)
     if use_speckit_plan:
         config.rules_files.insert(0, ".specify/memory/constitution.md")
     if use_tdd:
@@ -477,7 +480,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
 
     def complete_speckit_task(task):
         progress.complete({task.id}, allow_other_edits=config.isolated)
-        print(tr(f"[EvoHarness] [{task.id}] marcada como concluída em {progress.checklist}.", f"[EvoHarness] [{task.id}] marked complete in {progress.checklist}."), flush=True)
+        run_log(tr(f"[EvoHarness] [{task.id}] marcada como concluída em {progress.checklist}.", f"[EvoHarness] [{task.id}] marked complete in {progress.checklist}."), flush=True)
 
     loop_class = IsolatedLoop if config.isolated else OrchestratorLoop
     loop_options = {}
@@ -496,7 +499,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
         loop_options["publish_source"] = lambda task, publication: progress.recover_publication(task.id, publication)
     loop = loop_class(
         repo, config,
-        progress=lambda message: print(f"[EvoHarness] {message}", flush=True),
+        progress=lambda message: run_log(f"[EvoHarness] {message}", flush=True),
         on_task_passed=complete_speckit_task if use_speckit_plan else None,
         **loop_options,
     )
@@ -512,20 +515,20 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     skipped = sum(1 for r in results if r.status == "SKIPPED")
     interrupted = sum(1 for r in results if r.status == "INTERRUPTED")
     if len(results) < len(tasks):
-        print(tr(f"[EvoHarness] Lote interrompido. {len(tasks) - len(results)} tarefa(s) ainda não executada(s).", f"[EvoHarness] Batch interrupted. {len(tasks) - len(results)} task(s) were not run."))
+        run_log(tr(f"[EvoHarness] Lote interrompido. {len(tasks) - len(results)} tarefa(s) ainda não executada(s).", f"[EvoHarness] Batch interrupted. {len(tasks) - len(results)} task(s) were not run."))
     blocking = tr(f", {blocked} bloqueadas", f", {blocked} blocked") if blocked else ""
     blocking += tr(f", {partial} parciais", f", {partial} partial") if partial else ""
     blocking += tr(f", {skipped} puladas por dependências", f", {skipped} skipped due to dependencies") if skipped else ""
     if interrupted:
-        print(tr(
+        run_log(tr(
             f"\n[EvoHarness] Execução interrompida pelo usuário. "
             f"{passed}/{len(tasks)} tarefas aprovadas ({failed} falhas{blocking}, {interrupted} interrompida).",
             f"\n[EvoHarness] Run interrupted by the user. "
             f"{passed}/{len(tasks)} tasks passed ({failed} failures{blocking}, {interrupted} interrupted).",
         ))
-        print(tr(f"[EvoHarness] Registro da execução: {repo / '.harness' / 'run_log.json'}", f"[EvoHarness] Run log: {repo / '.harness' / 'run_log.json'}"))
+        run_log(tr(f"[EvoHarness] Registro da execução: {repo / '.harness' / 'run_log.json'}", f"[EvoHarness] Run log: {repo / '.harness' / 'run_log.json'}"))
         return 130
-    print(tr(f"\n[EvoHarness] Concluído: {passed}/{len(results)} tarefas aprovadas ({failed} falhas{blocking}).", f"\n[EvoHarness] Complete: {passed}/{len(results)} tasks passed ({failed} failures{blocking})."))
+    run_log(tr(f"\n[EvoHarness] Concluído: {passed}/{len(results)} tarefas aprovadas ({failed} falhas{blocking}).", f"\n[EvoHarness] Complete: {passed}/{len(results)} tasks passed ({failed} failures{blocking})."))
     return 0 if passed == len(results) else 1
 
 
@@ -592,6 +595,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--locale", choices=["pt-BR", "en"])
     setup.add_argument("--json", action="store_true")
     setup.add_argument("--revision")
+    setup.add_argument("--languages", action="store_true", help="Configura o idioma da CLI, do trabalho, dos comentários e de novos nomes.")
     setup.add_argument("--metrics", action="store_true")
     setup.add_argument("--check", action="store_true")
     setup.add_argument("--apply", action="store_true")
@@ -793,7 +797,7 @@ def main(argv: list[str] | None = None) -> int:
         }
         return handlers[args.command](args)
     except KeyboardInterrupt:
-        print(tr("\n[EvoHarness] Execução interrompida pelo usuário.", "\n[EvoHarness] Run interrupted by the user."), file=sys.stderr)
+        run_log(tr("\n[EvoHarness] Execução interrompida pelo usuário.", "\n[EvoHarness] Run interrupted by the user."), file=sys.stderr)
         return 130
     except DirtyWorktreeError as exc:
         limit = 20
@@ -801,7 +805,7 @@ def main(argv: list[str] | None = None) -> int:
         if len(exc.changes) > limit:
             entries += tr(f"\n  ... e mais {len(exc.changes) - limit} caminho(s).",
                           f"\n  ... and {len(exc.changes) - limit} more path(s).")
-        print(
+        run_log(
             redact(execution_status(
                 tr("Bloqueada", "Blocked"), str(exc), f"{exc.branch}; {args.repo.resolve()}",
                 f"git status --short\n{entries}",
@@ -818,7 +822,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.command == "run" and (
             args.isolated or args.non_interactive or args.resume or args.execution_profile == "sandbox"
         ):
-            print(
+            run_log(
                 execution_status(
                     tr("Bloqueada", "Blocked"), redact(str(exc)), str(args.repo.resolve()),
                     tr("Consulte a causa registrada.", "See the reported reason."),
@@ -827,7 +831,7 @@ def main(argv: list[str] | None = None) -> int:
                 file=sys.stderr,
             )
         else:
-            print(tr(f"[EvoHarness] Erro: {redact(str(exc))}", f"[EvoHarness] Error: {redact(str(exc))}"), file=sys.stderr)
+            run_log(tr(f"[EvoHarness] Erro: {redact(str(exc))}", f"[EvoHarness] Error: {redact(str(exc))}"), file=sys.stderr)
         return 1
     finally:
         user_locale.reset(locale_token)

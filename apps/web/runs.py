@@ -1,0 +1,147 @@
+"""Ciclo de vida independente do navegador, com uma reserva por servidor."""
+
+import json
+import subprocess
+import sys
+import tempfile
+import threading
+import time
+from pathlib import Path
+
+from flask import abort, g
+
+from .projects import confirmed, source_plan
+from .server import ID, authorize_path, connect
+
+# Um canal privado solicita o mesmo SIGINT tratado pela CLI, inclusive no Windows.
+WORKER = """
+import os, sys, threading, _thread, harness, time
+request=sys.argv.pop(1)
+def control():
+    while not os.path.isfile(request):
+        time.sleep(.2)
+    _thread.interrupt_main()
+threading.Thread(target=control,daemon=True).start()
+sys.exit(harness.main(sys.argv[1:]))
+"""
+
+
+def spawn(root, args):
+    folder = tempfile.TemporaryDirectory(prefix="evo-control-")
+    signal = Path(folder.name) / "stop"
+    child = subprocess.Popen(
+        [sys.executable, "-I", "-c", WORKER, str(signal), *args],
+        cwd=root,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+    )
+    child.control = folder
+    return child
+
+
+def interrupt(process):
+    (Path(process.control.name) / "stop").touch()
+
+
+def evidence(root, started):
+    folder = authorize_path(root, ".harness/state")
+    files = [
+        p
+        for p in folder.glob("*.json")
+        if p.resolve() == p and p.stat().st_mtime >= started
+    ]
+    if len(files) != 1:
+        return None
+    data = json.loads(files[0].read_text(encoding="utf8"))
+    task = data.get("task", {}).get("id", "")
+    phase = data.get("phase", "")
+    if not ID.fullmatch(task) or not ID.fullmatch(phase):
+        return None
+    return task, phase, len(data.get("attempts", []))
+
+
+def watch(app, process, root, token, started):
+    while True:
+        try:
+            code = process.wait(timeout=0.75)
+        except subprocess.TimeoutExpired:
+            code = None
+        try:
+            info = evidence(root, started)
+        except (OSError, ValueError, AttributeError, TypeError):
+            info = None
+        with connect(app) as db:
+            if info:
+                db.execute(
+                    "UPDATE runs SET task=?,phase=?,attempt=? WHERE id=?",
+                    (*info, token),
+                )
+            if code is not None:
+                status = {0: "passed", 130: "interrupted"}.get(code, "failed")
+                db.execute(
+                    "UPDATE runs SET status=?,ended=? WHERE id=?",
+                    (status, time.time(), token),
+                )
+                break
+    if hasattr(process, "control"):
+        process.control.cleanup()
+
+
+def run_action(app, action, row):
+    confirmed()
+    key = row["id"]
+    token = g.data.get("preview" if action == "start" else "run")
+    if not isinstance(token, str) or not ID.fullmatch(token) or len(g.data) != 3:
+        abort(400)
+    db = g.db
+    db.execute("BEGIN IMMEDIATE")
+    ids = (token, g.actor, key)
+    run = db.execute(
+        "SELECT * FROM runs WHERE id=? AND owner=? AND project=?", ids
+    ).fetchone()
+    if action == "stop":
+        if not run:
+            abort(404)
+        if (
+            not app.process
+            or app.process[0] != token
+            or app.process[1].poll() is not None
+        ):
+            abort(409)
+        if run["status"] == "running":
+            interrupt(app.process[1])
+            db.execute("UPDATE runs SET status='stopping' WHERE id=?", (token,))
+        return {"run": token}
+    if run:
+        return {"run": token}
+    preview = db.execute(
+        "SELECT * FROM previews WHERE id=? AND owner=? AND project=? AND expires>?",
+        (*ids, time.time()),
+    ).fetchone()
+    if not preview or db.execute("SELECT 1 FROM runs WHERE ended IS NULL").fetchone():
+        abort(409)
+    args, stamp, plan = source_plan(app, row, preview["source"])
+    if stamp != preview["stamp"]:
+        abort(409)
+    root = Path(row["path"])
+    now = time.time()
+    db.execute(
+        "INSERT INTO runs(id,owner,project,source,started,status) VALUES(?,?,?,?,?,'running')",
+        (*ids, plan["source"], now),
+    )
+    db.execute("DELETE FROM previews")
+    db.commit()
+    try:
+        process = spawn(root, args)
+    except OSError:
+        db.execute(
+            "UPDATE runs SET status='failed',ended=? WHERE id=?", (time.time(), token)
+        )
+        db.commit()
+        raise
+    app.process = (token, process)
+    threading.Thread(
+        target=watch, args=(app, process, root, token, now), daemon=True
+    ).start()
+    return {"run": token}

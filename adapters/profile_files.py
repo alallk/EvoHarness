@@ -48,6 +48,7 @@ def metadata(runner, output, session_id=""):
         return match[1] if match else None
     data = dict(agent_profile=option("agent"), configured_model=option("model"))
     evidence = denials(getattr(runner, "repo_path", None), data["agent_profile"], output or "", session_id)
+    data["tool_activity"] = getattr(runner, "tool_activity", {})
     data.update(permission_events=evidence, permission_denials=len(evidence))
     for line in reversed((output or "").splitlines()):
         if '"usage"' not in line:

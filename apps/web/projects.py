@@ -1,0 +1,354 @@
+"""Integração com a CLI por operações fechadas e fontes cadastradas pelo operador."""
+
+import json
+import os
+import re
+import secrets
+import subprocess
+import time
+from pathlib import Path
+
+from flask import abort, g
+
+from adapters.source import from_yaml
+from adapters.speckit_batch import plan_speckit_batch
+from core.redaction import redact
+
+from .server import ID, authorize_path, digest
+
+
+def invoke(root, *args, answers=None):
+    r = subprocess.run(
+        ["evoharness", *args, "--repo", str(root)],
+        cwd=root,
+        input=json.dumps(answers) if answers is not None else "",
+        capture_output=True,
+        check=False,
+        encoding="utf8",
+        errors="replace",
+        timeout=40,
+        env=dict(os.environ, PYTHONIOENCODING="utf-8"),
+    )
+    if r.returncode:
+        abort(409)
+    return r.stdout
+
+
+def options(data):
+    if not isinstance(data, dict) or set(data) - {"mode", "batch", "notifications"}:
+        abort(400)
+    if (
+        data.get("mode", "cli") not in ("cli", "skill")
+        or type(data.get("batch", 1)) is not int
+        or not 1 <= data.get("batch", 1) <= 20
+    ):
+        abort(400)
+    if type(data.get("notifications", True)) is not bool:
+        abort(400)
+    return data
+
+
+def source_plan(app, row, source):
+    catalog = json.loads(row["sources"])
+    if not isinstance(source, str) or source not in catalog:
+        abort(400)
+    kind, value = catalog[source]
+    root = Path(row["path"])
+    settings = json.loads(row["settings"])
+    if settings.get("mode") == "skill":
+        abort(409)
+    args = [
+        "run",
+        "--repo",
+        str(root),
+        "--non-interactive",
+        "--isolated",
+        "--" + kind,
+        value,
+    ]
+    evidence = [
+        row["path"],
+        row["settings"],
+        row["sources"],
+        json.dumps(app.capabilities),
+    ]
+    for name in [".harness/config.yaml", ".harness/version.json"]:
+        file = authorize_path(root, name)
+        evidence.append(file.read_bytes().hex() if file.is_file() else "")
+    tasks = []
+    items = []
+    if kind in ("tasks-file", "speckit"):
+        file = authorize_path(root, value)
+        if not file.is_file():
+            abort(409)
+        evidence.append(file.read_bytes().hex())
+        if kind == "speckit":
+            batch = str(settings.get("batch", 1))
+            args.extend(["--batch-size", batch])
+            output = invoke(
+                root,
+                "run",
+                "--non-interactive",
+                "--isolated",
+                "--speckit",
+                value,
+                "--batch-size",
+                batch,
+                "--plan-only",
+            )
+            tasks = re.findall(r"(?m)^  \[([\w-]+)\]", output)
+            planned = plan_speckit_batch(file, int(batch), strict=True)
+            if tasks != [t.id for t in planned]:
+                abort(409)
+            items = [
+                {
+                    "id": t.id,
+                    "title": redact(t.title)[:180],
+                    "dependencies": t.dependencies,
+                }
+                for t in planned
+            ]
+        else:
+            tasks = [t.id for t in from_yaml(file, strict=True)]
+        if not tasks or not all(ID.fullmatch(k) for k in tasks):
+            abort(409)
+    elif kind == "resume":
+        if not re.fullmatch("[0-9a-f]{32}", value):
+            abort(400)
+        journal = authorize_path(root, ".harness/state/" + value + ".json")
+        if not journal.is_file():
+            abort(409, description="resume_unavailable")
+        state = json.loads(journal.read_text(encoding="utf8"))
+        if state.get("schema_version") != 1 or state.get("transition") not in (
+            "partial",
+            "restoring_step",
+            "integrating",
+            "updating_source",
+            "cleaning",
+        ):
+            abort(409, description="resume_unavailable")
+        evidence.append(journal.read_bytes().hex())
+        tasks = [value]
+    else:
+        tasks = ["T01"]
+    stamp = digest(json.dumps([args, evidence, tasks]))
+    return (
+        args,
+        stamp,
+        {
+            "batch": settings.get("batch", 1) if kind == "speckit" else None,
+            "kind": kind,
+            "tasks": tasks,
+            "items": items,
+            "source": source,
+            "mode": "cli",
+            "isolated": True,
+        },
+    )
+
+
+def confirmed():
+    if g.data.get("confirm") is not True:
+        abort(400)
+
+
+def project_action(app, action, row):
+    key = row["id"]
+    root = Path(row["path"])
+    args = (g.actor, key)
+    if action == "remove":
+        confirmed()
+        if g.db.execute(
+            "SELECT 1 FROM runs WHERE owner=? AND project=? AND ended IS NULL", args
+        ).fetchone():
+            abort(409)
+        for table in ("runs", "previews", "backups", "personal"):
+            g.db.execute(f"DELETE FROM {table} WHERE owner=? AND project=?", args)
+        g.db.execute("DELETE FROM projects WHERE owner=? AND id=?", args)
+        return {"ok": True}
+    for name in (".", ".harness", ".harness/config.yaml"):
+        authorize_path(root, name)
+    if action == "recovery":
+        from .recovery import recovery
+
+        return recovery(root, row)
+    if action == "preview":
+        if set(g.data) != {"project", "source"}:
+            abort(400)
+        source = g.data["source"]
+        _, stamp, plan = source_plan(app, row, source)
+        token = secrets.token_hex(16)
+        g.db.execute("DELETE FROM previews WHERE expires<?", (time.time(),))
+        g.db.execute(
+            "INSERT INTO previews VALUES(?,?,?,?,?,?)",
+            (token, *args, source, stamp, time.time() + 300),
+        )
+        return dict(plan, preview=token)
+    if action in ("start", "stop"):
+        from .runs import run_action
+
+        return run_action(app, action, row)
+    if action == "seen":
+        token = g.data.get("run")
+        if (
+            not isinstance(token, str)
+            or not g.db.execute(
+                "UPDATE runs SET seen=1 WHERE owner=? AND project=? AND id=? AND ended IS NOT NULL",
+                (*args, token),
+            ).rowcount
+        ):
+            abort(404)
+        return {"ok": True}
+    if action not in ("settings", "init", "languages", "learn", "profile"):
+        abort(404)
+    if g.db.execute("SELECT 1 FROM runs WHERE ended IS NULL").fetchone():
+        abort(409)
+    if action == "profile":
+        return profile(row)
+    if action == "learn":
+        return learning(root)
+    if action == "settings":
+        confirmed()
+        g.data["scope"] = "local"
+        return profile(row)
+    if action == "init":
+        confirmed()
+        if "init-repo:1" not in app.capabilities["capabilities"]:
+            abort(409)
+        invoke(root, "init")
+        return {"ok": True}
+    cmd = ["configure", "--languages", "--json"]
+    data = json.loads(invoke(root, *cmd))
+    questions = data["questions"]
+    if "answers" not in g.data:
+        return {"questions": questions, "revision": data["revision"]}
+    answers = g.data["answers"]
+    if (
+        not isinstance(answers, dict)
+        or set(answers) != {q["id"] for q in questions}
+        or any(
+            not isinstance(answers[q["id"]], str)
+            or answers[q["id"]] not in q["options"]
+            for q in questions
+        )
+    ):
+        abort(400)
+    if g.data.get("revision") != data["revision"]:
+        abort(409)
+    cmd.extend(["--answers", "-"])
+    if g.data.get("confirm") is True:
+        cmd.extend(["--apply", "--revision", data["revision"]])
+    invoke(root, *cmd, answers=answers)
+    return {"revision": data["revision"], "answers": answers}
+
+
+def profile(row):
+    key = row["id"]
+    args = (g.actor, key)
+    scope = g.data.get("scope")
+    current = json.loads(row["settings"])
+    global_row = g.db.execute(
+        "SELECT value FROM profiles WHERE owner=?", (g.actor,)
+    ).fetchone()
+    default = json.loads(global_row[0]) if global_row else {}
+    local = g.db.execute(
+        "SELECT value,active FROM personal WHERE owner=? AND project=?", args
+    ).fetchone()
+    private = json.loads(local[0]) if local else None
+    prior = {"default": default, "private": private, "active": bool(local and local[1])}
+    if scope == "restore":
+        snapshot = g.db.execute(
+            "SELECT prior FROM backups WHERE owner=? AND project=? ORDER BY rowid DESC LIMIT 1",
+            args,
+        ).fetchone()
+        if not snapshot:
+            abort(409)
+        restored = json.loads(snapshot[0])
+        default = restored["default"]
+        private = restored["private"]
+        active = restored["active"]
+    elif scope in ("global", "local"):
+        active = scope == "local"
+        if "portable" in g.data:
+            portable = g.data["portable"]
+            if (
+                not isinstance(portable, dict)
+                or type(portable.get("version")) is not int
+            ):
+                abort(400)
+            if portable["version"] == 0:
+                updates = options({k: v for k, v in portable.items() if k != "version"})
+            elif portable["version"] == 1 and set(portable) == {"version", "options"}:
+                updates = options(portable["options"])
+            else:
+                abort(400)
+        else:
+            updates = options(g.data.get("options", {}))
+        if active:
+            private = {**(private if private is not None else default), **updates}
+        else:
+            default = {**default, **updates}
+    else:
+        abort(400)
+    after = private if active else default
+    if g.data.get("confirm") is True:
+        g.db.execute("INSERT INTO backups VALUES (?,?,?)", (*args, json.dumps(prior)))
+        g.db.execute(
+            """DELETE FROM backups WHERE owner=? AND project=? AND rowid NOT IN
+            (SELECT rowid FROM backups WHERE owner=? AND project=? ORDER BY rowid DESC LIMIT 10)""",
+            (*args, *args),
+        )
+        g.db.execute(
+            "INSERT OR REPLACE INTO profiles VALUES(?,?)",
+            (g.actor, json.dumps(default)),
+        )
+        g.db.execute("DELETE FROM personal WHERE owner=? AND project=?", args)
+        if private is not None:
+            g.db.execute(
+                "INSERT INTO personal VALUES(?,?,?,?)",
+                (*args, json.dumps(private), active),
+            )
+        g.db.execute(
+            """UPDATE projects SET settings=? WHERE owner=? AND id NOT IN
+           (SELECT project FROM personal WHERE owner=? AND active=1)""",
+            (json.dumps(default), g.actor, g.actor),
+        )
+        g.db.execute(
+            "UPDATE projects SET settings=? WHERE owner=? AND id=?",
+            (json.dumps(after), *args),
+        )
+        g.db.execute("DELETE FROM previews WHERE owner=?", (g.actor,))
+    return {"before": current, "after": after, "scope": "local" if active else "global"}
+
+
+def learning(root):
+    from core.learning import RULES, ProjectLearning
+
+    authorize_path(root, ".harness/runs")
+    if "decision" in g.data:
+        confirmed()
+        rule = g.data.get("rule")
+        decision = g.data["decision"]
+        if (
+            not isinstance(rule, str)
+            or rule not in RULES
+            or decision not in ("approve", "revoke")
+        ):
+            abort(400)
+        invoke(root, "learn", "--" + decision, rule)
+    model = ProjectLearning(root)
+    evidence = model.findings(model.history())
+    return {
+        "rules": [
+            {
+                "id": k,
+                "instruction": r.instruction,
+                "english": r.english_instruction,
+                "phase": r.phase,
+                "count": len(evidence.get(k, [])),
+                "active": model.is_approved(k),
+            }
+            for k, r in RULES.items()
+            if k in evidence or model.is_approved(k)
+        ]
+    }

@@ -4,7 +4,18 @@ O EvoHarness ajuda um agente de código a executar **uma tarefa por vez**. Ele d
 
 Você pode usar OpenCode, Claude Code, Codex ou outro agente de terminal. O projeto também pode usar qualquer linguagem. O EvoHarness roda os comandos de teste que você indicar ou que ele encontrar no projeto.
 
-A [versão 1.0](docs/estabilizacao-1.0.md#escopo-da-versão-10) tem como foco exclusivo a CLI, o núcleo e os adaptadores. A interface gráfica (Desktop) fica para uma entrega futura.
+A [versão 1.0](docs/estabilizacao-1.0.md#escopo-da-versão-10) tem como foco exclusivo a CLI, o núcleo e os adaptadores. O [EvoHarness Web](specs/004-evoharness-web/quickstart.md) está disponível para testes locais. O aceite pela internet continua pendente.
+
+## Testar a interface Web
+
+Na raiz deste repositório, com a CLI instalada, execute:
+
+```powershell
+python -m pip install -r apps/web/requirements.txt
+python -m apps.web
+```
+
+Um único backend serve a interface e a API. No primeiro início, crie a conta no terminal. Abra [o painel](http://localhost:7443) e siga o [guia de autorização de projetos](specs/004-evoharness-web/quickstart.md#autorizar-um-projeto). A execução dos projetos permanece com a CLI local. Para acesso remoto, consulte os requisitos de HTTPS e as limitações no guia.
 
 ## Instalar ou atualizar
 
@@ -46,15 +57,7 @@ Todos os comandos usam a pasta atual por padrão. Se estiver em outra pasta, pas
 
 ### Usar o Spec Kit
 
-Neste repositório, abra o Codex ou o OpenCode na raiz para usar o Spec Kit. As especificações ficam em `specs/`, incluindo a feature do Desktop. Consulte o `AGENTS.md` para as regras do projeto. A constituição em `.specify/memory/constitution.md` documenta as regras específicas do Desktop.
-
-Em um projeto Desktop no modo CLI, selecione a fonte das tarefas e revise a prévia. O resumo mostra o perfil em uso, a origem de cada valor e as opções encaminhadas. A prévia oculta segredos e exige confirmação explícita para iniciar.
-
-O acompanhamento exibe os dados disponíveis da execução. Se outro projeto estiver em execução, o início fica bloqueado e a interface oferece acesso ao projeto ativo. No modo CLI, solicite a parada segura ou confirme a retomada de tarefas pendentes no acompanhamento. O resultado da operação aparece após a resposta do EvoHarness.
-
-No Desktop, fechar a janela mantém o aplicativo na bandeja do sistema. Selecione **Abrir janela** para voltar e atualizar o acompanhamento com o estado verificado da execução. Selecione **Sair** para encerrar. Com uma execução ativa, escolha **Deixar rodando**, **Parar e aguardar** ou **Cancelar**. A parada encerra o aplicativo quando o EvoHarness confirma o resultado. Se a confirmação estiver indisponível, o diálogo permanece aberto.
-
-Ao consultar uma rodada conhecida, o Desktop verifica a identidade do processo ou recupera o resultado terminal vinculado à rodada, mesmo sem código de saída. Quando falta evidência, a consulta retorna estado indisponível. Se a verificação inicial ao reabrir encontra uma execução ativa, o Desktop abre seu acompanhamento. As verificações posteriores respeitam a navegação do usuário. A CLI registra o vínculo no relatório das rodadas iniciadas pelo Desktop.
+Neste repositório, abra o Codex ou o OpenCode na raiz para usar o Spec Kit. As [tarefas da Web](specs/004-evoharness-web/tasks.md) ficam na entrega 004. A [constituição da Web](.specify/memory/constitution.md) rege a entrega 004. As entregas 001 e 002 documentam o protótipo anterior.
 
 Na pasta do projeto, rode:
 
@@ -174,6 +177,16 @@ Quando há uma intenção de rollback gravada, `--resume` restaura o checkpoint 
 Desde `0.42.3`, o [controle de campos TypeScript](docs/fluxo-de-execucao.md#sensibilidade-do-teste-de-aceite) bloqueia a publicação quando uma interface reconhecida não permite verificar a grafia exata de um campo exigido. O diagnóstico `control_error` identifica o arquivo e o campo.
 
 Desde `0.42.2`, uma nova execução isolada pode [investigar a terceira falha repetida](docs/fluxo-de-execucao.md#revisão-do-teste-de-aceite) também com um teste gerado e reutilizado. O EvoHarness preserva os testes que já pertenciam ao projeto.
+
+Na versão `1.1.0`, o EvoHarness identifica os testes de aceite que falharam antes de abreviar relatórios TAP longos. Consulte `criteria_results[].failed_cases` na tentativa para ver os nomes.
+
+Em execuções isoladas, o EvoHarness pode [comparar estruturas equivalentes](docs/fluxo-de-execucao.md#sensibilidade-do-teste-de-aceite) para detectar testes que exigem um nome auxiliar livre. Quando a integração informa a [atividade do agente](docs/fluxo-de-execucao.md#atividade-durante-a-chamada), o EvoHarness avisa sobre consultas repetidas e pode orientar a tentativa seguinte. As duas verificações usam os adaptadores disponíveis e dispensam alterações no YAML.
+
+Para acompanhar uma execução, leia a data e a hora local no início de cada linha de `evoharness run`, inclusive nas mensagens do agente e da retomada. A prévia `--plan-only` e a saída JSON mantêm o formato anterior.
+
+Se o teste gerado não conseguir executar, a CLI `1.1.0` [muda a orientação após erros repetidos](docs/fluxo-de-execucao.md#recuperação-de-erros-na-criação-do-teste) e continua com as tentativas disponíveis.
+
+Na execução isolada, a CLI `1.1.0` pode pedir a revisão de um teste gerado quando o resultado muda entre LF e CRLF. A implementação fica preservada. Consulte [finais de linha no teste de aceite](docs/fluxo-de-execucao.md#finais-de-linha-no-teste-de-aceite).
 
 Se a revisão do teste de um critério perdeu cenários e o EvoHarness restaurou a candidata, execute `evoharness run --resume ID` na raiz do projeto. A partir de `0.42.1`, com saldo para o agente de testes, o EvoHarness repete a revisão na base original, confere a falha funcional e revalida a implementação preservada. Consulte a [retomada após revisão recusada](docs/fluxo-de-execucao.md#retomada-após-revisão-recusada).
 
@@ -301,6 +314,10 @@ evoharness run --speckit --no-isolated --batch-size 1 --timeout 600 `
 
 Nesse exemplo, o EvoHarness seleciona uma tarefa, tenta até três vezes por rodada e deixa as alterações na pasta para você revisar. Quando habilitado no modo não isolado, o rollback restaura os arquivos graváveis e o índice ao estado do início da tarefa, incluindo alterações locais que já existiam.
 
+Na raiz do projeto, use `evoharness configure --languages` para separar o idioma de interação do idioma de trabalho, da documentação e dos novos identificadores. Confira os [padrões e a configuração sem diálogo](docs/fluxo-de-execucao.md#idiomas-do-projeto).
+
+Na CLI `1.1.0`, os perfis gerenciados compatíveis do [OpenCode recebem um catálogo de ferramentas por papel](docs/fluxo-de-execucao.md#ferramentas-do-opencode). Durante a implementação isolada, o EvoHarness também [confere omissões na declaração de arquivos](docs/fluxo-de-execucao.md#arquivos-omitidos-na-implementação) antes de decidir se precisa chamar o agente novamente.
+
 Veja todas as opções em `evoharness run --help` ou consulte o [exemplo de configuração](core/assets/config.example.yaml).
 
 ## Ver logs e melhorar as próximas rodadas
@@ -378,7 +395,8 @@ A migração preserva valores, comentários e chaves personalizadas. Rodar taref
 - `core/` monta os prompts, executa o ciclo das tarefas e registra resultados.
 - `adapters/` conecta fontes de tarefas, agentes e ferramentas de teste.
 - `tests/` guarda a regressão da CLI e do núcleo Python.
-- `tests_desktop/` guarda os testes de aceite e as fixtures do Desktop.
+- `tests_desktop/` guarda os testes de aceite e as fixtures do protótipo Desktop.
+- `tests_web/` guarda os testes de aceite da Web.
 
 Execute a regressão da CLI na raiz do repositório.
 
@@ -428,7 +446,7 @@ Na criação isolada do aceite, o EvoHarness verifica a falha funcional em uma c
 
 ## Gerar o EvoHarness Desktop no Windows
 
-Esta seção documenta o protótipo para desenvolvimento futuro. O uso e a validação da CLI 1.0 dispensam essas etapas.
+Esta seção preserva as instruções do protótipo anterior. O planejamento atual está nas [tarefas da Web](specs/004-evoharness-web/tasks.md). O uso e a validação da CLI 1.0 dispensam essas etapas.
 
 Instale o Microsoft C++ Build Tools com a carga de trabalho **Desenvolvimento para desktop com C++**, o Microsoft Edge WebView2 Runtime e o Rust via rustup com destino MSVC. O arquivo `apps/desktop/rust-toolchain.toml` fixa a versão do Rust. Use as versões de Node.js e npm indicadas em `apps/desktop/package.json`. [Pré-requisitos do Tauri no Windows](https://v2.tauri.app/start/prerequisites/#windows).
 

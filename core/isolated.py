@@ -16,6 +16,7 @@ from uuid import uuid4
 
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
+from core.terminal import run_log
 from core.candidate_controls import check_sensitivity, unexpected_artifacts
 from core.candidates import previous_runs, restore_candidate
 from core.decomposition import planned_criteria
@@ -441,8 +442,11 @@ class IsolatedLoop(OrchestratorLoop):
                     f"Failure after Git checkout. Check formatting of {converted}. ",
                 ) + verification.error
             _verify_checkout(worktree, hashes)
+            generated = task.id in worker.reused_acceptance or any(
+                a.phase == "test_first" and a.passed and a.task_id == task.id for a in result.attempts
+            )
             check_sensitivity(worktree, worker.verifier, worker.command_guard, isolated_task,
-                              expected_tree, paths, verification, report=self._report)
+                              expected_tree, paths, verification, report=self._report, generated=generated)
             if verification.failed_stage in {"weak_acceptance", "control_error"}:
                 result = replace(result, criteria_results=verification.criteria)
             unchanged = worker.verifier.snapshot_tree() == expected_tree
@@ -603,7 +607,7 @@ def resume_execution(
         verifier.restore_tree(checkpoint)
         state.update(transition="partial", blocked=False)
         write_snapshot(journal, json.dumps(state, ensure_ascii=False, indent=2))
-        print(execution_status(
+        run_log(execution_status(
             tr("Parcial", "Partial"), tr("Rollback do passo recuperado.", "Step rollback recovered."),
             f"{state['original_branch']}; {branch}; {worktree}", str(journal),
             tr("Revise o checkpoint preservado.", "Review the preserved checkpoint."),
@@ -640,7 +644,7 @@ def resume_execution(
         state.pop("reason", None)
     state.update(transition="completed", blocked=False)
     write_snapshot(journal, json.dumps(state, ensure_ascii=False, indent=2))
-    print(execution_status(
+    run_log(execution_status(
         tr("Concluída", "Completed"), tr(f"Commit {candidate} integrado.", f"Integrated commit {candidate}."),
         actual_branch, str(journal), tr("Nenhuma", "None"),
     ))
@@ -746,10 +750,10 @@ def _resume_partial(
     if Verifier(worktree).snapshot_tree() != checkpoint:
         raise ValueError("Os arquivos da tarefa divergiram do checkpoint registrado.")
     loop = IsolatedLoop(
-        repo, config, source=source, recovered=(execution_id, state), progress=print, **options,
+        repo, config, source=source, recovered=(execution_id, state), progress=run_log, **options,
     )
     results = loop.run_all([replace(task, dependencies=[])], stop_on_failure=True)
     if results[0].status == "INTERRUPTED":
-        print(tr("Execução interrompida. Diário em ", "Execution interrupted. Journal at ") + str(repo / ".harness/state" / f"{execution_id}.json"))
+        run_log(tr("Execução interrompida. Diário em ", "Execution interrupted. Journal at ") + str(repo / ".harness/state" / f"{execution_id}.json"))
         return 130
     return 0 if results[0].status == "PASSED" else 1

@@ -29,7 +29,11 @@ def field_mutations(name: str, source: bytes, description: str):
     # O caminho src/Item.ts pode conter o próprio nome da interface.
     filename = name.replace("\\", "/").rsplit("/", 1)[-1]
     description = re.sub(r"(?<![\w$])" + re.escape(filename) + r"(?![\w$])", " ", description)
-    for interface in _INTERFACE.finditer(masked):
+    yield from _fields(text, masked, description, _INTERFACE, nested=True)
+
+
+def _fields(text, masked, description, pattern, *, nested):
+    for interface in pattern.finditer(masked):
         owner = interface[1]
         required = set(re.findall(r"(?<![\w$])" + re.escape(owner) + r"\.([\w$]+)", description))
         if not required:
@@ -53,6 +57,16 @@ def field_mutations(name: str, source: bytes, description: str):
                 stop = offset + len(code.rstrip())
                 required.remove(field[2])
                 yield f"{owner}.{field[2]}", (text[:start] + text[stop:]).encode("utf8")
+                if nested:
+                    label = f"{owner}.{field[2]}"
+                    children = sorted(set(re.findall(r"(?<![\w$])" + re.escape(label) + r"\.([\w$]+)", description)))
+                    direct = re.search(r":\s*([A-Z]\w*)(?:\[\])?\s*;", code)
+                    if children and direct:
+                        target = direct[1]
+                        pattern = re.compile(r"(?m)^(?:export\s+)?interface\s+(" + target + r")\s*\{")
+                        child_contract = " ".join(f"{target}.{key}" for key in children)
+                        for key, data in _fields(text, masked, child_contract, pattern, nested=False):
+                            yield label + "." + key.split(".")[1], data
             depth += line.count("{") - line.count("}")
             if depth <= 0:
                 break
@@ -60,3 +74,25 @@ def field_mutations(name: str, source: bytes, description: str):
             line = following
         for missing in sorted(required):
             yield f"{owner}.{missing}", None
+
+
+def equivalent_names(name: str, source: bytes, description: str, contract: str = ""):
+    """Renomeia uma interface privada com um único uso direto no campo exigido."""
+    if not name.endswith(".ts"):
+        return
+    text = source.decode("utf8", errors="replace")
+    reserved = description + " " + contract
+    if "\ufffd" in text or "EvoEquivalent" in text + reserved:
+        return
+    masked = _LITERAL.sub(_mask, text)
+    for match in re.finditer(r"(?m)^interface[ \t]+([A-Z]\w*)[ \t]*\{", masked):
+        alias = match[1]
+        token = re.compile(r"(?<![\w$])" + alias + r"(?![\w$])")
+        if token.search(reserved) or len(token.findall(text)) != 2:
+            continue
+        for label, without in field_mutations(name, source, description):
+            if without is not None and len(token.findall(without.decode())) == 1 and re.search(
+                r"(?m)^\s*(?:readonly\s+)?" + re.escape(label.split(".")[1]) +
+                r"\??\s*:\s*" + alias + r"(?:\[\])?\s*;", masked
+            ):
+                yield label, token.sub("EvoEquivalent", text).encode()

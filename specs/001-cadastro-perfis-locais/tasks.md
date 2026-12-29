@@ -14,6 +14,8 @@ Escreva os testes de contrato antes de implementar suas interfaces. Na implement
 cada fluxo, reutilize o teste funcional que reproduz a falha ou observe a falha esperada
 antes de corrigir. A última fase reúne a execução da matriz completa e suas evidências.
 
+> **Histórico do Desktop.** O trabalho futuro segue as [tarefas do EvoHarness Web](../004-evoharness-web/tasks.md). Os aceites abaixo se referem ao protótipo nativo.
+
 ## Fase 1 · Preparação
 
 - [X] T001 Preparar o projeto desktop com Tauri 2, Rust e React + TypeScript + Vite em `apps/desktop/src-tauri/Cargo.toml`, `apps/desktop/src-tauri/tauri.conf.json`, `apps/desktop/package.json` e `apps/desktop/vite.config.ts`, fixando versões e lockfiles. **Aceite** O projeto compila, a janela local abre em desenvolvimento e a compilação Vite alimenta a configuração Tauri.

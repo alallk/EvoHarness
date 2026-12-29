@@ -8,7 +8,7 @@ from pathlib import Path
 import yaml
 
 from core.config_schema import validate_config_schema
-from core.locale import tr
+from core.locale import DEFAULT_LOCALE, LANGUAGE_DEFAULTS, agent_languages, select_locale, tr
 from core.redaction import redact
 from core.validation_defaults import detect_verify_suite
 
@@ -70,6 +70,34 @@ def inventory(repo, config=None):
 
 VERSION = 1
 NAMES = {"planning": "evo-planner", "test": "evo-qa", "implementation": "evo-developer"}
+
+
+def language_questions(config):
+    current = agent_languages(config.get("agent_language", {}))
+    current["locale"] = select_locale(config.get("locale", DEFAULT_LOCALE))
+    labels = {
+        "locale": (tr("Qual idioma usar com você?", "Which language should the CLI use?"),
+                   tr("Define mensagens da CLI e explicações do agente.", "Sets CLI messages and agent explanations.")),
+        "working": (tr("Qual idioma usar no trabalho técnico?", "Which technical working language?"),
+                    tr("Orienta o planejamento e a análise. O modelo controla o raciocínio interno.",
+                       "Guides planning and analysis. Internal reasoning depends on the model.")),
+        "documentation": (tr("Qual idioma usar na documentação?", "Which documentation language?"),
+                          tr("Orienta novos comentários e documentação.", "Guides new comments and documentation.")),
+        "code": (tr("Como nomear novos identificadores?", "How should new identifiers be named?"),
+                 tr("Vale apenas para nomes livres. Contratos explícitos prevalecem.",
+                    "Only affects unspecified names. Explicit contracts take precedence.")),
+    }
+    result = []
+    for key, (title, help_text) in labels.items():
+        choices = {"pt-BR": tr("Usar português brasileiro", "Use Brazilian Portuguese"),
+                   "en": tr("Usar inglês", "Use English")}
+        if key in ("code", "documentation"):
+            choices["project"] = tr("Seguir as convenções do projeto", "Follow project conventions")
+        recommended = LANGUAGE_DEFAULTS.get(key, DEFAULT_LOCALE)
+        result.append(dict(id=key, title=title, help=help_text + tr(
+            f" Recomendado: {recommended}.", f" Recommended: {recommended}."), current=current[key],
+            default=current[key], options=choices, when={}, validation="choice"))
+    return result
 
 
 def questions(info, capabilities):
@@ -232,7 +260,7 @@ def configure(args):
     revision = snapshot(repo)
     info = inventory(repo)
     caps = capabilities()
-    schema = questions(info, caps)
+    schema = language_questions(read_config(repo)) if args.languages else questions(info, caps)
     if args.revision and args.revision != revision:
         raise ValueError("O projeto mudou. Refaça a prévia.")
     if args.json and args.apply and not args.revision:
@@ -306,11 +334,26 @@ def updated_yaml(raw, changes):
     pending = dict(changes)
     patches = []
     for key, value in tree.value:
+        if key.value == "agent_language" and key.value in pending and isinstance(value, yaml.MappingNode):
+            policy = pending.pop(key.value)
+            if value.flow_style:
+                patches.append((value.start_mark.index, value.end_mark.index, json.dumps(policy)))
+                continue
+            existing = set()
+            for field, node in value.value:
+                existing.add(field.value)
+                patches.append((node.start_mark.index, node.end_mark.index, json.dumps(policy[field.value])))
+            nl = "\r\n" if "\r\n" in text else "\n"
+            extra = "".join(f"{' ' * value.start_mark.column}{k}: {v}{nl}" for k,v in policy.items() if k not in existing)
+            if extra:
+                pos = value.start_mark.index - value.start_mark.column
+                patches.append((pos, pos, extra))
+            continue
         if key.value in pending:
             if not isinstance(value, yaml.ScalarNode) or value.start_mark.line != value.end_mark.line:
                 raise ValueError(key.value)
             patches.append((value.start_mark.index, value.end_mark.index, json.dumps(pending.pop(key.value))))
-    for start, end, replacement in reversed(patches):
+    for start, end, replacement in sorted(patches, reverse=True):
         text = text[:start] + replacement + text[end:]
     nl = "\r\n" if "\r\n" in text else "\n"
     for name, value in pending.items():
@@ -331,6 +374,10 @@ def prepare(repo, answers):
     repo = Path(repo).resolve()
     config = read_config(repo)
     changes, files, permissions = {}, {}, {}
+    if "working" in answers:
+        changes["locale"] = select_locale(answers["locale"])
+        changes["agent_language"] = agent_languages({k: answers[k] for k in LANGUAGE_DEFAULTS})
+        answers = {"tool": "keep", "suite": "keep"}
     if answers["tool"] == "custom":
         changes["agent_cmd"] = answers["custom"]
     if answers["suite"] == "set":
@@ -364,7 +411,7 @@ def prepare(repo, answers):
                 if key not in changes and not config.get(key):
                     changes[key] = config.get("agent_cmd") or 'opencode run --standalone < "{prompt_file}"'
     effective = {**config, **changes}
-    if not effective.get("agent_cmd"):
+    if not effective.get("agent_cmd") and "agent_language" not in changes:
         raise ValueError(tr("Escolha um comando de implementação.", "Choose an implementation command."))
     info = inventory(repo, effective)
     info["permissions"] = permissions
@@ -372,7 +419,8 @@ def prepare(repo, answers):
         cmd, warning = detect_verify_suite(repo)
         info.update(detected_suite=display_command(cmd), warning=warning)
     changes = {k:v for k,v in changes.items() if v != config.get(k)}
-    fields = {k: dict(before=display_command(config.get(k)), after=display_command(v)) for k,v in changes.items()}
+    fields = {k: dict(before=config.get(k), after=v) if k == "agent_language"
+              else dict(before=display_command(config.get(k)), after=display_command(v)) for k,v in changes.items()}
     if changes:
         cfg = local_path(repo, CONFIG)
         files[CONFIG] = updated_yaml(cfg.read_bytes() if cfg.exists() else b"", changes)

@@ -1,0 +1,238 @@
+"use strict";
+const $ = id => document.getElementById(id);
+let en = localStorage.lang === "en", data, selected, tick, timer, submit, connected=false;
+const t=(pt,eng)=> en?eng:pt;
+const el=(tag,text,cls="")=>{
+  const node=document.createElement(tag);
+  if(text!==undefined)node.textContent=text;
+  node.className=cls;
+  return node;
+};
+const btn=(text,fn,cls="")=>{
+  const b=el("button",text,cls);
+  b.type="button";b.onclick=()=>act(fn);
+  return b;
+};
+function translate(){
+  document.documentElement.lang=t("pt-BR","en");
+  $("language").textContent=t("EN","PT");
+  document.querySelectorAll("[data-en]").forEach(n=>{
+    n.dataset.pt??=n.textContent;n.textContent=t(n.dataset.pt,n.dataset.en);
+  });
+}
+function message(msg){
+  clearTimeout(timer);
+  $("toast").hidden=false;$("toast").textContent=msg;
+  timer=setTimeout(()=>$("toast").hidden=true,4500);
+}
+function signed(active){
+  $("workspace").hidden=!active;$("signin").hidden=active;$("exit").hidden=!active;
+  if(!active){
+    clearTimeout(tick);data=null;selected=null;$("account").textContent="";
+    $("details").replaceChildren();$("list").replaceChildren();$("modal").close();
+    $("content").replaceChildren();submit=null;
+  }
+}
+async function api(route,body){
+  const r=await fetch("/v1/"+route,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
+  if(r.status===401)signed(false);
+  if(r.status===409&&(await r.json()).error==="resume_unavailable")
+    throw new Error(t("A CLI não admite retomar este estado. Preserve o trabalho e revise o diário local antes de uma nova execução.","This state cannot resume. Preserve changes and review the local journal before restarting."));
+  if(!r.ok)throw new Error(({
+    401:t("Confira seu usuário e senha ou entre novamente.","Check your credentials or sign in again."),
+    404:t("Nenhum registro disponível ou acesso revogado.","No record available or access revoked."),
+    409:t("Operação indisponível. Verifique a CLI, o projeto e a prévia.","Unavailable. Check the CLI, project and preview."),
+    429:t("Aguarde antes de tentar novamente.","Wait before trying again.")
+  })[r.status]||t("Solicitação recusada.","Request rejected."));
+  return r.json();
+}
+async function act(fn){
+  try{await fn()}catch(e){message(e.message)}
+}
+function dialog(title,nodes,fn,label=t("Confirmar","Confirm")){
+  $("title").textContent=title;$("content").replaceChildren(...nodes);
+  $("accept").textContent=label;$("accept").hidden=!fn;
+  submit=fn;if(!$("modal").open)$("modal").showModal();
+}
+function field(label,items,value){
+  const wrap=el("label",label),s=el("select");
+  for(const [key,text] of Object.entries(items))s.add(new Option(text,key));
+  if(value!==undefined)s.value=value;
+  wrap.append(s);return [wrap,s];
+}
+function confirmAction(p,title,text,route,values){
+  dialog(title,[el("p",text)],async()=>{
+    await api(route,{project:p.id,...values,confirm:true});
+    $("modal").close();await refresh();
+  });
+}
+async function languages(p){
+  const {revision,questions}=await api("languages",{project:p.id});
+  const fields=questions.map(q=>field(q.title,q.options,q.current));
+  dialog(t("Idiomas","Languages"),fields.map(f=>f[0]),async()=>{
+    const answers=Object.fromEntries(questions.map((q,i)=>[q.id,fields[i][1].value]));
+    await api("languages",{project:p.id,revision,answers});
+    confirmAction(p,t("Aplicar idiomas","Apply languages"),questions.map(q=>q.id+" "+q.current+" → "+answers[q.id]).join(" · "),"languages",{revision,answers});
+  },t("Revisar","Review"));
+}
+async function reviewProfile(p,values){
+  const plan=await api("profile",{project:p.id,...values});
+  confirmAction(p,t("Confirmar perfil","Confirm profile")+" · "+plan.scope,
+    JSON.stringify(plan.before)+" → "+JSON.stringify(plan.after),"profile",values);
+}
+function settings(p){
+  const [s,scope]=field(t("Perfil ativo","Active profile"),{global:"Global",local:"Local"},p.scope);
+  const [a,mode]=field(t("Modo","Mode"),{cli:"CLI",skill:"Skill"},p.settings.mode);
+  const [b,batch]=field(t("Tarefas por lote do Spec Kit","Spec Kit batch size"),Object.fromEntries(Array.from({length:20},(_,i)=>[i+1,i+1])),p.settings.batch);
+  const [d,notify]=field(t("Avisos de conclusão","Completion alerts"),{yes:t("Ativos","On"),no:t("Inativos","Off")},p.settings.notifications===false?"no":"yes");
+  const tools=el("div",undefined,"tools");
+  const upload=el("input");upload.type="file";upload.accept=".json";upload.hidden=true;
+  upload.onchange=()=>act(async()=>{
+    const file=upload.files[0];if(!file||file.size>4096)throw Error(t("Arquivo inválido","Invalid file"));
+    const profile=JSON.parse(await file.text());
+    await reviewProfile(p,{portable:profile,scope:scope.value});
+  });
+  tools.append(btn(t("Exportar","Export"),()=>{
+    const link=el("a");link.download="profile.json";
+    link.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,options:p.settings})],{type:"application/json"}));
+    link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
+  }),upload,btn(t("Importar","Import"),()=>upload.click()),btn(t("Restaurar","Restore"),()=>reviewProfile(p,{scope:"restore"})));
+  if("Notification" in window)tools.append(btn(t("Permitir notificações","Allow notifications"),()=>Notification.requestPermission()));
+  scope.onchange=()=>{mode.disabled=batch.disabled=notify.disabled=scope.value!==p.scope};
+  dialog(t("Perfil","Profile")+" · "+p.id,[s,a,b,d,tools],()=>{
+    const options={mode:mode.value,batch:Number(batch.value),notifications:notify.value==="yes"};
+    return reviewProfile(p,{scope:scope.value,options:scope.value===p.scope?options:{}});
+  },t("Revisar","Review"));
+}
+async function learn(p){
+  const {rules}=await api("learn",{project:p.id});
+  const nodes=[];
+  if(!rules.length)nodes.push(el("p",t("Sem propostas com evidência suficiente.","No proposals with sufficient evidence.")));
+  for(const r of rules){
+    const decision=r.active?"revoke":"approve";
+    const title=r.active?t("Desativar","Deactivate"):t("Aprovar","Approve");
+    const text=t(r.instruction,r.english);
+    nodes.push(el("p",text),el("p",(r.phase||t("Todas as etapas","All phases"))+" · "+r.count+" "+t("ocorrências","occurrences")),
+      btn(title,()=>confirmAction(p,title,text,"learn",{rule:r.id,decision})));
+  }
+  dialog(t("Aprendizado","Learning"),nodes);
+}
+async function recovery(p){
+  const info=await api("recovery",{project:p.id});
+  const sections=[];
+  const line=(label,value)=>sections.push(el("strong",label),el("p",value||"—"));
+  line(t("Último diário","Latest journal"),info.execution);
+  line(t("Tarefa e fase","Task and phase"),[info.task,info.phase,info.failure].filter(Boolean).join(" · "));
+  line(t("Último critério aprovado","Last passed criterion"),info.criterion);
+  line(t("Commits integrados","Integrated commits"),Object.entries(info.integrated).map(([k,v])=>k+" · "+v).join(", "));
+  line(t("Alterações locais no checklist","Local checklist changes"),info.checked.map(id=>id+" [ ] → [x]").join(", "));
+  line(t("Cópia preservada","Preserved worktree"),[info.worktree,...info.preserved].filter(Boolean).join(" · "));
+  let advice=t("Confira o diário e preserve as alterações locais antes de iniciar um lote de uma tarefa.","Check the journal and preserve local changes before starting a single task.");
+  if(info.reason==="verify_with_cli")advice=t("Não faça commit antes de verificar a retomada pela CLI. ","Verify resume with the CLI before committing. ")+(info.authorized?t("Revise a fonte de retomada autorizada.","Review the authorized resume source."):t("Solicite a autorização local da fonte --resume.","Request local approval of a --resume source."));
+  if(info.reason==="base_changed")advice=t("A branch ou o commit base mudou. A retomada parcial exige a base original. ","Partial resume requires the original branch and base. ")+advice;
+  if(info.reason==="interrupted")advice=t("O estado interrompido não permite --resume direto. ","Interrupted state does not allow direct --resume. ")+advice;
+  if(info.review_checklist)advice+=t(" Revise e registre somente as marcações já aprovadas antes do próximo lote."," Review and commit only approved checkmarks before another batch.");
+  line(info.reason,advice);
+  dialog(t("Recuperação","Recovery"),sections);
+}
+function diagnostics(){
+  dialog(t("Diagnóstico","Diagnostics"),[el("p","Web "+data.backend+" · API v"+data.api+" · CLI "+data.cli.version),
+    el("p",data.cli.capabilities.join(" · ")),
+    el("p",t("Verifique a autorização local, o caminho e o arquivo .harness/config.yaml. No modo Skill, use o agente no projeto.","Check local permissions, project path and .harness/config.yaml. In Skill mode use the agent inside the project."))]);
+}
+async function preview(p,source){
+  const plan=await api("preview",{project:p.id,source});
+  const order=plan.items.length?plan.items.map(item=>item.id+" "+item.title+(item.dependencies.length?" ← "+item.dependencies.join(", "):"")).join(" · ")+t(" · Parar na primeira falha"," · Stop on first failure"):plan.tasks.join(" → ");
+  confirmAction(p,t("Iniciar execução?","Start run?"),p.id+" · "+plan.source+" · --"+plan.kind+(plan.batch?" · --batch-size "+plan.batch:"")+" · --isolated · --non-interactive · "+plan.tasks.join(" → "),"start",{preview:plan.preview});
+}
+function showRuns(p){
+  const history=el("div",undefined,"panel");
+  history.append(el("h2",t("Execuções","Runs")));
+  const runs=data.runs.filter(r=>r.project===p.id);
+  if(!runs.length)history.append(el("p",t("Nenhuma execução registrada.","No runs recorded.")));
+  const labels={running:"Em andamento",stopping:"Parando",passed:"Aprovada",failed:"Falhou",interrupted:"Interrompida",unknown:"Indisponível",unverified:"Sem confirmação"};
+  for(const r of runs){
+    const line=el("div",undefined,"row"),bar=el("div",undefined,"bar");
+    bar.append(el("strong",r.source+" · "+r.id.slice(0,8)),el("span",t(labels[r.status],r.status),"badge "+r.status));
+    line.append(bar,el("p",[new Date(r.started*1000).toLocaleString(),r.task,r.phase,r.attempt?t("Tentativas ","Attempts ")+r.attempt:""].filter(Boolean).join(" · ")));
+    if(r.status==="running")bar.append(btn(t("Parar","Stop"),()=>confirmAction(p,t("Solicitar parada?","Request stop?"),r.id,"stop",{run:r.id}),"danger"));
+    if(r.status==="unknown")line.append(el("p",t("Confira o processo no servidor antes de reconciliar.","Check the server process before reconciling." )+" "+r.id));
+    if(["interrupted","failed"].includes(r.status))line.append(el("p",t("Consulte o diário local. A retomada exige uma fonte --resume autorizada e aceita pela CLI.","Check the local journal. Recovery requires an authorized --resume source accepted by the CLI.")));
+    if(r.ended&&!r.seen&&p.settings.notifications!==false)bar.append(btn(t("Marcar como lida","Mark read"),async()=>{
+      await api("seen",{project:p.id,run:r.id});await refresh();
+    },"quiet"));
+    history.append(line);
+  }
+  return history;
+}
+function render(){
+  const projects=data.projects,p=projects.find(x=>x.id===selected)||projects[0];
+  const prior=$("source")?.value;
+  $("account").textContent=data.user;
+  $("connection").textContent=(connected?t("CONECTADO","CONNECTED"):t("SEM CONEXÃO","OFFLINE"))+" · CLI "+data.cli.version+" · "+data.time;
+  $("count").textContent=projects.length;
+  $("list").replaceChildren(...projects.map(item=>btn(item.id,()=>{selected=item.id;render()},item===p?"selected":"")));
+  const box=$("details");box.replaceChildren();
+  if(!p){
+    box.append(el("h2",t("Nenhum projeto autorizado","No authorized project")),el("p",t("No servidor, autorize um projeto para esta conta com python -m apps.web grant.","On the server, authorize a project for this account with python -m apps.web grant.")));return;
+  }
+  selected=p.id;
+  const card=el("div",undefined,"panel"),bar=el("div",undefined,"bar");
+  bar.append(el("h2",p.id),el("span",(p.settings.mode||"cli").toUpperCase(),"badge"));card.append(bar);
+  const [wrap,source]=field(t("Fonte de tarefas","Task source"),Object.fromEntries(Object.entries(p.sources).map(([k,v])=>[k,k+" · --"+v])));
+  source.id="source";if(Object.hasOwn(p.sources,prior))source.value=prior;
+  const start=btn(t("Revisar execução →","Review run →"),()=>preview(p,source.value),"primary");
+  start.disabled=!p.available||p.settings.mode==="skill"||data.runs.some(r=>!r.ended);
+  if(!p.available||p.settings.mode==="skill")card.append(el("p",t("Execução pela CLI indisponível.","CLI execution unavailable.")));
+  card.append(wrap,start);
+  const tools=el("div",undefined,"tools");
+  tools.append(btn(t("Perfil","Profile"),()=>settings(p)),btn(t("Idiomas","Languages"),()=>languages(p)),
+    btn(t("Recuperação","Recovery"),()=>recovery(p)),btn(t("Aprendizado","Learning"),()=>learn(p)),btn(t("Diagnóstico","Diagnostics"),diagnostics),btn(t("Inicializar","Initialize"),()=>confirmAction(p,t("Inicializar projeto?","Initialize project?"),p.id+" · evoharness init","init",{})),
+    btn(t("Remover","Remove"),()=>confirmAction(p,t("Remover projeto?","Remove project?"),t("O cadastro e o histórico web serão excluídos. O repositório será preservado.","Web registration and history will be deleted. Repository files are preserved."),"remove",{}),"danger"));
+  card.append(tools);box.append(card,showRuns(p));
+  box.inert=!connected;
+}
+let generation=0;
+async function refresh(){
+  clearTimeout(tick);
+  const turn=++generation;
+  try{
+    const latest=await api("state");
+    if(turn!==generation)return;
+    if(data&&data.user===latest.user){
+      for(const row of latest.runs){
+        if(row.ended&&data.runs.some(old=>old.id===row.id&&!old.ended)&&latest.projects.find(p=>p.id===row.project)?.settings.notifications!==false)
+        {
+          const text=row.project+" · "+row.status;
+          message(text);
+          if("Notification" in window&&Notification.permission==="granted")new Notification("EvoHarness",{body:text});
+        }
+      }
+    }
+    latest.time=new Date().toLocaleTimeString();
+    connected=true;data=latest;signed(true);render();
+  }catch(e){
+    if(turn!==generation)return;
+    connected=false;$("modal").close();
+    if(data)render();else signed(false);
+  }
+  if(turn===generation&&data)tick=setTimeout(refresh,4000);
+}
+$("login").onsubmit=e=>{
+  e.preventDefault();
+  act(async()=>{
+    const form=e.target,body=Object.fromEntries(new FormData(form));
+    form.password.value="";
+    await api("login",body);await refresh();
+  });
+};
+$("sheet").onsubmit=e=>{
+  e.preventDefault();
+  if(!connected)return;
+  act(async()=>{ $("accept").disabled=true;try{await submit()}finally{$("accept").disabled=false} });
+};
+$("cancel").onclick=()=>$("modal").close();
+$("exit").onclick=()=>act(async()=>{generation++;await api("logout",{});signed(false)});
+$("reload").onclick=refresh;
+$("language").onclick=()=>{en=!en;localStorage.lang=en?"en":"pt";translate();if(data)render()};
+translate();refresh();
