@@ -1,6 +1,7 @@
 """Ciclo de vida independente do navegador, com uma reserva por servidor."""
 
 import json
+from datetime import datetime, timezone
 import subprocess
 import sys
 import tempfile
@@ -53,17 +54,77 @@ def evidence(root, started):
         for p in folder.glob("*.json")
         if p.resolve() == p and p.stat().st_mtime >= started
     ]
-    if len(files) != 1:
-        return None
-    data = json.loads(files[0].read_text(encoding="utf8"))
-    task = data.get("task", {}).get("id", "")
-    phase = data.get("phase", "")
-    if not ID.fullmatch(task) or not ID.fullmatch(phase):
-        return None
-    return task, phase, len(data.get("attempts", []))
+    events = []
+    latest = None
+    for path in sorted(files, key=lambda p: p.stat().st_mtime_ns):
+        data = json.loads(path.read_text(encoding="utf8"))
+        task = data.get("task", {}).get("id", "")
+        phase = data.get("phase", "")
+        if not ID.fullmatch(task) or not ID.fullmatch(phase):
+            continue
+        records = data.get("attempts", [])
+        latest = (task, phase, number(data.get("attempt_number")) or len(records))
+        for item in records[-100:]:
+            at = None
+            try:
+                stamp = datetime.fromisoformat(
+                    item.get("timestamp_utc", "").replace("Z", "+00:00")
+                )
+                if stamp.tzinfo:
+                    at = stamp.astimezone(timezone.utc).isoformat()
+            except (AttributeError, ValueError, OverflowError):
+                pass
+            failed = item.get("stage_failed")
+            duration = item.get("duration_sec")
+            events.append(
+                dict(
+                    task=item.get("task_id")
+                    if isinstance(item.get("task_id"), str)
+                    and ID.fullmatch(item["task_id"])
+                    else task,
+                    phase=item.get("phase")
+                    if item.get("phase")
+                    in (
+                        "planning",
+                        "implementation",
+                        "test_first",
+                        "revalidation",
+                        "acceptance_investigation",
+                    )
+                    else "other",
+                    attempt=number(item.get("phase_attempt"))
+                    or number(item.get("attempt")),
+                    limit=number(item.get("phase_limit")),
+                    at=at,
+                    seconds=round(duration, 2)
+                    if type(duration) in (float, int) and 0 <= duration < 1e9
+                    else None,
+                    result="passed"
+                    if item.get("passed") is True
+                    else failed
+                    if failed
+                    in (
+                        "agent_timeout",
+                        "validation_timeout",
+                        "acceptance",
+                        "verify_suite",
+                        "fast_check",
+                        "agent",
+                        "agent_format",
+                        "agent_scope",
+                    )
+                    else "failed",
+                )
+            )
+    return (latest, json.dumps(events[-100:])) if latest else None
+
+
+def number(value):
+    return value if type(value) == int and 0 < value < 1000000 else 0
 
 
 def watch(app, process, root, token, started):
+    previous = None
     while True:
         try:
             code = process.wait(timeout=0.75)
@@ -74,10 +135,15 @@ def watch(app, process, root, token, started):
         except (OSError, ValueError, AttributeError, TypeError):
             info = None
         with connect(app) as db:
-            if info:
+            if info and info != previous:
+                previous = info
+                current, events = info
+                db.execute(
+                    "INSERT OR REPLACE INTO timelines VALUES (?,?)", (token, events)
+                )
                 db.execute(
                     "UPDATE runs SET task=?,phase=?,attempt=? WHERE id=?",
-                    (*info, token),
+                    (*current, token),
                 )
             if code is not None:
                 status = {0: "passed", 130: "interrupted"}.get(code, "failed")

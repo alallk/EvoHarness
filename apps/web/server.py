@@ -21,6 +21,7 @@ from core.release import package_version
 COOKIE = "__Host-evo"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 SCHEMA = """
+CREATE TABLE IF NOT EXISTS timelines(run TEXT PRIMARY KEY, events TEXT);
 CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, password TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS profiles(owner TEXT PRIMARY KEY, value TEXT);
 CREATE TABLE IF NOT EXISTS personal(owner TEXT,project TEXT,value TEXT,active INTEGER,PRIMARY KEY(owner,project));
@@ -154,6 +155,18 @@ def create_app(database, origin, *, bind=None):
     app.guard = threading.RLock()
     app.process = None
     with connect(app) as db:
+        if (
+            db.execute(
+                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'"
+            ).fetchone()
+            and not db.execute(
+                "SELECT 1 FROM sqlite_master WHERE name='timelines'"
+            ).fetchone()
+        ):
+            with sqlite3.connect(
+                str(database) + f".before-timelines-{time.time_ns()}"
+            ) as backup:
+                db.backup(backup)
         db.executescript(SCHEMA)
     cli = subprocess.run(
         ["evoharness", "capabilities", "--json"],
@@ -349,6 +362,14 @@ def create_app(database, origin, *, bind=None):
             history = [
                 dict(
                     r,
+                    events=json.loads(
+                        (
+                            g.db.execute(
+                                "SELECT events FROM timelines WHERE run=?", (r["id"],)
+                            ).fetchone()
+                            or ["[]"]
+                        )[0]
+                    ),
                     questions=questions.pending(inbox, r["id"], roots[r["project"]])
                     if r["status"] in ("running", "unknown") and r["ended"] is None
                     else [],

@@ -118,3 +118,48 @@ def test_preview_flags_match_process(app, monkeypatch):
         and "compact" in calls[0]
         and "--related-context" in calls[0]
     )
+
+
+def test_journal_events(app, tmp_path, monkeypatch):
+    import json
+    from apps.web import runs
+
+    process = Process()
+    monkeypatch.setattr(runs, "spawn", lambda *a: process)
+    a = login(app)
+    token = post(a, "preview", project="ana", source="demo").json["preview"]
+    assert (
+        post(a, "start", project="ana", preview=token, confirm=True).status_code == 200
+    )
+    folder = tmp_path / "ana" / ".harness" / "state"
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "run.json").write_text(
+        json.dumps(
+            dict(
+                task={"id": "T001"},
+                phase="implementation",
+                attempts=[
+                    dict(
+                        phase="implementation",
+                        phase_attempt=2,
+                        phase_limit=4,
+                        duration_sec=3.2,
+                        error_output="SECRET",
+                        stage_failed="acceptance",
+                        timestamp_utc="2026-12-30T12:00:00Z",
+                    )
+                ],
+            )
+        )
+    )
+    process.finished.set()
+    for _ in range(100):
+        if state(a).json["runs"][0]["ended"]:
+            break
+        time.sleep(0.02)
+    run = state(a).json["runs"][0]
+    assert len(run["events"]) == 1
+    assert run["events"][0]["limit"] == 4 and run["events"][0]["attempt"] == 2
+    assert run["events"] == state(login(app)).json["runs"][0]["events"]
+    assert "SECRET" not in str(run)
+    assert state(login(app, "leo")).json["runs"] == []

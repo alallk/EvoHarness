@@ -6,7 +6,7 @@ A tabela mostra primeiro o que falta. Clique no identificador para consultar cri
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-34"></a>[`MEL-34`](detalhes-das-melhorias.md#mel-34) | **Parcial** | P1 · Entender comandos, logs e recuperação na Web | Prévia validada contra o processo. Faltam eventos, diagnóstico e aceite integrado. | Compor opções compatíveis, acompanhar a etapa e orientar a correção. |
+| <a id="mel-34"></a>[`MEL-34`](detalhes-das-melhorias.md#mel-34) | **Parcial** | P1 · Entender comandos, logs e recuperação na Web | Prévia validada contra o processo. Eventos por conta validados após reconexão. Faltam diagnóstico e aceite integrado. | Compor opções compatíveis, acompanhar a etapa e orientar a correção. |
 | <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Avaliar ganhos em uso real e concluir MEL-04.1 e MEL-04.2. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |

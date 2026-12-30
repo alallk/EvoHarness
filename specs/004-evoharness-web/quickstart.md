@@ -120,3 +120,5 @@ Para um notificador adicional, inicie o backend com `evoharness serve --question
 ## Revisar a execução
 
 Em **Detalhes da CLI**, confira o comando com identificadores no lugar de caminhos privados. Altere as opções e clique em **Atualizar prévia** para conferir o novo lote. Cancele para sair sem executar. As escolhas valem só para essa execução. A retomada usa a configuração original.
+
+Em **Execuções**, abra **Eventos** e filtre por etapa. A Web mostra o tempo total e até 100 tentativas com horário, duração e limite quando registrados. A primeira abertura de uma base anterior cria uma cópia ao lado dela antes de adicionar a tabela de eventos. Proteja essa cópia como a base original.

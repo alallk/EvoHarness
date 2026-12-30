@@ -29,7 +29,7 @@ function signed(active){
   $("workspace").hidden=!active;$("signin").hidden=active;$("exit").hidden=!active;
   if(!active){
     clearTimeout(tick);data=null;selected=null;$("account").textContent="";
-    $("questions").replaceChildren();$("details").replaceChildren();$("list").replaceChildren();$("modal").close();
+    filters.clear();$("questions").replaceChildren();$("details").replaceChildren();$("list").replaceChildren();$("modal").close();
     $("content").replaceChildren();submit=null;
   }
 }
@@ -246,6 +246,28 @@ function openQuestion(run,q){
   },t("Enviar decisão","Send decision"));
   input.focus();
 }
+const filters=new Map();
+function timeline(r){
+  const panel=el("details"),list=el("ol");
+  const events=r.events||[],chosen=filters.get(r.id);
+  panel.open=chosen!==undefined;
+  const elapsed=Math.max(0,Math.floor((r.ended||Date.now()/1000)-r.started));
+  panel.append(el("summary",t("Eventos","Events")+" ("+events.length+") · "+elapsed+" s"+(r.ended?" · "+new Date(r.ended*1000).toLocaleString():"")));
+  const phases=Object.fromEntries(events.map(e=>[e.phase,e.phase]));
+  const [label,input]=field(t("Filtrar etapa","Filter phase"),{all:t("Todas","All"),...phases},chosen in phases?chosen:"all");
+  function draw(){
+    list.replaceChildren(...events.filter(e=>input.value==="all"||input.value===e.phase).map(e=>
+      el("li",[e.at?new Date(e.at).toLocaleString():null,e.task,e.phase,
+        e.attempt?t("Tentativa ","Attempt ")+e.attempt+(e.limit?"/"+e.limit:""):null,
+        e.seconds==null?null:e.seconds+" s",e.result].filter(Boolean).join(" · "))));
+  }
+  input.onchange=()=>{filters.set(r.id,input.value);draw()};
+  panel.ontoggle=()=>{if(panel.isConnected){if(panel.open)filters.set(r.id,input.value);else filters.delete(r.id)}};
+  draw();
+  if(events.length)panel.append(label,list);
+  else panel.append(el("p",t("Nenhuma tentativa registrada.","No attempts recorded.")));
+  return panel;
+}
 function showRuns(p){
   const history=el("div",undefined,"panel");
   history.append(el("h2",t("Execuções","Runs")));
@@ -263,7 +285,7 @@ function showRuns(p){
     if(r.ended&&!r.seen&&p.settings.notifications!==false)bar.append(btn(t("Marcar como lida","Mark read"),async()=>{
       await api("seen",{project:p.id,run:r.id});await refresh();
     },"quiet"));
-    history.append(line);
+    line.append(timeline(r));history.append(line);
   }
   return history;
 }
