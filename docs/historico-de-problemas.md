@@ -507,3 +507,7 @@ A CLI `1.2.0` persiste a pergunta e lê a decisão antes da próxima chamada. A 
 ## 30/12/2026 · Acesso privado pela VPN
 
 O backend só escutava em loopback e recusava clientes externos. A Web `0.3.0` adicionou `--vpn-ip` e `--vpn-network` para acesso HTTP direto por opção explícita. O teste inicialmente falhou por opção ausente. Agora confirma autenticação, sessão, recusa de outra origem e bloqueio de endereços externos à faixa. Uma instância temporária na interface Tailscale respondeu HTTP 200 na própria máquina. O teste a partir de outro dispositivo continua pendente. Veja o [guia](../specs/004-evoharness-web/quickstart.md#acesso-direto-pela-vpn).
+
+## 30/12/2026 · Comando e andamento pouco claros na Web
+
+O usuário relatou dificuldade para identificar quais opções entram no comando, o que acontece durante a execução e como corrigir falhas. A prévia apresenta opções técnicas e o histórico resume a etapa. Uma falha sem evidência suficiente pode deixar a próxima ação indefinida. A causa de cada falha depende dos registros da execução. A [MEL-34](detalhes-das-melhorias.md#mel-34) foi priorizada após a MEL-02. A implementação permanece pendente.

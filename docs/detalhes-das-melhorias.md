@@ -899,3 +899,16 @@ Consulte o [escopo dos controles](fluxo-de-execucao.md#sensibilidade-do-teste-de
 Consulte os [limiares e a telemetria](fluxo-de-execucao.md#atividade-durante-a-chamada).
 
 **Validação conjunta de 29/12/2026.** A suíte passou nos 1.027 casos da rodada completa. O caso adicional sobre a prioridade do observador personalizado passou junto com os outros nove testes de atividade. A cobertura combinada atingiu 6.925 de 6.925 linhas e 2.980 de 2.980 decisões. Os 55 arquivos Python instalados coincidiram com o repositório. O comando `evoharness --version` confirmou `1.1.0`.
+
+<a id="mel-34"></a>
+
+## MEL-34 · Entender comandos, logs e recuperação na Web
+
+**P1 · Próxima entrega após a MEL-02.** Em 30/12/2026, o usuário relatou dificuldade para entender o comando montado pela Web, o andamento e a correção esperada. A entrega depende da prévia da MEL-08, dos registros da CLI e do diagnóstico da MEL-15.
+
+| Ordem | Dependência | Resultado e aceite |
+|---|---|---|
+| MEL-34.1 | MEL-08 | Mostrar o projeto, fonte, lote e opções na ordem do comando real. Explicar a origem, o efeito, o padrão e os conflitos de cada opção. Alterar somente opções autorizadas, revisar e cancelar sem executar. Conferir a prévia contra os argumentos enviados. |
+| MEL-34.2 | MEL-34.1 | Exibir tarefa, etapa, tentativa e limite, duração, horários e eventos filtráveis. Ao reconectar, recuperar os eventos sem duplicação. Proteger segredos e validar acesso por conta. |
+| MEL-34.3 | MEL-34.2 | Distinguir espera, bloqueio, falha e interrupção. Mostrar causa confirmada, evidência, trabalho preservado e próxima ação. Testar Git com alterações, falha de aceite, tempo limite e ausência de diário. Oferecer retomada somente quando autorizada pela CLI. |
+| MEL-34.4 | MEL-34.3 | Validar no navegador com duas contas, tela estreita e reconexão. Garantir que comandos arbitrários e dados de outros projetos sejam recusados. |
