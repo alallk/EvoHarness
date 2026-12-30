@@ -550,3 +550,7 @@ Use `--related-context` em `evoharness run` para comparar até 30 rodadas locais
 ### Formato compacto do prompt
 
 Use `evoharness run --prompt-format compact` com a fonte escolhida para reduzir o texto fixo das etapas de execução. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).
+
+### Comparação de rodadas
+
+Use `evoharness audit --history` no projeto para comparar variantes de recuperação, formato e pistas por contrato, fase, modelo e perfil. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).

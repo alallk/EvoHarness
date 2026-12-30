@@ -120,6 +120,8 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 
 ## MEL-02 · Transformar o histórico em sugestões verificáveis
 
+**30/12/2026 · Parcial.** Use `evoharness audit --history` no projeto para comparar variantes de recuperação, formato e pistas por contrato, fase, modelo e perfil. O relatório indica rodadas, aprovações, bloqueios, tempo sem timeouts, caracteres e chamadas ou tokens por aprovação incluindo o esforço das falhas. Com três rodadas distintas com a mesma falha, sugere uma hipótese sem aplicá-la. `test_history_compares_equivalent_attempts_and_preserves_missing_values` verificou separação, referências e dados ausentes.
+
 **Dependências e referências.** MEL-01 para as novas análises
 
 **Objetivo.** Identificar por que as execuções demoram ou falham e sugerir mudanças que possam ser avaliadas nas próximas rodadas.

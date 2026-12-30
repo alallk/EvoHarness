@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **34 melhorias principais**, **19 estão implementadas** e **15 ainda têm trabalho em aberto**. Dessas 15, oito têm entrega parcial, seis são propostas e uma aguarda avaliação.
+Das **34 melhorias principais**, **19 estão implementadas** e **15 ainda têm trabalho em aberto**. Dessas 15, nove têm entrega parcial, cinco são propostas e uma aguarda avaliação.
 
 A tabela mostra primeiro o que falta. Clique no identificador para consultar critérios, dependências e evidências. As linhas com número decimal detalham a melhoria principal e ficam fora da contagem. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
 
@@ -16,7 +16,7 @@ A tabela mostra primeiro o que falta. Clique no identificador para consultar cri
 | <a id="mel-14"></a>[`MEL-14`](detalhes-das-melhorias.md#mel-14) | **Parcial** | Avaliar e adaptar mecanismos portáveis do ECC | O EvoHarness limita o escopo e protege testes de aceite por critério. | Validar o ciclo completo com Qwen local e avaliar os demais mecanismos. |
 | <a id="mel-18"></a>[`MEL-18`](detalhes-das-melhorias.md#mel-18) | **Parcial** | Avaliar validação por tipo de tarefa | Controles para configuração e documentação em texto. | Cobrir integrações e formatos estruturados e medir decisões incorretas. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
-| <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Proposta** | Transformar o histórico em sugestões verificáveis | — | Incluir a calibração automática da MEL-02.1. |
+| <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Parcial** | Transformar o histórico em sugestões verificáveis | `test_history_compares_equivalent_attempts_and_preserves_missing_values` verificou separação, referências e dados ausentes. | Validar ganhos em amostras reais e implementar a calibração da MEL-02.1. |
 | <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Proposta** | Configurar pausa entre tarefas em lote | — | Permitir definir o intervalo entre tarefas. |
 | <a id="mel-08"></a>[`MEL-08`](detalhes-das-melhorias.md#mel-08) | **Parcial** | Mostrar o plano de tarefas ao montar o comando de execução | Prévia web com IDs, títulos, dependências e lote testados. | Detalhar os motivos de plano vazio ou inválido. |
 | <a id="mel-10"></a>[`MEL-10`](detalhes-das-melhorias.md#mel-10) | **Proposta** | Verificar segurança durante implementação e aceite | — | Integrar verificações de segurança ao fluxo de aceite. |

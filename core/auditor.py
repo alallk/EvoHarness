@@ -9,7 +9,7 @@ gerando recomendações acionáveis em .harness/improvements.md.
 
 import json
 from collections import Counter
-from collections import Counter
+from core.history_comparison import comparison
 from pathlib import Path
 from core.harness_files import write_snapshot
 from core.learning import ProjectLearning
@@ -91,6 +91,7 @@ class HarnessAuditor:
                 f"do sinal (observado {count} vezes), mantendo os aceites e o modelo comparáveis."
                 for signal, count in signals.most_common()
             )
+        lines.extend(comparison(history))
         path = self.repo_path / ".harness" / "history-audit.md"
         write_snapshot(path, "\n".join(lines) + "\n")
         return path
