@@ -12,7 +12,7 @@ python -m pip install . -r apps/web/requirements.txt
 python -m apps.web
 ```
 
-Se a CLI e os requisitos já estiverem instalados, basta `python -m apps.web`. O primeiro início pede usuário e senha com pelo menos 12 caracteres no terminal. Abra [o console local](http://localhost:7443) usando exatamente `localhost`. O modo de desenvolvimento atende apenas em `127.0.0.1`. O servidor precisa continuar rodando enquanto você usa o painel. A aba pode ser fechada.
+Se a CLI e os requisitos já estiverem instalados, basta `python -m apps.web`. O primeiro início pede usuário e senha com pelo menos 12 caracteres no terminal. Abra [o console local](http://localhost:7443) ou use o IPv4 da máquina na rede desejada. O servidor precisa continuar rodando enquanto você usa o painel. A aba pode ser fechada.
 
 ## Redefinir a senha
 
@@ -63,15 +63,17 @@ Essa ação registra resultado sem confirmação. Não aprova tarefas, encerra p
 
 ## Acesso direto pela VPN
 
-Na raiz do EvoHarness, pare a instância anterior antes de iniciar outra com o mesmo banco. Substitua o endereço pelo IP da interface Tailscale do servidor.
+Na raiz do EvoHarness, execute `python -m apps.web`. O backend escuta em `0.0.0.0:7443` sem filtrar a rede do cliente. Abra `http://localhost:7443` na própria máquina. Em outro dispositivo, use o endereço IPv4 da máquina no Wi-Fi ou na VPN. Cada origem exige login próprio.
 
-```powershell
-python -m apps.web serve --vpn-ip 100.100.10.20 --port 7443
-```
+| Objetivo | Comando |
+|---|---|
+| Trocar apenas a porta | `python -m apps.web --port 8080` |
+| Restringir à própria máquina | `python -m apps.web --bind 127.0.0.1` |
+| Escolher interface e porta | `python -m apps.web --bind 10.8.0.1 --port 8080` |
 
-No dispositivo conectado à VPN, abra `http://100.100.10.20:7443` com o IP escolhido. A origem deve coincidir exatamente. O modo usa a faixa `100.64.0.0/10` por padrão. Em outra VPN privada, informe por exemplo `--vpn-ip 10.8.0.1 --vpn-network 10.8.0.0/24`. O endereço do servidor e o do cliente precisam pertencer à rede indicada.
+Substitua o IP pelo endereço atribuído à interface do servidor. Use portas de 1 a 65535. As opções também funcionam depois de `serve`. A opção `--bind` substitui `--vpn-ip` e `--vpn-network` foi removida. Reinicie o backend para aplicar as mudanças.
 
-Use somente o IP do túnel e restrinja a porta à interface VPN no firewall. O filtro de IP não comprova criptografia. Nesse modo o HTTP transmite a senha e o cookie de sessão sem TLS. O cookie `evo-vpn` usa `HttpOnly` e `SameSite=Strict`. O navegador pode limitar notificações nativas. Os avisos internos continuam disponíveis. Para acesso público, use HTTPS no proxy.
+O HTTP direto por IP transmite credenciais e sessão sem TLS. Restrinja a porta às redes de confiança no firewall e prefira o túnel VPN. O navegador pode limitar notificações nativas em HTTP. Para exposição pública, configure o proxy com HTTPS.
 
 ## Acesso por proxy reverso
 

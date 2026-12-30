@@ -129,43 +129,76 @@ def test_proxy_login_enforces_origin_and_secure_cookie(app):
         )
 
 
-def test_vpn_login_and_network_boundary(tmp_path):
+def test_all_interfaces_same_origin_and_login(tmp_path):
     from apps.web.server import add_user
 
-    origin = "http://100.124.31.57:7443"
-    app = create_app(tmp_path / "vpn", origin, vpn_ip="100.124.31.57")
-    add_user(app, "ana", "example password 123")
-    c = app.test_client()
-    peer = {"REMOTE_ADDR": "100.70.2.1"}
-    res = c.post(
-        "/v1/login",
-        base_url=origin,
-        environ_base=peer,
-        headers={"Origin": origin},
-        json={"user": "ana", "password": "example password 123"},
+    app = create_app(tmp_path / "all", "http://localhost:7443", bind="0.0.0.0")
+    add_user(app, "demo", "example password 123")
+    client = app.test_client()
+    url = "http://127.0.0.1:7443"
+    login_data = {"user": "demo", "password": "example password 123"}
+    for peer in ("192.168.1.21", "100.100.1.2"):
+        env = {"REMOTE_ADDR": peer}
+        assert (
+            client.post(
+                "/v1/login",
+                base_url=url,
+                environ_base=env,
+                headers={"Origin": url},
+                json=login_data,
+            ).status_code
+            == 200
+        )
+        assert (
+            client.get("/v1/state", base_url=url, environ_base=env).status_code == 200
+        )
+        assert (
+            client.post(
+                "/v1/logout",
+                base_url=url,
+                environ_base=env,
+                headers={"Origin": "http://localhost:7443"},
+                json={},
+            ).status_code
+            == 403
+        )
+    assert client.get("/", base_url="http://evil.example:7443").status_code in (
+        400,
+        403,
     )
-    assert res.status_code == 200 and "HttpOnly" in res.headers["Set-Cookie"]
-    assert "Secure" not in res.headers["Set-Cookie"]
-    assert c.get("/v1/state", base_url=origin, environ_base=peer).status_code == 200
+    assert client.get("/", base_url="http://127.0.0.1:7444").status_code == 403
     assert (
-        c.get(
-            "/",
-            base_url=origin,
-            environ_base={"REMOTE_ADDR": "192.168.1.2"},
-            headers={"X-Forwarded-For": "100.70.2.1"},
+        client.get(
+            "/", base_url=url, environ_base={"REMOTE_ADDR": "203.0.113.5"}
         ).status_code
+        == 200
+    )
+    restricted = create_app(
+        tmp_path / "restricted", "http://localhost:7443", bind="127.0.0.1"
+    )
+    assert (
+        restricted.test_client().get("/", base_url="http://127.0.0.2:7443").status_code
         == 403
     )
-    assert (
-        c.post(
-            "/v1/logout",
-            base_url=origin,
-            environ_base=peer,
-            headers={"Origin": "http://other"},
-            json={},
-        ).status_code
-        == 403
-    )
-    for ip in ["0.0.0.0", "8.8.8.8", "127.0.0.1", "100.70.1.2"]:
-        with pytest.raises(ValueError):
-            create_app(tmp_path / "bad", origin, vpn_ip=ip)
+
+
+@pytest.mark.parametrize(
+    ("args", "address"),
+    [
+        ([], ("0.0.0.0", 7443)),
+        (["--port", "8123"], ("0.0.0.0", 8123)),
+        (["--bind", "127.0.0.1", "--port", "8124"], ("127.0.0.1", 8124)),
+        (["serve", "--port", "8125"], ("0.0.0.0", 8125)),
+    ],
+)
+def test_direct_start_options(app, tmp_path, monkeypatch, args, address):
+    from unittest.mock import Mock
+
+    from apps.web import __main__ as cli
+
+    server = Mock()
+    monkeypatch.setattr(cli, "Server", server)
+    monkeypatch.setattr(cli, "create_app", lambda *a, **kw: app)
+    monkeypatch.setattr(sys, "argv", ["apps.web", "--home", str(tmp_path), *args])
+    cli.main()
+    assert server.call_args.args[0] == address

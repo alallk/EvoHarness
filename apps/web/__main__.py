@@ -26,7 +26,7 @@ def read_password():
 def main():
     p = argparse.ArgumentParser(description="EvoHarness Web")
     p.add_argument("--home", type=Path, default=Path.home() / ".evoharness-web")
-    p.add_argument("--origin", default="http://localhost:7443")
+    p.add_argument("--origin", help="Origem HTTPS do proxy ou HTTP local")
     sub = p.add_subparsers(dest="cmd")
     for command in ("user", "reset-password"):
         sub.add_parser(command).add_argument("name")
@@ -40,42 +40,48 @@ def main():
                 "sources", type=Path, help="Catálogo JSON de fontes permitidas"
             )
     serve = sub.add_parser("serve")
-    serve.add_argument(
-        "--vpn-ip",
-        help="Escuta HTTP somente no IPv4 da VPN. Sem a opção, usa loopback.",
-    )
-    serve.add_argument(
-        "--vpn-network",
-        help="Rede IPv4 autorizada em CIDR. Padrão Tailscale 100.64.0.0/10.",
-    )
+    for parser in (p, serve):
+        parser.add_argument(
+            "--bind",
+            default=argparse.SUPPRESS,
+            help="IPv4 de escuta. Padrão 0.0.0.0 (todas as interfaces).",
+        )
+        parser.add_argument(
+            "--port",
+            default=argparse.SUPPRESS,
+            type=int,
+            help="Porta HTTP de 1 a 65535 (padrão 7443).",
+        )
     serve.add_argument(
         "--question-hook",
         help="Notificador local adicional. Lista JSON de argumentos, evento v1 pela entrada padrão.",
     )
-    serve.add_argument("--port", type=int, help="Porta HTTP interna em 127.0.0.1")
     backup = sub.add_parser("backup")
     backup.add_argument("output", type=Path)
     clear = sub.add_parser("reconcile")
     clear.add_argument("run")
     clear.add_argument("--confirmed-inactive", required=True, action="store_true")
     args = p.parse_args()
+    if hasattr(args, "port") and not 1 <= args.port <= 65535:
+        p.error("--port deve estar entre 1 e 65535.")
     root = args.home.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    vpn = getattr(args, "vpn_ip", None)
-    network = getattr(args, "vpn_network", None)
-    if network and not vpn:
-        p.error("--vpn-network exige --vpn-ip")
-    if vpn:
-        if args.origin != "http://localhost:7443":
-            p.error("Use --vpn-ip sem --origin.")
-        args.origin = f"http://{vpn}:{args.port if args.port is not None else 7443}"
-    try:
-        app = create_app(
-            root / "web.sqlite",
-            args.origin,
-            vpn_ip=vpn,
-            vpn_network=network or "100.64.0.0/10",
+    bind = getattr(args, "bind", "0.0.0.0")
+    if args.origin:
+        if bind not in ("0.0.0.0", "127.0.0.1"):
+            p.error("Use --bind sem --origin para acesso direto.")
+        bind = "127.0.0.1"
+        direct = None
+    else:
+        direct = bind
+        port = getattr(args, "port", None)
+        args.origin = (
+            "http://localhost"
+            if port == 80
+            else f"http://localhost:{7443 if port is None else port}"
         )
+    try:
+        app = create_app(root / "web.sqlite", args.origin, bind=direct)
     except ValueError as exc:
         p.error(str(exc))
     if args.cmd in ("user", "reset-password"):
@@ -130,13 +136,17 @@ def main():
                     add_user(app, input("Primeiro usuário: ").strip(), read_password())
                 except ValueError as exc:
                     p.error(str(exc))
-        server = Server((vpn or "127.0.0.1", port), app, numthreads=8)
+        server = Server((bind, port), app, numthreads=8)
         server.prepare()
         try:
             with connect(app) as db:
                 db.execute("UPDATE runs SET status='unknown' WHERE ended IS NULL")
                 db.execute("DELETE FROM previews")
-            print("EvoHarness Web", args.origin, flush=True)
+            print(
+                "EvoHarness Web",
+                args.origin if direct is None else f"http://{bind}:{port}",
+                flush=True,
+            )
             server.serve()
         finally:
             server.stop()
