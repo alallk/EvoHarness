@@ -16,6 +16,7 @@ from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from core import questions
+from core.release import package_version
 
 COOKIE = "__Host-evo"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
@@ -355,7 +356,7 @@ def create_app(database, origin, *, bind=None):
                 for r in runs
             ]
         return jsonify(
-            backend="0.4.0",
+            backend=package_version(),
             api=1,
             user=g.actor,
             projects=projects,

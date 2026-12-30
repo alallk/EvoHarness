@@ -576,6 +576,51 @@ def _cmd_audit(args: argparse.Namespace) -> int:
     return 0
 
 
+def web_common(p):
+    p.add_argument("--home", type=Path, default=Path.home() / ".evoharness-web")
+    p.add_argument("--origin", help="Origem HTTPS do proxy ou HTTP local")
+
+
+def web_address(parser):
+    parser.add_argument(
+        "--bind",
+        default=argparse.SUPPRESS,
+        help="IPv4 de escuta. Padrão 0.0.0.0 (todas as interfaces).",
+    )
+    parser.add_argument(
+        "--port",
+        default=argparse.SUPPRESS,
+        type=int,
+        help="Porta HTTP de 1 a 65535 (padrão 7443).",
+    )
+
+
+def web_hook(serve):
+    serve.add_argument(
+        "--question-hook",
+        help="Notificador local adicional. Lista JSON de argumentos, evento v1 pela entrada padrão.",
+    )
+
+
+def web_admin(sub):
+    for command in ("user", "reset-password"):
+        sub.add_parser(command).add_argument("name", nargs="?")
+    for name in ("grant", "revoke"):
+        reg = sub.add_parser(name)
+        reg.add_argument("user")
+        reg.add_argument("project")
+        if name == "grant":
+            reg.add_argument("root", type=Path)
+            reg.add_argument(
+                "sources", type=Path, help="Catálogo JSON de fontes permitidas"
+            )
+    backup = sub.add_parser("backup")
+    backup.add_argument("output", type=Path)
+    clear = sub.add_parser("reconcile")
+    clear.add_argument("run")
+    clear.add_argument("--confirmed-inactive", required=True, action="store_true")
+
+
 def build_parser() -> argparse.ArgumentParser:
     """
     <summary>
@@ -594,6 +639,16 @@ def build_parser() -> argparse.ArgumentParser:
         help="Mostra a versão do EvoHarness e encerra.",
     )
     subparsers = parser.add_subparsers(dest="command", required=True)
+
+    serve = subparsers.add_parser("serve", allow_abbrev=False, help="Inicia a Web em 0.0.0.0:7443.")
+    web_common(serve)
+    web_address(serve)
+    web_hook(serve)
+    serve.set_defaults(cmd="serve")
+    admin = subparsers.add_parser("web", allow_abbrev=False, help="Administra contas, projetos e backups locais.")
+    admin.add_argument("--home", type=Path, default=Path.home() / ".evoharness-web")
+    admin.set_defaults(origin=None)
+    web_admin(admin.add_subparsers(dest="cmd", required=True))
 
     setup = subparsers.add_parser("configure", allow_abbrev=False, help="Configura perfis por etapa.")
     setup.add_argument("--repo", type=Path, default=Path.cwd())
@@ -787,6 +842,10 @@ def main(argv: list[str] | None = None) -> int:
 
     locale_token = user_locale.set(DEFAULT_LOCALE)
     try:
+        if args.command in ("serve", "web"):
+            from apps.web.__main__ import execute
+            execute(parser, args)
+            return 0
         if args.command == "questions":
             from core.questions import command
             return command(args)

@@ -4,7 +4,6 @@ import argparse
 import getpass
 import json
 import time
-from pathlib import Path
 from urllib.parse import urlsplit
 
 from cheroot.wsgi import Server
@@ -25,43 +24,19 @@ def read_password():
 
 def main():
     p = argparse.ArgumentParser(description="EvoHarness Web")
-    p.add_argument("--home", type=Path, default=Path.home() / ".evoharness-web")
-    p.add_argument("--origin", help="Origem HTTPS do proxy ou HTTP local")
+    from harness import web_address, web_admin, web_common, web_hook
+
+    web_common(p)
+    web_address(p)
     sub = p.add_subparsers(dest="cmd")
-    for command in ("user", "reset-password"):
-        sub.add_parser(command).add_argument("name")
-    for name in ("grant", "revoke"):
-        reg = sub.add_parser(name)
-        reg.add_argument("user")
-        reg.add_argument("project")
-        if name == "grant":
-            reg.add_argument("root", type=Path)
-            reg.add_argument(
-                "sources", type=Path, help="Catálogo JSON de fontes permitidas"
-            )
+    web_admin(sub)
     serve = sub.add_parser("serve")
-    for parser in (p, serve):
-        parser.add_argument(
-            "--bind",
-            default=argparse.SUPPRESS,
-            help="IPv4 de escuta. Padrão 0.0.0.0 (todas as interfaces).",
-        )
-        parser.add_argument(
-            "--port",
-            default=argparse.SUPPRESS,
-            type=int,
-            help="Porta HTTP de 1 a 65535 (padrão 7443).",
-        )
-    serve.add_argument(
-        "--question-hook",
-        help="Notificador local adicional. Lista JSON de argumentos, evento v1 pela entrada padrão.",
-    )
-    backup = sub.add_parser("backup")
-    backup.add_argument("output", type=Path)
-    clear = sub.add_parser("reconcile")
-    clear.add_argument("run")
-    clear.add_argument("--confirmed-inactive", required=True, action="store_true")
-    args = p.parse_args()
+    web_address(serve)
+    web_hook(serve)
+    execute(p, p.parse_args())
+
+
+def execute(p, args):
     if hasattr(args, "port") and not 1 <= args.port <= 65535:
         p.error("--port deve estar entre 1 e 65535.")
     root = args.home.resolve()
@@ -87,7 +62,7 @@ def main():
     if args.cmd in ("user", "reset-password"):
         action = add_user if args.cmd == "user" else reset_password
         try:
-            action(app, args.name, read_password())
+            action(app, args.name or input("Usuário: ").strip(), read_password())
         except ValueError as exc:
             p.error(str(exc))
     elif args.cmd == "grant":

@@ -914,3 +914,15 @@ Consulte os [limiares e a telemetria](fluxo-de-execucao.md#atividade-durante-a-c
 | MEL-34.2 | MEL-34.1 | Exibir tarefa, etapa, tentativa e limite, duração, horários e eventos filtráveis. Ao reconectar, recuperar os eventos sem duplicação. Proteger segredos e validar acesso por conta. |
 | MEL-34.3 | MEL-34.2 | Distinguir espera, bloqueio, falha e interrupção. Mostrar causa confirmada, evidência, trabalho preservado e próxima ação. Testar Git com alterações, falha de aceite, tempo limite e ausência de diário. Oferecer retomada somente quando autorizada pela CLI. |
 | MEL-34.4 | MEL-34.3 | Validar no navegador com duas contas, tela estreita e reconexão. Garantir que comandos arbitrários e dados de outros projetos sejam recusados. |
+
+<a id="mel-35"></a>
+
+## MEL-35 · Distribuir e iniciar a Web pela CLI
+
+**Implementada em 30/12/2026 · P1, antes da MEL-34.** A instalação da versão `1.9.0` distribui a Web junto da CLI. O operador pode iniciar o backend e administrar o banco de qualquer diretório. Consulte o [guia da Web](../specs/004-evoharness-web/quickstart.md).
+
+| Etapa | Dependência | Resultado verificado |
+|---|---|---|
+| MEL-35.1 | MEL-03 | A instalação inclui a interface e suas dependências. O HTML, o CSS e o JavaScript retornaram HTTP 200 fora do repositório. |
+| MEL-35.2 | MEL-35.1 | `evoharness serve` aceita as opções de rede, armazenamento e notificação. A inicialização anterior segue disponível. |
+| MEL-35.3 | MEL-35.2 | `evoharness web` compartilha o backend e o banco. Testes cobrem os seis subcomandos, criação de conta, redefinição e backup. |

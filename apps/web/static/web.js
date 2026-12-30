@@ -250,7 +250,7 @@ function render(){
   $("list").replaceChildren(...projects.map(item=>btn(item.id,()=>{selected=item.id;render()},item===p?"selected":"")));
   const box=$("details");box.replaceChildren();
   if(!p){
-    box.append(el("h2",t("Nenhum projeto autorizado","No authorized project")),el("p",t("No servidor, autorize um projeto para esta conta com python -m apps.web grant.","On the server, authorize a project for this account with python -m apps.web grant.")));return;
+    box.append(el("h2",t("Nenhum projeto autorizado","No authorized project")),el("p",t("No servidor, autorize um projeto para esta conta com evoharness web grant.","On the server, authorize a project for this account with evoharness web grant.")));return;
   }
   selected=p.id;
   const card=el("div",undefined,"panel"),bar=el("div",undefined,"bar");

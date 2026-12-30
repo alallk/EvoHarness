@@ -8,16 +8,18 @@ A [versão 1.0](docs/estabilizacao-1.0.md#escopo-da-versão-10) tem como foco ex
 
 ## Testar a interface Web
 
-Na raiz deste repositório, com a CLI instalada, execute:
+Instale o pacote uma vez na raiz do repositório. Depois, inicie o servidor de qualquer diretório.
 
 ```powershell
-python -m pip install -r apps/web/requirements.txt
-python -m apps.web
+python -m pip install .
+evoharness serve
 ```
 
-Um único backend serve a interface e a API. No primeiro início, crie a conta e confirme a senha no terminal. Para [redefinir a senha](specs/004-evoharness-web/quickstart.md#redefinir-a-senha), use `python -m apps.web reset-password NOME`. Abra [o painel](http://localhost:7443) e siga o [guia de autorização de projetos](specs/004-evoharness-web/quickstart.md#autorizar-um-projeto). A execução dos projetos permanece com a CLI local. Confira o nome do projeto e as tarefas antes de iniciar. Para acesso remoto, configure HTTPS no [Caddy ou Nginx](specs/004-evoharness-web/quickstart.md#acesso-por-proxy-reverso).
+O pacote inclui o backend, a interface e as dependências. Use `evoharness serve --help` para consultar as opções e `evoharness web --help` para administrar o serviço. O comando anterior `python -m apps.web` continua disponível.
 
-O comando `python -m apps.web` escuta em todas as interfaces IPv4 na porta `7443`. Para mudar a porta, use `python -m apps.web --port 8080`. Para restringir o acesso à própria máquina, use `python -m apps.web --bind 127.0.0.1`. Confira as [opções de rede](specs/004-evoharness-web/quickstart.md#acesso-direto-pela-vpn) e restrinja a porta no firewall. O HTTP depende da proteção da rede.
+Um único backend serve a interface e a API. No primeiro início, crie a conta e confirme a senha no terminal. Para [redefinir a senha](specs/004-evoharness-web/quickstart.md#redefinir-a-senha), use `evoharness web reset-password NOME`. Abra [o painel](http://localhost:7443) e siga o [guia de autorização de projetos](specs/004-evoharness-web/quickstart.md#autorizar-um-projeto). A execução dos projetos permanece com a CLI local. Confira o nome do projeto e as tarefas antes de iniciar. Para acesso remoto, configure HTTPS no [Caddy ou Nginx](specs/004-evoharness-web/quickstart.md#acesso-por-proxy-reverso).
+
+O comando `evoharness serve` escuta em todas as interfaces IPv4 na porta `7443`. Para mudar a porta, use `evoharness serve --port 8080`. Para restringir o acesso à própria máquina, use `evoharness serve --bind 127.0.0.1`. Confira as [opções de rede](specs/004-evoharness-web/quickstart.md#acesso-direto-pela-vpn) e restrinja a porta no firewall. O HTTP depende da proteção da rede.
 
 ## Responder a uma dúvida durante a implementação
 
