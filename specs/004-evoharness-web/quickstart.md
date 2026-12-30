@@ -116,3 +116,7 @@ Com a CLI `1.2.0` e a Web `0.2.0`, a execução pode aguardar uma decisão duran
 Você pode fechar a aba ou sair da conta. A CLI continua aguardando e mantém a reserva da execução. Ao entrar novamente, o aviso reaparece até a resposta ou a parada. Se o backend reiniciar, a dúvida permanece disponível. Uma resposta só permite prosseguir se a CLI ainda estiver ativa. Caso o processo tenha terminado, confira o diário e siga a [recuperação](#acompanhar-e-recuperar). O painel não inicia outro processo ao responder.
 
 Para um notificador adicional, inicie o backend com `evoharness serve --question-hook '["python","C:/config/notificar.py"]'` e substitua o script por uma integração de confiança. Veja o [evento e o fluxo da CLI](../../docs/fluxo-de-execucao.md#dúvidas-de-implementação). Inclua o [arquivo de dúvidas](data-model.md#dúvidas-da-execução) na política de backup.
+
+## Revisar a execução
+
+Em **Detalhes da CLI**, confira o comando com identificadores no lugar de caminhos privados. Altere as opções e clique em **Atualizar prévia** para conferir o novo lote. Cancele para sair sem executar. As escolhas valem só para essa execução. A retomada usa a configuração original.

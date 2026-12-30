@@ -49,13 +49,32 @@ def options(data):
     return data
 
 
-def source_plan(app, row, source):
+def source_plan(app, row, source, options=None, token=""):
+    options = {} if options is None else options
     catalog = json.loads(row["sources"])
     if not isinstance(source, str) or source not in catalog:
         abort(400)
     kind, value = catalog[source]
+    version = re.match(r"^(\d+)\.(\d+)", str(app.capabilities.get("version", "")))
+    advanced = bool(
+        version and tuple(map(int, version.groups())) >= (1, 6) and kind != "resume"
+    )
+    allowed = {"progressive", "related", "compact"} if advanced else set()
+    if kind == "speckit":
+        allowed.add("batch")
+    if (
+        not isinstance(options, dict)
+        or set(options) - allowed
+        or any(
+            (type(v) != int or not 1 <= v <= 20) if k == "batch" else type(v) != bool
+            for k, v in options.items()
+        )
+    ):
+        abort(400)
     root = Path(row["path"])
     settings = json.loads(row["settings"])
+    default_batch = settings.get("batch", 1)
+    settings.update(options)
     if settings.get("mode") == "skill":
         abort(409)
     args = [
@@ -138,11 +157,34 @@ def source_plan(app, row, source):
         tasks = [value]
     else:
         tasks = ["T01"]
+    if options.get("progressive"):
+        args.append("--progressive-recovery")
+    if options.get("related"):
+        args.append("--related-context")
+    if options.get("compact"):
+        args.extend(["--prompt-format", "compact"])
+    if "questions:1" in app.capabilities.get("capabilities", []):
+        args.extend(["--questions", app.config["QUESTIONS"], "--question-run", token])
+        if app.config.get("QUESTION_HOOK"):
+            args.extend(["--question-hook", app.config["QUESTION_HOOK"]])
     stamp = digest(json.dumps([args, evidence, tasks]))
+    masked = {
+        "--repo": row["id"],
+        "--" + kind: source,
+        "--questions": "<db>",
+        "--question-run": "<id>",
+        "--question-hook": "<hook>",
+    }
+    command = ["evoharness"] + [
+        masked.get(args[i - 1], v) if i else v for i, v in enumerate(args)
+    ]
     return (
         args,
         stamp,
         {
+            "command": command,
+            "advanced": advanced,
+            "default_batch": default_batch,
             "batch": settings.get("batch", 1) if kind == "speckit" else None,
             "kind": kind,
             "tasks": tasks,
@@ -211,15 +253,18 @@ def project_action(app, action, row):
 
         return recovery(root, row)
     if action == "preview":
-        if set(g.data) != {"project", "source"}:
+        if set(g.data) - {"options"} != {"project", "source"}:
             abort(400)
         source = g.data["source"]
-        _, stamp, plan = source_plan(app, row, source)
         token = secrets.token_hex(16)
+        choices = g.data.get("options", {})
+        if not isinstance(choices, dict):
+            abort(400)
+        _, stamp, plan = source_plan(app, row, source, choices, token)
         g.db.execute("DELETE FROM previews WHERE expires<?", (time.time(),))
         g.db.execute(
             "INSERT INTO previews VALUES(?,?,?,?,?,?)",
-            (token, *args, source, stamp, time.time() + 300),
+            (token, *args, json.dumps([source, choices]), stamp, time.time() + 300),
         )
         return dict(plan, preview=token)
     if action in ("start", "stop"):

@@ -85,3 +85,36 @@ def test_live_web_reader_allows_cli_to_replace_journal(tmp_path, monkeypatch):
         monkeypatch.setattr(Path, "replace", publish)
         write_snapshot(journal, b'{"attempt":2}')
     assert journal.read_bytes() == b'{"attempt":2}'
+
+
+def test_preview_flags_match_process(app, monkeypatch):
+    from apps.web import runs
+
+    client = login(app)
+    calls = []
+    process = Process()
+    monkeypatch.setattr(runs, "spawn", lambda root, args: calls.append(args) or process)
+    app.config["QUESTION_HOOK"] = '["private-name"]'
+
+    def preview(options):
+        return post(client, "preview", project="ana", source="demo", options=options)
+
+    for invalid in [{"cmd": "shell"}, {"batch": 2}, {"compact": 1}, []]:
+        assert preview(invalid).status_code == 400
+    plan = preview({"compact": True, "progressive": True, "related": True}).json
+    assert not calls and "private-name" not in str(plan)
+    assert (
+        post(
+            client, "start", project="ana", preview=plan["preview"], confirm=True
+        ).status_code
+        == 200
+    )
+    process.finished.set()
+    assert [v for v in calls[0] if v.startswith("--")] == [
+        v for v in plan["command"] if v.startswith("--")
+    ]
+    assert (
+        "--progressive-recovery" in calls[0]
+        and "compact" in calls[0]
+        and "--related-context" in calls[0]
+    )

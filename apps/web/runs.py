@@ -123,7 +123,10 @@ def run_action(app, action, row):
     ).fetchone()
     if not preview or db.execute("SELECT 1 FROM runs WHERE ended IS NULL").fetchone():
         abort(409)
-    args, stamp, plan = source_plan(app, row, preview["source"])
+    if not preview["source"].startswith("["):
+        abort(409)
+    source, choices = json.loads(preview["source"])
+    args, stamp, plan = source_plan(app, row, source, choices, token)
     if stamp != preview["stamp"]:
         abort(409)
     root = Path(row["path"])
@@ -134,10 +137,6 @@ def run_action(app, action, row):
             abort(409, description="dirty_worktree")
         except (ValueError, RuntimeError, OSError):
             abort(409, description="git_unavailable")
-    if "questions:1" in app.capabilities.get("capabilities", []):
-        args.extend(["--questions", app.config["QUESTIONS"], "--question-run", token])
-        if app.config.get("QUESTION_HOOK"):
-            args.extend(["--question-hook", app.config["QUESTION_HOOK"]])
     now = time.time()
     db.execute(
         "INSERT INTO runs(id,owner,project,source,started,status) VALUES(?,?,?,?,?,'running')",

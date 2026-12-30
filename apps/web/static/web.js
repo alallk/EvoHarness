@@ -63,7 +63,7 @@ async function act(fn){
 function dialog(title,nodes,fn,label=t("Confirmar","Confirm")){
   $("title").textContent=title;$("content").replaceChildren(...nodes);
   $("accept").textContent=label;$("accept").hidden=!fn;
-  submit=fn;if(!$("modal").open)$("modal").showModal();
+  $("accept").disabled=false;submit=fn;if(!$("modal").open)$("modal").showModal();
 }
 function field(label,items,value){
   const wrap=el("label",label),s=el("select");
@@ -156,8 +156,8 @@ function sourceLabel(name,kind){
   const normalize=s=>s.toLowerCase().replace(/[-_ ]/g,"");
   return normalize(name)===normalize(label)?label:name+" · "+label;
 }
-async function preview(p,source){
-  const plan=await api("preview",{project:p.id,source});
+async function preview(p,source,options={}){
+  const plan=await api("preview",{project:p.id,source,options});
   const card=el("section",undefined,"plan");
   card.append(el("strong",t("Projeto ","Project ")+p.id),el("p",t("Fonte ","Source ")+sourceLabel(plan.source,plan.kind)));
   const resume=plan.kind==="resume";
@@ -178,7 +178,36 @@ async function preview(p,source){
   if(plan.kind==="speckit")card.append(el("p",t("Parar na primeira falha","Stop on first failure")));
   const details=el("details");
   details.append(el("summary",t("Detalhes da CLI","CLI details")),
-    el("code","--"+plan.kind+(plan.batch?" · --batch-size "+plan.batch:"")+" · --isolated · --non-interactive"));
+    el("code",plan.command.join(" ")),
+    el("p",t("O cadastro define o projeto e a fonte. A Web fixa isolamento Git e execução sem terminal. Caminhos e integrações ficam ocultos.","Registration sets project and source. Git isolation and unattended mode are required. Paths and integrations are hidden.")));
+  if(plan.command.includes("--questions"))details.append(el("p",t("O servidor habilita decisões pela Web. O programa de notificação, se houver, é definido localmente.","The server enables Web decisions. Notification hooks are configured locally.")));
+  const changes={...options};
+  function option(key,title,values,value,help){
+    const [wrap,input]=field(title,values,value);
+    input.name=key;
+    input.onchange=()=>{
+      changes[key]=key==="batch"?Number(input.value):input.value==="true";
+      $("accept").disabled=true;
+      revise.hidden=false;
+    };
+    details.append(wrap,el("small",help));
+  }
+  const revise=btn(t("Atualizar prévia","Update preview"),async()=>{
+    try{await preview(p,source,changes)}catch(e){warning.textContent=e.message}
+  });
+  const warning=el("p");
+  revise.hidden=true;
+  if(plan.batch)option("batch",t("Tamanho do lote","Batch size"),Object.fromEntries(Array.from({length:20},(_,i)=>[i+1,i+1])),plan.batch,
+    t("Somente Spec Kit. Máximo de tarefas. Perfil atual: ","Spec Kit only. Maximum tasks. Profile default: ")+plan.default_batch);
+  if(plan.advanced){
+    const values={false:t("Não (padrão)","No (default)"),true:t("Sim","Yes")};
+    option("progressive",t("Recuperação progressiva","Progressive recovery"),values,!!options.progressive,t("Orienta novas abordagens após erros repetidos.","Suggest new approaches after repeated errors."));
+    option("related",t("Contexto relacionado","Related context"),values,!!options.related,t("Consulta pistas compatíveis do histórico local.","Consult compatible hints from local history."));
+    option("compact",t("Prompt compacto","Compact prompt"),values,!!options.compact,t("Reduz instruções fixas e conserva os critérios.","Shorten fixed instructions while retaining criteria."));
+  }
+  if(resume)details.append(el("p",t("A retomada preserva a configuração original.","Resume preserves the original configuration.")));
+  details.append(revise,warning);
+  $("accept").disabled=false;
   card.append(details);
   dialog(resume?t("Retomar execução?","Resume run?"):t("Iniciar execução?","Start run?"),[card],async()=>{
     try{
