@@ -58,3 +58,5 @@ Em 29/12/2026, 16 testes de aceite passaram em `tests_web/`. Para reproduzir, co
 ### Revisão local de 30/12/2026
 
 A Web `0.1.4` passou nos 24 testes de `tests_web/`. A revisão de T003, T016 e da prévia inclui confirmação de senha, redefinição por conta, HTTP local atrás de proxy externo, seleção por projeto, descrições do Spec Kit e bloqueio por alterações locais. Veja o [histórico da reconstrução](../../docs/historico-de-problemas.md#execução-web-no-projeto-incorreto). O aceite externo da T017 permanece pendente.
+
+A revisão seguinte, Web `0.1.5` e CLI `1.1.2`, passou em 25 testes Web, 110 testes direcionados da CLI e 19 verificações documentais. A regressão completa de 1.028 testes passou antes do ajuste na [gravação do diário](../../docs/fluxo-de-execucao.md#gravação-do-diário). Os testes com dois navegadores e com parada usaram a instalação local atualizada.

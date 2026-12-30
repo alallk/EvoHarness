@@ -47,6 +47,13 @@ def write_snapshot(path: Path, contents: str | bytes) -> None:
             temporary.write(contents.encode("utf-8") if isinstance(contents, str) else contents)
             temporary.flush()
             os.fsync(temporary.fileno())
+        # No Windows, um leitor do diário pode impedir a troca por alguns milissegundos.
+        for delay in (0.01, 0.02, 0.04, 0.08):
+            try:
+                temporary_path.replace(path)
+                return
+            except PermissionError:
+                time.sleep(delay)
         temporary_path.replace(path)
     finally:
         temporary_path.unlink(missing_ok=True)

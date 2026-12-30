@@ -156,6 +156,8 @@ Se o agente atingir o limite de tempo, o EvoHarness pode testar o trabalho que e
 
 ### Executar em uma branch isolada
 
+A Web pode acompanhar o diário durante a execução. Se um leitor bloquear uma atualização, o EvoHarness [repete a gravação por um período curto](docs/fluxo-de-execucao.md#gravação-do-diário).
+
 ```powershell
 evoharness run --isolated --task "Corrigir o resultado da calculadora" --verify "pytest -q tests/test_calculadora.py"
 evoharness run --isolated --speckit --batch-size 1

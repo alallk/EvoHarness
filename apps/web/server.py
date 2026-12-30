@@ -302,7 +302,7 @@ def create_app(database, origin):
             (g.actor,),
         ).fetchall()
         return jsonify(
-            backend="0.1.4",
+            backend="0.1.5",
             api=1,
             user=g.actor,
             projects=projects,

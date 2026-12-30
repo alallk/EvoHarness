@@ -123,7 +123,8 @@ def source_plan(app, row, source):
         journal = authorize_path(root, ".harness/state/" + value + ".json")
         if not journal.is_file():
             abort(409, description="resume_unavailable")
-        state = json.loads(journal.read_text(encoding="utf8"))
+        snapshot = journal.read_bytes()
+        state = json.loads(snapshot)
         if state.get("schema_version") != 1 or state.get("transition") not in (
             "partial",
             "restoring_step",
@@ -132,7 +133,7 @@ def source_plan(app, row, source):
             "cleaning",
         ):
             abort(409, description="resume_unavailable")
-        evidence.append(journal.read_bytes().hex())
+        evidence.append(snapshot.hex())
         tasks = [value]
     else:
         tasks = ["T01"]

@@ -485,3 +485,13 @@ A Web `0.1.4` identifica o projeto na confirmação, verifica as alterações lo
 - **Prévia.** A confirmação exibia opções e somente o ID. O navegador reproduziu a ausência da descrição, e o teste da API recebeu `Conflict` sem distinguir plano vazio de inválido. A interface agora apresenta projeto, fonte, descrição e ordem. Os testes confirmaram dependências, cancelamento sem início, títulos longos e recusa de uma prévia em outro projeto.
 - **Proxy.** O backend exigia os arquivos do certificado e recusava o HTTP encaminhado pelo proxy local. O teste recebeu HTTP 403 antes da correção. O novo modo valida a origem pública e o protocolo encaminhado. O operador controla o certificado fora da aplicação. A homologação externa continua pendente.
 - **Validação local.** Na primeira execução de `test_loopback_two_browsers`, o projeto temporário `alpha` terminou com estado de falha. O diário indicava `recording_evidence` e aceite aprovado. A causa não foi determinada. A repetição isolada e os 24 testes Web passaram. A ocorrência permanece em observação.
+
+## 30/12/2026 · Leitura simultânea e gravação do diário
+
+Na repetição da suíte Web após a instalação limpa, o projeto temporário `beta` parou em `running_agent` e `slow` parou em `executing` antes de receber a solicitação de parada. A Web retornou HTTP 409 para a parada. Não houve captura da exceção original. A hipótese de disputa pelo diário explica os sintomas, mas não foi comprovada nessas duas execuções.
+
+Em uma reprodução controlada no Windows, manter o diário aberto durante a substituição causou `WinError 5`. Os três casos novos falharam antes da correção e passaram depois. A CLI `1.1.2` repete a substituição até quatro vezes após a primeira recusa. A regressão em `tests/test_snapshot_contention.py` comprova que uma recusa persistente preserva o arquivo anterior e remove o temporário. O teste em `tests_web/test_runs.py` abre o diário durante a primeira substituição. A Web `0.1.5` usa uma única leitura para validar e identificar o diário na prévia de retomada.
+
+## 30/12/2026 · Resíduo de build na instalação local
+
+A instalação a partir da pasta de trabalho incluiu `adapters/python_examples.py`, ausente no Git e ainda presente em `build/lib`. Uma cópia limpa dos arquivos versionados eliminou o módulo excedente. A comparação da instalação `1.1.2` confirmou os 55 arquivos Python esperados, sem módulos adicionais. O arquivo antigo foi preservado em `.harness/python_examples.py.build-backup` fora da pasta de build.

@@ -64,3 +64,24 @@ def test_stale_preview(app, tmp_path):
         post(a, "start", project="ana", preview=preview, confirm=True).status_code
         == 409
     )
+
+
+def test_live_web_reader_allows_cli_to_replace_journal(tmp_path, monkeypatch):
+    from pathlib import Path
+
+    from core.harness_files import write_snapshot
+
+    journal = tmp_path / "run.json"
+    write_snapshot(journal, b'{"attempt":1}')
+    original = Path.replace
+    with journal.open("rb") as reader:
+
+        def publish(path, target):
+            try:
+                return original(path, target)
+            finally:
+                reader.close()
+
+        monkeypatch.setattr(Path, "replace", publish)
+        write_snapshot(journal, b'{"attempt":2}')
+    assert journal.read_bytes() == b'{"attempt":2}'

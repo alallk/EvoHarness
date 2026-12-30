@@ -972,6 +972,10 @@ O adaptador de TAP, formato de relatório de testes, compara os nomes e a quanti
 
 Desde `0.39.0`, o EvoHarness verifica os arquivos novos e mede se o teste de aceite detecta a ausência de cada propriedade identificada pelo adaptador. A execução com `--isolated` aplica os controles automaticamente. A configuração do agente e o comando de aceite permanecem os mesmos.
 
+### Gravação do diário
+
+A partir de `1.1.2`, quando o sistema recusa a substituição de um arquivo de estado com `PermissionError`, o EvoHarness aguarda 10, 20, 40 e 80 milissegundos antes das próximas tentativas. Ele usa o mesmo arquivo temporário sem chamar o agente novamente. Se as cinco tentativas falharem, o EvoHarness informa o erro e preserva a versão anterior. Confira as permissões do diretório e os programas que mantêm o arquivo aberto antes de tentar novamente.
+
 ### Arquivos temporários
 
 Ao conferir o diff do agente e antes de publicar, o EvoHarness rejeita arquivos novos com sufixos `.tmp`, `.temp`, `.swp`, `.bak` ou `~`. Na raiz de `tests/`, também rejeita arquivos ocultos e arquivos `.txt` vazios. As exceções para arquivos ocultos são `.gitignore`, `.gitkeep` e `.gitattributes`. Arquivos já rastreados na base e caminhos exatos solicitados no objetivo, nos critérios ou em `allowed_paths` mantêm as regras normais de escopo.
