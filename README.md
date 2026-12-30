@@ -17,6 +17,8 @@ python -m apps.web
 
 Um único backend serve a interface e a API. No primeiro início, crie a conta e confirme a senha no terminal. Para [redefinir a senha](specs/004-evoharness-web/quickstart.md#redefinir-a-senha), use `python -m apps.web reset-password NOME`. Abra [o painel](http://localhost:7443) e siga o [guia de autorização de projetos](specs/004-evoharness-web/quickstart.md#autorizar-um-projeto). A execução dos projetos permanece com a CLI local. Confira o nome do projeto e as tarefas antes de iniciar. Para acesso remoto, configure HTTPS no [Caddy ou Nginx](specs/004-evoharness-web/quickstart.md#acesso-por-proxy-reverso).
 
+Para [acesso direto pela VPN](specs/004-evoharness-web/quickstart.md#acesso-direto-pela-vpn), use `python -m apps.web serve --vpn-ip IP_DA_VPN`. O HTTP depende da proteção do túnel.
+
 ## Responder a uma dúvida durante a implementação
 
 Na Web, selecione **Aguardando decisão** para ver o projeto, a tarefa e a pergunta. A CLI aguarda sem consumir tentativas e usa a resposta na próxima chamada. Se o aceite continuar reprovado após uma revisão do teste, a Web também pode pedir uma decisão antes da próxima tentativa. O teste de aceite continua obrigatório. Consulte o [guia da Web](specs/004-evoharness-web/quickstart.md#responder-a-uma-dúvida).

@@ -99,7 +99,7 @@ Acesso indevido ou execução duplicada impede a publicação.
 
 ### VII. Autenticação e autorização remota
 
-O acesso remoto exige HTTPS. O modo de desenvolvimento com HTTP fica restrito a localhost
+O acesso remoto público exige HTTPS. O operador pode habilitar HTTP dentro de uma VPN em um IPv4 privado específico com restrição de origem e rede. O modo de desenvolvimento com HTTP fica restrito a localhost
 em 127.0.0.1. Todo acesso a recursos privados exige sessão autenticada. O serviço deve
 verificar a autorização por conta, máquina, projeto e ação em cada pedido e assinatura de
 eventos. Na primeira entrega, cada conta acessa somente os próprios recursos. Uma sessão
@@ -176,4 +176,4 @@ Os requisitos de Tauri, Rust, bandeja e instalador nativo ficam restritos ao his
 entregas 001 e 002. Os resultados anteriores conservam sua validade para o protótipo.
 A interface visual continua fora dos critérios de liberação da CLI 1.0.
 
-**Versão** 4.0.0 | **Ratificação** 2026-12-05 | **Última alteração** 2026-12-29
+**Versão** 4.1.0 | **Ratificação** 2026-12-05 | **Última alteração** 2026-12-30

@@ -127,3 +127,45 @@ def test_proxy_login_enforces_origin_and_secure_cookie(app):
             ).status_code
             == 403
         )
+
+
+def test_vpn_login_and_network_boundary(tmp_path):
+    from apps.web.server import add_user
+
+    origin = "http://100.124.31.57:7443"
+    app = create_app(tmp_path / "vpn", origin, vpn_ip="100.124.31.57")
+    add_user(app, "ana", "example password 123")
+    c = app.test_client()
+    peer = {"REMOTE_ADDR": "100.70.2.1"}
+    res = c.post(
+        "/v1/login",
+        base_url=origin,
+        environ_base=peer,
+        headers={"Origin": origin},
+        json={"user": "ana", "password": "example password 123"},
+    )
+    assert res.status_code == 200 and "HttpOnly" in res.headers["Set-Cookie"]
+    assert "Secure" not in res.headers["Set-Cookie"]
+    assert c.get("/v1/state", base_url=origin, environ_base=peer).status_code == 200
+    assert (
+        c.get(
+            "/",
+            base_url=origin,
+            environ_base={"REMOTE_ADDR": "192.168.1.2"},
+            headers={"X-Forwarded-For": "100.70.2.1"},
+        ).status_code
+        == 403
+    )
+    assert (
+        c.post(
+            "/v1/logout",
+            base_url=origin,
+            environ_base=peer,
+            headers={"Origin": "http://other"},
+            json={},
+        ).status_code
+        == 403
+    )
+    for ip in ["0.0.0.0", "8.8.8.8", "127.0.0.1", "100.70.1.2"]:
+        with pytest.raises(ValueError):
+            create_app(tmp_path / "bad", origin, vpn_ip=ip)

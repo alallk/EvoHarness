@@ -10,6 +10,7 @@ Um único backend serve a interface e a API na mesma origem. Ele executa a CLI n
 
 ```mermaid
 flowchart LR
+    VPN["Navegador na VPN"] -->|"HTTP privado com --vpn-ip"| W
     B["Navegador remoto"] -->|"HTTPS"| P["Proxy reverso externo"]
     P -->|"HTTP em loopback"| W["Backend único com interface e API"]
     W --> A{"Sessão válida e projeto autorizado?"}

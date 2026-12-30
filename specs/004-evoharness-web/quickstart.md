@@ -61,6 +61,18 @@ python -m apps.web reconcile ID_WEB --confirmed-inactive
 
 Essa ação registra resultado sem confirmação. Não aprova tarefas, encerra processos ou altera o Git. Se o diário indicar `interrupted` em `test_first`, preserve a cópia de trabalho e revise o checklist antes de preparar nova execução. A CLI recusa a retomada direta nesse estado.
 
+## Acesso direto pela VPN
+
+Na raiz do EvoHarness, pare a instância anterior antes de iniciar outra com o mesmo banco. Substitua o endereço pelo IP da interface Tailscale do servidor.
+
+```powershell
+python -m apps.web serve --vpn-ip 100.100.10.20 --port 7443
+```
+
+No dispositivo conectado à VPN, abra `http://100.100.10.20:7443` com o IP escolhido. A origem deve coincidir exatamente. O modo usa a faixa `100.64.0.0/10` por padrão. Em outra VPN privada, informe por exemplo `--vpn-ip 10.8.0.1 --vpn-network 10.8.0.0/24`. O endereço do servidor e o do cliente precisam pertencer à rede indicada.
+
+Use somente o IP do túnel e restrinja a porta à interface VPN no firewall. O filtro de IP não comprova criptografia. Nesse modo o HTTP transmite a senha e o cookie de sessão sem TLS. O cookie `evo-vpn` usa `HttpOnly` e `SameSite=Strict`. O navegador pode limitar notificações nativas. Os avisos internos continuam disponíveis. Para acesso público, use HTTPS no proxy.
+
 ## Acesso por proxy reverso
 
 Para acesso remoto, configure o domínio e o HTTPS no Caddy ou Nginx na mesma máquina. O proxy gerencia os certificados. Na raiz do EvoHarness, substitua o domínio pela origem pública exata e inicie o servidor HTTP interno.

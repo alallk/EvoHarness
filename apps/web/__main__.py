@@ -41,6 +41,14 @@ def main():
             )
     serve = sub.add_parser("serve")
     serve.add_argument(
+        "--vpn-ip",
+        help="Escuta HTTP somente no IPv4 da VPN. Sem a opção, usa loopback.",
+    )
+    serve.add_argument(
+        "--vpn-network",
+        help="Rede IPv4 autorizada em CIDR. Padrão Tailscale 100.64.0.0/10.",
+    )
+    serve.add_argument(
         "--question-hook",
         help="Notificador local adicional. Lista JSON de argumentos, evento v1 pela entrada padrão.",
     )
@@ -53,7 +61,23 @@ def main():
     args = p.parse_args()
     root = args.home.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
-    app = create_app(root / "web.sqlite", args.origin)
+    vpn = getattr(args, "vpn_ip", None)
+    network = getattr(args, "vpn_network", None)
+    if network and not vpn:
+        p.error("--vpn-network exige --vpn-ip")
+    if vpn:
+        if args.origin != "http://localhost:7443":
+            p.error("Use --vpn-ip sem --origin.")
+        args.origin = f"http://{vpn}:{args.port if args.port is not None else 7443}"
+    try:
+        app = create_app(
+            root / "web.sqlite",
+            args.origin,
+            vpn_ip=vpn,
+            vpn_network=network or "100.64.0.0/10",
+        )
+    except ValueError as exc:
+        p.error(str(exc))
     if args.cmd in ("user", "reset-password"):
         action = add_user if args.cmd == "user" else reset_password
         try:
@@ -106,7 +130,7 @@ def main():
                     add_user(app, input("Primeiro usuário: ").strip(), read_password())
                 except ValueError as exc:
                     p.error(str(exc))
-        server = Server(("127.0.0.1", port), app, numthreads=8)
+        server = Server((vpn or "127.0.0.1", port), app, numthreads=8)
         server.prepare()
         try:
             with connect(app) as db:

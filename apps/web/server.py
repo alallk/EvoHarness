@@ -126,11 +126,25 @@ def revoke(app, user, key):
         db.execute("DELETE FROM previews WHERE owner=? AND project=?", (user, key))
 
 
-def create_app(database, origin):
+def create_app(database, origin, *, vpn_ip=None, vpn_network="100.64.0.0/10"):
+    from ipaddress import IPv4Address, IPv4Network
+
+    network = None
+    if vpn_ip is not None:
+        network = IPv4Network(vpn_network)
+        ranges = ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "100.64.0.0/10")
+        if (
+            not any(network.subnet_of(IPv4Network(r)) for r in ranges)
+            or IPv4Address(vpn_ip) not in network
+        ):
+            raise ValueError("IP da VPN fora da rede privada indicada.")
+        if urlsplit(origin).hostname != vpn_ip or urlsplit(origin).scheme != "http":
+            raise ValueError("Origem incompatível com a VPN.")
+    cookie = "evo-vpn" if network else COOKIE
     url = urlsplit(origin)
     local = url.scheme == "http" and url.hostname == "localhost"
     if (
-        not (local or url.scheme == "https")
+        not (network or local or url.scheme == "https")
         or not url.hostname
         or origin != url.scheme + "://" + url.netloc
     ):
@@ -158,10 +172,13 @@ def create_app(database, origin):
 
     @app.before_request
     def validate():
-        if request.remote_addr != "127.0.0.1":
+        if network:
+            if IPv4Address(request.remote_addr) not in network:
+                abort(403)
+        elif request.remote_addr != "127.0.0.1":
             abort(403)
         scheme = request.scheme
-        if not local and scheme == "http":
+        if not network and not local and scheme == "http":
             if request.headers.get("X-Forwarded-Proto") != "https":
                 abort(403)
             scheme = "https"
@@ -179,7 +196,7 @@ def create_app(database, origin):
             g.data = request.get_json(silent=True)
             if not isinstance(g.data, dict):
                 abort(400)
-        g.token = digest(request.cookies.get(COOKIE, ""))
+        g.token = digest(request.cookies.get(cookie, ""))
         if request.path == "/v1/login":
             return
         row = g.db.execute(
@@ -269,7 +286,12 @@ def create_app(database, origin):
         )
         response = jsonify(user=user)
         response.set_cookie(
-            COOKIE, token, secure=True, httponly=True, samesite="Strict", max_age=28800
+            cookie,
+            token,
+            secure=not network,
+            httponly=True,
+            samesite="Strict",
+            max_age=28800,
         )
         return response
 
@@ -277,7 +299,9 @@ def create_app(database, origin):
     def logout():
         g.db.execute("DELETE FROM sessions WHERE token=?", (g.token,))
         response = jsonify(ok=True)
-        response.delete_cookie(COOKIE, secure=True, httponly=True, samesite="Strict")
+        response.delete_cookie(
+            cookie, secure=not network, httponly=True, samesite="Strict"
+        )
         return response
 
     @app.get("/v1/state")
@@ -318,7 +342,7 @@ def create_app(database, origin):
                 for r in runs
             ]
         return jsonify(
-            backend="0.2.0",
+            backend="0.3.0",
             api=1,
             user=g.actor,
             projects=projects,

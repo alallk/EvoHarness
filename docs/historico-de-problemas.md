@@ -503,3 +503,7 @@ A instalação a partir da pasta de trabalho incluiu `adapters/python_examples.p
 Na entrega 004, a T019 dependia da MEL-07. A CLI não anunciava `questions:1` e a API não retornava as perguntas da execução. Os testes iniciais falharam por ausência do módulo, do campo `questions` e da notificação. Durante a implementação, o nome local das perguntas do perfil ocultou o módulo importado. A primeira resposta gerou `UnboundLocalError`. A API agora usa uma referência distinta para o contrato de dúvidas.
 
 A CLI `1.2.0` persiste a pergunta e lê a decisão antes da próxima chamada. A Web `0.2.0` permite responder uma vez por dúvida. A suíte Web passou nos 28 casos, incluindo a parada durante a espera, o retorno em outra sessão e o clique no aviso no Chrome. O teste da CLI também confirmou que uma decisão recuperada não substitui o aceite. Consulte a [MEL-07](detalhes-das-melhorias.md#mel-07).
+
+## 30/12/2026 · Acesso privado pela VPN
+
+O backend só escutava em loopback e recusava clientes externos. A Web `0.3.0` adicionou `--vpn-ip` e `--vpn-network` para acesso HTTP direto por opção explícita. O teste inicialmente falhou por opção ausente. Agora confirma autenticação, sessão, recusa de outra origem e bloqueio de endereços externos à faixa. Uma instância temporária na interface Tailscale respondeu HTTP 200 na própria máquina. O teste a partir de outro dispositivo continua pendente. Veja o [guia](../specs/004-evoharness-web/quickstart.md#acesso-direto-pela-vpn).

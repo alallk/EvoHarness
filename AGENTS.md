@@ -1,5 +1,7 @@
 # EvoHarness
 
+- Ao concluir cada tarefa, valide o resultado e faça um commit com as alterações e a documentação da tarefa. Preserve mudanças alheias.
+
 - Sempre que identificar um problema, registre-o em `docs/historico-de-problemas.md`, mesmo que a correção fique pendente. Inclua data, contexto, evidência, impacto e estado. Diferencie causas confirmadas de hipóteses. Se o problema já estiver documentado, acrescente a nova ocorrência ao registro existente.
 - Sempre que implementar uma mudança, registre no mesmo conjunto de alterações o que foi implementado, por que foi necessário e como foi validado. Use o documento correspondente em `docs/` e vincule a implementação ao registro do problema ou da melhoria, quando houver.
 
