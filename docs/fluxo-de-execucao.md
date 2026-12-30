@@ -1021,3 +1021,40 @@ O adaptador examina arquivos `.ts` modificados de até 1 MiB. Reconhece propried
 5. Antes da publicação, o EvoHarness repete as verificações, inclusive para candidatas reaproveitadas. A execução pode demorar mais porque cada propriedade exige outra chamada ao runner.
 
 No diário, consulte `validation_durations_sec` na implementação e em `revalidation`. A chave `control:objetivo` mostra o tempo do comando sem alteração. A chave `mutation:objetivo:Item.código` identifica a remoção e o tempo do comando. Outros adaptadores podem fornecer `AcceptanceAdapter.mutations`, que recebe caminho relativo, conteúdo em bytes e descrição do critério e devolve pares de identificador e conteúdo alterado. O núcleo mantém a execução e a decisão de aceite.
+
+## Dúvidas de implementação
+
+Na CLI `1.2.0`, habilite a capacidade `questions:1` quando puder responder durante a execução. Sem `--questions`, o fluxo anterior permanece ativo. No PowerShell, na raiz de um projeto Git configurado, ajuste o caminho da fonte e escolha um banco local fora do projeto.
+
+```powershell
+$db = Join-Path $HOME "evo-decisoes.sqlite"
+evoharness run --isolated --non-interactive --speckit specs/001-exemplo/tasks.md --batch-size 1 --questions $db
+```
+
+Em outro terminal, consulte as pendências e substitua `ID_DA_DUVIDA` pelo campo `id`. O segundo comando lê a resposta pela entrada padrão. Não inclua credenciais. O arquivo guarda as decisões em texto e deve ficar acessível apenas aos operadores autorizados.
+
+```powershell
+$db = Join-Path $HOME "evo-decisoes.sqlite"
+evoharness questions --db $db
+"Use JSON para o resultado." | evoharness questions --db $db --answer ID_DA_DUVIDA
+```
+
+A CLI gera um identificador por execução. Para recuperar as decisões após reiniciar, use o mesmo banco e informe o valor de `run` em `--question-run ID`. A CLI verifica o caminho do projeto, a tarefa, o objetivo, a etapa e a tentativa. Escolha um identificador novo para outra rodada. Recuperar uma decisão não recupera uma cópia de trabalho nem substitui a validação de `--resume`.
+
+O notificador opcional recebe um evento JSON em UTF-8 pela entrada padrão. Para escolher um programa local de confiança, acrescente `--question-hook` com uma lista JSON de argumentos. Por exemplo, no PowerShell, use `--question-hook '["python","C:/config/notificar.py"]'` se o script existir. O EvoHarness executa o programa uma vez por evento, sem interpretar a saída como decisão. Uma falha ou limite de cinco segundos mantém a pergunta disponível. A integração padrão da Web usa o banco local e dispensa um programa externo.
+
+```mermaid
+flowchart TD
+    A["Agente implementa"] --> B{"Pediu decisão antes de editar?"}
+    B -->|Sim| C["Persistir pergunta e notificar"]
+    C --> D["Aguardar fora do tempo do agente"]
+    D -->|Parada| E["Interromper com segurança"]
+    D -->|Resposta única| F["Montar novo prompt de implementação"]
+    R["Teste revisado e aceite ainda reprovado"] -->|"Canal ativo e tentativa disponível"| C
+    F --> A
+    B -->|Não| G["Validar resposta, escopo e aceite"]
+```
+
+Na versão `1.2.1`, o EvoHarness também procura alternância entre falhas de aceite. A sequência A, B, A pode antecipar a investigação da terceira ocorrência de A. Se houver vários arquivos gerados em `tests/`, o adaptador deve identificar um único arquivo que reproduza o comando de aceite. A revisão só pode alterar esse teste novo. Se a revalidação ainda falhar no aceite e houver outra tentativa disponível, o canal de dúvidas ativo solicita orientação para essa tentativa. A resposta não muda o comando de aceite.
+
+O agente usa o envelope existente com `status_proposto` igual a `informacao_insuficiente`, `arquivos_alterados` vazio, pergunta em `hipotese_ou_duvida` e contexto curto em `resumo_alteracao`. Uma pergunta idêntica repetida após a resposta na mesma tentativa volta ao tratamento de bloqueio. Uma pergunta nova pode exigir outra decisão. O EvoHarness conserva o limite de contexto e valida o estado do projeto antes de voltar ao agente.

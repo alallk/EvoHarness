@@ -54,3 +54,7 @@ dialog::backdrop{background:#000a}
 .plan li strong {display:block;margin-top:.5rem}
 .plan summary {cursor:pointer}
 .plan code {display:block;white-space:normal;margin:.75rem 0}
+
+.question-alert{width:100%;margin:0 0 1rem;text-align:left;color:var(--accent);border-color:var(--accent)}
+#decision{width:100%;display:block;margin-top:.45rem;padding:.8rem;background:var(--bg);border:1px solid var(--line);border-radius:.45rem;color:inherit;font:inherit;resize:vertical}
+#content{overflow-wrap:anywhere}

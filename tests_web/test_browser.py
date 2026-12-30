@@ -297,3 +297,63 @@ def test_dirty_checkout_blocks_start_before_spawn(app, tmp_path, monkeypatch):
     result = post(c, "start", project="dirty", preview=token, confirm=True)
     assert result.status_code == 409 and result.json == {"error": "dirty_worktree"}
     assert not state(c).json["runs"] and (root / "private.txt").read_text() == "keep"
+
+
+def test_notification_opens_question_and_survives_reload(tmp_path):
+    import threading
+
+    from werkzeug.serving import make_server
+
+    from apps.web.server import connect
+    from core.questions import Channel
+
+    chrome = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
+    if not chrome.is_file():
+        pytest.skip("Chrome necessário para as notificações")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    origin = f"http://localhost:{port}"
+    app = create_app(tmp_path / "web.db", origin)
+    pwd = secrets.token_hex(16)
+    add_user(app, "demo", pwd)
+    for name in ("alpha", "beta"):
+        (tmp_path / name).mkdir()
+        grant(app, "demo", name, tmp_path / name, {"demo": ["task", "Update"]})
+    with connect(app) as db:
+        db.execute(
+            "INSERT INTO runs (id,owner,project,source,status,started) VALUES ('abc','demo','beta','demo','running',?)",
+            (time.time(),),
+        )
+    channel = Channel(app.config["QUESTIONS"], "abc", tmp_path / "beta")
+    server = make_server("127.0.0.1", port, app)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with playwright.sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=str(chrome))
+            page = browser.new_page(viewport={"width": 390, "height": 760})
+            page.set_default_timeout(6500)
+            page.goto(origin)
+            page.fill("[name=user]", "demo")
+            page.fill("[name=password]", pwd)
+            page.click("#login button")
+            page.wait_for_selector("#source")
+            q = channel.publish(
+                "T014", "implementation", 1, "Qual formato?", "<b>Contexto</b>", "task"
+            )
+            page.click("#reload")
+            page.click(".question-alert")
+            assert "Qual formato?" in page.inner_text("#modal")
+            assert page.locator("#modal b").count() == 0
+            page.reload()
+            page.click(".question-alert")
+            assert "T014" in page.inner_text("#modal")
+            page.fill("#decision", "Usar JSON")
+            page.click("#accept")
+            page.wait_for_selector(".question-alert", state="detached")
+            assert channel.read(q["id"]) == "Usar JSON"
+            browser.close()
+    finally:
+        server.shutdown()
+        thread.join()

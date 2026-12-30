@@ -194,7 +194,7 @@ O usuário pediu uma arquitetura simples. Um backend Python serve HTML, JavaScri
 | MEL-03.8 | Diagnóstico, ajuda e atualização do app | O diagnóstico apresenta a evidência, o impacto provável e os campos da correção proposta. A aplicação exige aprovação explícita e é seguida de validação. O app oferece documentação e ajuda contextual para CLI e Skill. A Web mostra versões e compatibilidade do backend e CLI. |
 | MEL-03.9 | Ciclo de auditoria e aprendizado | Permite auditar o histórico, acompanhar sinais, revisar propostas, aprovar ou desativar orientações e avaliar o que mudou nas execuções. O app apresenta evidências e oferece as ações. O EvoHarness detecta os sinais, registra as decisões e aplica as orientações. |
 
-A MEL-07 usa o acompanhamento de MEL-03.4 e o canal de decisão necessária de MEL-03.6 para abrir a dúvida da tarefa e receber uma orientação diretamente no Desktop.
+A MEL-07 usa o acompanhamento de MEL-03.4 e o canal de decisão necessária de MEL-03.6 para abrir a dúvida da tarefa e receber uma orientação diretamente na Web.
 
 A MEL-15 usa o estado recuperado pela MEL-03.4 para explicar o que aconteceu e oferecer ações locais compatíveis com a CLI instalada.
 
@@ -398,6 +398,18 @@ Como solução temporária, os cinco itens auxiliares foram convertidos em marca
 <a id="mel-07"></a>
 
 ## MEL-07 · Encaminhar dúvidas bloqueantes por hook e responder na Web
+
+**Implementada em 30/12/2026.** A CLI `1.2.0` anuncia `questions:1`. A Web `0.2.0` registra as pendências automaticamente nas execuções compatíveis. A integração independe da tecnologia e do agente. O escopo é a implementação isolada antes de novas edições. As perguntas do planejamento e a criação do teste mantêm seus fluxos próprios.
+
+| Ordem | Entrega | Evidência |
+|---|---|---|
+| 1 | MEL-07.1 · Persistir a pergunta e publicar o evento antes de aguardar | `tests/test_questions.py` verifica entrega única, falha do notificador e leitura após reabrir o banco. |
+| 2 | MEL-07.2 · Aguardar e reaplicar a decisão na mesma tentativa | Uma resposta recuperada chegou ao primeiro prompt e o aceite rejeitou o resultado incorreto. |
+| 3 | T019 · Responder pela Web | `test_web_questions.py` verificou sessão nova, recusa de outra conta, vínculo com a tarefa, resposta única, parada e aceite. `test_browser.py` verificou o aviso no Chrome. |
+
+A validação final aprovou 1.047 testes da CLI em 60 grupos e, em seguida, 28 testes Web. Os 17 casos de `tests/test_questions.py` cobriram 100% das linhas e decisões de `core/questions.py`, incluindo a disputa entre duas respostas simultâneas.
+
+Consulte o [uso pela CLI](fluxo-de-execucao.md#dúvidas-de-implementação) e o [guia da Web](../specs/004-evoharness-web/quickstart.md#responder-a-uma-dúvida).
 
 **Dependências e referências.** MEL-03.4 e MEL-03.6 para acompanhamento e notificação. MEL-04 para reaproveitar o contexto.
 

@@ -364,7 +364,10 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError(tr("--continue-implementation exige --resume.", "--continue-implementation requires --resume."))
     if args.plan_only:
         return _run_tasks(args, repo, file_cfg)
-    with project_run_lock(repo):
+    from core.questions import configured
+    if args.questions and not (_isolated_requested(args, file_cfg) or args.resume):
+        raise ValueError("--questions exige execução isolada.")
+    with project_run_lock(repo), configured(args.questions, args.question_run, repo, args.question_hook):
         if args.resume:
             return resume_execution(
                 repo, args.resume, validation_timeout=args.validation_timeout,
@@ -600,6 +603,10 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--check", action="store_true")
     setup.add_argument("--apply", action="store_true")
     setup.add_argument("--answers", help="Arquivo de respostas JSON ou - para stdin.")
+    questions = subparsers.add_parser("questions", allow_abbrev=False, help="Lista pendências ou lê uma resposta pela entrada padrão.")
+    questions.add_argument("--db", required=True, type=Path)
+    questions.add_argument("--answer", metavar="ID", help="Responde uma vez. Forneça o texto pela entrada padrão.")
+
     capabilities_parser = subparsers.add_parser(
         "capabilities", help="Informa a identidade e as capacidades da CLI sem alterar o projeto."
     )
@@ -700,6 +707,10 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--batch-policy", choices=("fail-fast", "skip-dependents"), help="Política após falha no lote.")
 
     # Subcomando: audit
+    run_parser.add_argument("--questions", type=Path, metavar="DB", help="Aguarda decisões de implementação neste banco local. Sem a opção, conserva o fluxo normal.")
+    run_parser.add_argument("--question-run", metavar="ID", help="Identifica a rodada de dúvidas. O padrão gera um identificador novo.")
+    run_parser.add_argument("--question-hook", metavar="JSON", help="Lista de argumentos do notificador local. Recebe o evento v1 pela entrada padrão.")
+
     audit_parser = subparsers.add_parser(
         "audit",
         help="Audita .harness/run_log.json e propõe melhorias.",
@@ -770,6 +781,9 @@ def main(argv: list[str] | None = None) -> int:
 
     locale_token = user_locale.set(DEFAULT_LOCALE)
     try:
+        if args.command == "questions":
+            from core.questions import command
+            return command(args)
         if args.command == "configure":
             from core.profiles import configure
             _use_repo_locale_if_available(args.repo)

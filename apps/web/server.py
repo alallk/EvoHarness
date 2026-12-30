@@ -15,6 +15,8 @@ from flask import Flask, abort, g, jsonify, request
 from werkzeug.exceptions import HTTPException
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from core import questions
+
 COOKIE = "__Host-evo"
 ID = re.compile(r"[A-Za-z0-9_-]{1,64}")
 SCHEMA = """
@@ -137,6 +139,8 @@ def create_app(database, origin):
     app.config.update(
         DATABASE=str(database), MAX_CONTENT_LENGTH=16384, TRUSTED_HOSTS=[url.hostname]
     )
+    app.config["QUESTIONS"] = str(Path(str(database) + ".questions").resolve())
+    questions.initialize(app.config["QUESTIONS"])
     app.guard = threading.RLock()
     app.process = None
     with connect(app) as db:
@@ -279,9 +283,11 @@ def create_app(database, origin):
     @app.get("/v1/state")
     def state():
         projects = []
+        roots = {}
         for row in g.db.execute(
             "SELECT * FROM projects WHERE owner=? ORDER BY id", (g.actor,)
         ):
+            roots[row["id"]] = questions.project_key(row["path"])
             projects.append(
                 {
                     "id": row["id"],
@@ -301,18 +307,29 @@ def create_app(database, origin):
                           WHERE r.owner=? ORDER BY started DESC LIMIT 100""",
             (g.actor,),
         ).fetchall()
+        with sqlite3.connect(app.config["QUESTIONS"]) as inbox:
+            history = [
+                dict(
+                    r,
+                    questions=questions.pending(inbox, r["id"], roots[r["project"]])
+                    if r["status"] in ("running", "unknown") and r["ended"] is None
+                    else [],
+                )
+                for r in runs
+            ]
         return jsonify(
-            backend="0.1.5",
+            backend="0.2.0",
             api=1,
             user=g.actor,
             projects=projects,
-            runs=[dict(r) for r in runs],
+            runs=history,
             cli=app.capabilities,
         )
 
     @app.post("/v1/<action>")
     def operation(action):
         if action not in (
+            "answer",
             "recovery",
             "preview",
             "start",

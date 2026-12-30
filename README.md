@@ -17,6 +17,12 @@ python -m apps.web
 
 Um único backend serve a interface e a API. No primeiro início, crie a conta e confirme a senha no terminal. Para [redefinir a senha](specs/004-evoharness-web/quickstart.md#redefinir-a-senha), use `python -m apps.web reset-password NOME`. Abra [o painel](http://localhost:7443) e siga o [guia de autorização de projetos](specs/004-evoharness-web/quickstart.md#autorizar-um-projeto). A execução dos projetos permanece com a CLI local. Confira o nome do projeto e as tarefas antes de iniciar. Para acesso remoto, configure HTTPS no [Caddy ou Nginx](specs/004-evoharness-web/quickstart.md#acesso-por-proxy-reverso).
 
+## Responder a uma dúvida durante a implementação
+
+Na Web, selecione **Aguardando decisão** para ver o projeto, a tarefa e a pergunta. A CLI aguarda sem consumir tentativas e usa a resposta na próxima chamada. Se o aceite continuar reprovado após uma revisão do teste, a Web também pode pedir uma decisão antes da próxima tentativa. O teste de aceite continua obrigatório. Consulte o [guia da Web](specs/004-evoharness-web/quickstart.md#responder-a-uma-dúvida).
+
+No terminal, o recurso é opcional. Acrescente `--questions CAMINHO_DO_BANCO` a uma execução isolada e use `evoharness questions --db CAMINHO_DO_BANCO` em outro terminal. Veja [como responder ou configurar um notificador](docs/fluxo-de-execucao.md#dúvidas-de-implementação).
+
 ## Instalar ou atualizar
 
 Você precisa do Python 3.11 ou mais recente e do Git. Para usar commits e rollback, comece com pelo menos um commit no projeto.

@@ -31,6 +31,7 @@ from adapters.task_acceptance import (
 from adapters.verifier import CheckResult, Verifier
 from core.candidate_controls import check_line_endings, check_sensitivity, unexpected_artifacts
 from core.tool_activity import recovery_hint
+from core.questions import current as current_questions
 from core.validation_outcome import classify_validation
 from core.acceptance_investigation import failure_origin_prompt, parse_investigation, parse_failure_origin
 from core.decomposition import parse_plan, planned_criteria, planning_prompt
@@ -1243,6 +1244,7 @@ class OrchestratorLoop:
             generated_base, reused_test = self.reused_acceptance[task.id]
         last_test_error = None
         investigated_products = set()
+        recent_failures = []
         next_hint = ""
         previous_scope_paths: tuple[str, ...] = ()
         recover_scope = False
@@ -1348,8 +1350,61 @@ class OrchestratorLoop:
                     f"{activity_label} | Executando agente (limite: {self.config.timeout_sec}s)",
                     f"{activity_label} | Running agent (limit: {self.config.timeout_sec}s)",
                 ))
-                with self.command_guard(), self._report_stage(agent_stage_message):
-                    agent_res = active_runner.run(prompt)
+                channel = current_questions.get() if phase == "implementation" and before_call else None
+                decisions = []
+                number = len(attempts) + 1
+                pending = channel.events(task.id, phase, number, task.objective) if channel else []
+                while True:
+                    if pending:
+                        event = pending.pop(0)
+                        waiting = time.perf_counter()
+                        if self.on_state:
+                            self.on_state("waiting_for_answer", question_id=event["id"])
+                        self._report(self._activity(task.id, tr(
+                            f"Aguardando decisão · {event['id']}", f"Waiting for a decision · {event['id']}",
+                        )))
+                        answer = channel.wait(event["id"])
+                        attempt_start += time.perf_counter() - waiting
+                        if self.verifier.snapshot_tree() != before_call:
+                            raise ValueError("A cópia da tarefa mudou enquanto aguardava a resposta.")
+                        decisions.append({"question": event["question"], "answer": answer})
+                        guidance = ("\nUser decisions for this task only. Keep scope and acceptance unchanged.\n"
+                                    + json.dumps(decisions, ensure_ascii=False) + "\n")
+                        budget = self.config.max_context_chars - len(guidance)
+                        if budget <= 0:
+                            raise ContextBudgetExceeded("A resposta excede max_context_chars.")
+                        prompt = self.context_builder.build(
+                            task, replace(self.config, max_context_chars=budget),
+                            previous_error=feedback, **prompt_options,
+                        ) + guidance
+                        if self.on_state:
+                            self.on_state("running_agent", prompt_hash=sha256(prompt.encode("utf-8")).hexdigest(),
+                                          context_chars=len(prompt), question_id=None)
+                        if pending:
+                            continue
+                    with self.command_guard(), self._report_stage(agent_stage_message):
+                        agent_res = active_runner.run(prompt)
+                    if channel is None or not agent_res.success:
+                        break
+                    declaration = extract_envelope(agent_res.output) or {}
+                    if declaration.get("status_proposto") != "informacao_insuficiente":
+                        break
+                    status, question = _agent_envelope(
+                        agent_res.output, set(), max_text_chars=self.config.max_envelope_text_chars,
+                    )
+                    if (status != "agent_blocked" or not (declaration.get("hipotese_ou_duvida") or "").strip()
+                            or self.verifier.snapshot_tree() != before_call
+                            or any(not p.is_file() or p.read_bytes() != data for p, data in protected_files.items())
+                            or any(item["question"] == question for item in decisions)):
+                        break
+                    waiting = time.perf_counter()
+                    event = channel.publish(
+                        task.id, phase, number, question,
+                        redact(declaration.get("resumo_alteracao", ""))[:self.config.max_envelope_text_chars],
+                        task.objective,
+                    )
+                    attempt_start += time.perf_counter() - waiting
+                    pending.append(event)
             except OriginalCheckoutChanged as error:
                 if agent_res is not None:
                     attempt = AttemptRecord(
@@ -1422,7 +1477,7 @@ class OrchestratorLoop:
                 artifacts = unexpected_artifacts(task, self.verifier, tree, changed)
                 if artifacts:
                     scope_errors.append("Arquivos temporários não solicitados: " + ", ".join(artifacts))
-                if review_paths and (changed != review_paths or candidate == before_call):
+                if review_paths and (self.verifier.changed_paths(before_call, candidate) != review_paths or not review_paths <= changed):
                     scope_errors.append("Revise somente o arquivo de aceite indicado.")
                 if protected_tests and changed & protected_tests:
                     scope_errors.append("Preserve os arquivos de aceite dos critérios anteriores.")
@@ -1902,14 +1957,24 @@ class OrchestratorLoop:
                         self._report(tr("A mesma falha persistiu após a investigação. Candidata preservada.",
                                         "The same failure persisted after investigation. Candidate preserved."))
                         return False
-                    if (generated_base and first_failure and (weak or failures[signature] == 3)
+                    cycling = (len(recent_failures) == 2 and recent_failures[0] == signature
+                               and recent_failures[1] != signature and failures[signature] == 2)
+                    recent_failures = [*recent_failures[-1:], signature]
+                    if (generated_base and first_failure and (weak or cycling or failures[signature] == 3)
                             and self.config.isolated
                             and first_failure.criterion_id in self._required_automated_criteria(task)
                             and sum(a.phase == "test_first" and a.task_id == task.id for a in attempts) < max_attempts):
                         test_tree = reused_test or tree
                         paths_to_review = self.verifier.changed_paths(generated_base, test_tree)
-                        if (paths_to_review.isdisjoint(candidate_paths)
-                                and all(path.startswith("tests/") for path in paths_to_review)
+                        generated_paths = paths_to_review
+                        if len(generated_paths) > 1:
+                            paths_to_review = {
+                                path for path in generated_paths
+                                if select_acceptance(self.repo_path, task.id, paths={path},
+                                                     trace_assertions=True).command == task.acceptance_cmd
+                            }
+                        if (generated_paths.isdisjoint(candidate_paths)
+                                and all(path.startswith("tests/") for path in generated_paths)
                                 and len(paths_to_review) == 1
                                 and not self.verifier.git_output("--literal-pathspecs", "ls-tree", "-r", "--name-only",
                                                                  generated_base, "--", *paths_to_review)):
@@ -1943,7 +2008,20 @@ class OrchestratorLoop:
                             preserved_implementation = evidence.tree
                             if check.passed or check.timed_out or check.failed_stage not in {"acceptance", "verify_suite"}:
                                 return check.passed
+                            if channel and attempt_num < max_attempts and check.failed_stage == "acceptance":
+                                failed = [c for c in check.criteria if c.status == "FAILED"]
+                                context = "\n".join(
+                                    f"[{c.criterion_id}] " + (", ".join(c.failed_cases) or c.output)
+                                    for c in failed
+                                )
+                                channel.publish(
+                                    task.id, phase, len(attempts) + 1,
+                                    tr("O aceite continua falhando após a revisão. Qual comportamento a implementação deve garantir?",
+                                       "Acceptance still fails after review. What behavior should the implementation guarantee?"),
+                                    redact(context or check.error)[:self.config.max_envelope_text_chars], task.objective,
+                                )
                             best = evidence
+                            recent_failures.clear()
                             failures.clear()
                             investigated_products.clear()
                             next_hint = ""

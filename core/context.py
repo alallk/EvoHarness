@@ -365,6 +365,11 @@ class ContextBuilder:
             'Optionally include resumo_alteracao (a short string) with the approach and inspected paths in backticks. '
             f'Text fields are abbreviated to {config.max_envelope_text_chars} characters for display.\n'
         )
+        from core.questions import current
+        if current.get() and not test_first and not diagnostic:
+            envelope += ("If a user decision is essential, ask before editing. Return informacao_insuficiente, "
+                         "arquivos_alterados=[], the question in hipotese_ou_duvida and context in resumo_alteracao. "
+                         "Never request secrets.\n")
         if len(rendered) + len(envelope) > config.max_context_chars:
             fallback = "Inspect relevant files in the workspace."
             available = config.max_context_chars - len(envelope) - len(rendered) + len(context_text)

@@ -29,7 +29,7 @@ function signed(active){
   $("workspace").hidden=!active;$("signin").hidden=active;$("exit").hidden=!active;
   if(!active){
     clearTimeout(tick);data=null;selected=null;$("account").textContent="";
-    $("details").replaceChildren();$("list").replaceChildren();$("modal").close();
+    $("questions").replaceChildren();$("details").replaceChildren();$("list").replaceChildren();$("modal").close();
     $("content").replaceChildren();submit=null;
   }
 }
@@ -189,6 +189,34 @@ async function preview(p,source){
     }
   },resume?t("Retomar","Resume"):t("Iniciar execução","Start run"));
 }
+function openQuestion(run,q){
+  const active=data?.runs.find(r=>r.id===run.id&&r.project===run.project);
+  if(!connected||!active?.questions?.some(item=>item.id===q.id))return;
+  selected=run.project;
+  render();
+  const label=el("label",t("Sua decisão","Your decision"));
+  const input=el("textarea");
+  input.id="decision";input.required=true;input.maxLength=2000;input.rows=5;
+  label.append(input);
+  const error=el("p",undefined,"bad");
+  error.setAttribute("role","alert");
+  dialog(run.project+" · "+q.task,[
+    el("small",q.phase+" · "+t("Tentativa ","Attempt ")+q.attempt+" · "+run.id.slice(0,8)),
+    el("h3",q.question),el("p",q.context),label,
+    el("p",t("Envie uma única resposta, sem senhas ou tokens. A próxima chamada do agente receberá sua decisão.",
+             "Send one answer without passwords or tokens. The next agent call will receive your decision.")),error
+  ],async()=>{
+    try{
+      await api("answer",{project:run.project,run:run.id,task:q.task,question:q.id,answer:input.value.trim(),confirm:true});
+      $("modal").close();
+      await refresh();
+    }catch(e){
+      error.textContent=t("Confira a resposta ou atualize a página. Outra sessão pode ter respondido.",
+                          "Check your answer or refresh. Another session may have answered.");
+    }
+  },t("Enviar decisão","Send decision"));
+  input.focus();
+}
 function showRuns(p){
   const history=el("div",undefined,"panel");
   history.append(el("h2",t("Execuções","Runs")));
@@ -216,6 +244,9 @@ function render(){
   $("account").textContent=data.user;
   $("connection").textContent=(connected?t("CONECTADO","CONNECTED"):t("SEM CONEXÃO","OFFLINE"))+" · CLI "+data.cli.version+" · "+data.time;
   $("count").textContent=projects.length;
+  $("questions").replaceChildren(...data.runs.flatMap(run=>(run.questions||[]).map(q=>
+    btn(run.project+" · "+q.task+t(" · Aguardando decisão →"," · Decision needed →"),()=>openQuestion(run,q),"question-alert"))));
+  $("questions").inert=!connected;
   $("list").replaceChildren(...projects.map(item=>btn(item.id,()=>{selected=item.id;render()},item===p?"selected":"")));
   const box=$("details");box.replaceChildren();
   if(!p){
@@ -246,6 +277,15 @@ async function refresh(){
     if(turn!==generation)return;
     if(data&&data.user===latest.user){
       for(const row of latest.runs){
+        for(const q of row.questions||[]){
+          if(data.runs.some(r=>r.questions?.some(old=>old.id===q.id)))continue;
+          if(latest.projects.find(p=>p.id===row.project)?.settings.notifications===false)continue;
+          const text=row.project+" · "+q.task+t(" · Aguardando decisão"," · Decision needed");
+          if("Notification" in window&&Notification.permission==="granted"){
+            const notice=new Notification("EvoHarness",{body:text,tag:q.id});
+            notice.onclick=()=>{window.focus();openQuestion(row,q)};
+          }
+        }
         if(row.ended&&data.runs.some(old=>old.id===row.id&&!old.ended)&&latest.projects.find(p=>p.id===row.project)?.settings.notifications!==false)
         {
           const text=row.project+" · "+row.status;

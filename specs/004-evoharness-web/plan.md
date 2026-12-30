@@ -8,7 +8,7 @@ A Web permite operar uma instalação local autorizada pelo navegador. Consulte 
 2. No backend, aceitar somente projetos e fontes aprovados localmente. O navegador escolhe identificadores. A CLI determina capacidades e ordem das tarefas.
 3. Serializar solicitações por máquina e associar eventos ao pedido. A interface usa HTML, CSS e JavaScript, consulta periódica e textos em português e inglês. A queda do navegador preserva o processo.
 4. Validar isolamento, expiração, reconexão, revogação e execução em ambiente de teste antes de qualquer exposição externa. Fazer cópias consistentes do banco e ensaiar recuperação.
-5. Adicionar notificações e integração com recursos disponíveis na CLI. Recursos sem contrato verificável ficam indisponíveis.
+5. Adicionar notificações e integração com recursos disponíveis na CLI. A T019 usa `questions:1`, um banco separado e a reserva da execução ativa. Recursos sem contrato verificável ficam indisponíveis.
 
 ## Verificação constitucional
 

@@ -88,3 +88,15 @@ Para ensaiar a restauração, copie o backup como `web.sqlite` em um diretório 
 Na raiz, instale `python -m pip install -r apps/web/requirements-test.txt`. Execute `python -m pytest tests -q` antes de `python -m pytest tests_web -q`. Os aceites de navegador usam Chrome e Brave instalados no Windows, Python, Node.js, Git e repositórios temporários. Um caso ignorado por falta de dependência continua sem evidência nessa máquina.
 
 Consulte as [tarefas](tasks.md) e o [contrato](contracts/v1.md) para avaliar o que está coberto.
+
+## Responder a uma dúvida
+
+Com a CLI `1.2.0` e a Web `0.2.0`, a execução pode aguardar uma decisão durante a implementação. Se a revisão automática do teste ainda deixar o aceite reprovado, a CLI também pode solicitar orientação para a próxima tentativa. O aviso **Aguardando decisão** fica no painel mesmo se as notificações do navegador estiverem desativadas.
+
+1. Abra o aviso. Confira o projeto, a tarefa, a etapa e a tentativa.
+2. Leia a pergunta e o contexto. Escreva uma orientação de até 2.000 caracteres sem credenciais.
+3. Selecione **Enviar decisão**. Apenas a primeira resposta é aceita. Se outra aba responder antes, atualize o painel.
+
+Você pode fechar a aba ou sair da conta. A CLI continua aguardando e mantém a reserva da execução. Ao entrar novamente, o aviso reaparece até a resposta ou a parada. Se o backend reiniciar, a dúvida permanece disponível. Uma resposta só permite prosseguir se a CLI ainda estiver ativa. Caso o processo tenha terminado, confira o diário e siga a [recuperação](#acompanhar-e-recuperar). O painel não inicia outro processo ao responder.
+
+Para um notificador adicional, inicie o backend com `python -m apps.web serve --question-hook '["python","C:/config/notificar.py"]'` e substitua o script por uma integração de confiança. Veja o [evento e o fluxo da CLI](../../docs/fluxo-de-execucao.md#dúvidas-de-implementação). Inclua o [arquivo de dúvidas](data-model.md#dúvidas-da-execução) na política de backup.

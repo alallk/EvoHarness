@@ -18,6 +18,10 @@ flowchart LR
     V -->|"Sim"| C["CLI local"]
     V -->|"Não"| D
     C -->|"Evidência filtrada"| W
+    C -->|"Pergunta de implementação"| Q["Banco de dúvidas"]
+    Q -->|"Pendência da conta e do projeto"| W
+    W -->|"Resposta única confirmada"| Q
+    Q -->|"Decisão para a próxima chamada"| C
 ```
 
 ## Decisões de produto propostas

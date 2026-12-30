@@ -134,6 +134,10 @@ def run_action(app, action, row):
             abort(409, description="dirty_worktree")
         except (ValueError, RuntimeError, OSError):
             abort(409, description="git_unavailable")
+    if "questions:1" in app.capabilities.get("capabilities", []):
+        args.extend(["--questions", app.config["QUESTIONS"], "--question-run", token])
+        if app.config.get("QUESTION_HOOK"):
+            args.extend(["--question-hook", app.config["QUESTION_HOOK"]])
     now = time.time()
     db.execute(
         "INSERT INTO runs(id,owner,project,source,started,status) VALUES(?,?,?,?,?,'running')",

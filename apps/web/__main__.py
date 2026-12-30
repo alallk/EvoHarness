@@ -9,6 +9,8 @@ from urllib.parse import urlsplit
 
 from cheroot.wsgi import Server
 
+from core.questions import parse_hook
+
 from .server import add_user, connect, create_app, grant, reset_password, revoke
 
 
@@ -38,6 +40,10 @@ def main():
                 "sources", type=Path, help="Catálogo JSON de fontes permitidas"
             )
     serve = sub.add_parser("serve")
+    serve.add_argument(
+        "--question-hook",
+        help="Notificador local adicional. Lista JSON de argumentos, evento v1 pela entrada padrão.",
+    )
     serve.add_argument("--port", type=int, help="Porta HTTP interna em 127.0.0.1")
     backup = sub.add_parser("backup")
     backup.add_argument("output", type=Path)
@@ -81,6 +87,11 @@ def main():
             ).rowcount:
                 p.error("Rodada indisponível para reconciliação.")
     else:
+        app.config["QUESTION_HOOK"] = getattr(args, "question_hook", None)
+        try:
+            parse_hook(app.config["QUESTION_HOOK"])
+        except ValueError as exc:
+            p.error(str(exc))
         url = urlsplit(args.origin)
         port = getattr(args, "port", None)
         if port is None:

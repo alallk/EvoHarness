@@ -12,6 +12,7 @@ from flask import abort, g
 
 from adapters.source import from_yaml
 from adapters.speckit_batch import plan_speckit_batch
+from core import questions as inbox_api
 from core.redaction import redact
 
 from .server import ID, authorize_path, digest
@@ -162,12 +163,43 @@ def project_action(app, action, row):
     key = row["id"]
     root = Path(row["path"])
     args = (g.actor, key)
+    if action == "answer":
+        confirmed()
+        if (
+            set(g.data) != {"project", "run", "question", "task", "answer", "confirm"}
+            or not all(
+                isinstance(g.data[k], str)
+                for k in ("run", "question", "task", "answer")
+            )
+            or not inbox_api.valid_answer(g.data["answer"])
+        ):
+            abort(400)
+        g.db.execute("ATTACH DATABASE ? AS inbox", (app.config["QUESTIONS"],))
+        g.db.execute("BEGIN IMMEDIATE")
+        if not g.db.execute(
+            "SELECT 1 FROM runs WHERE owner=? AND project=? AND id=? AND ended IS NULL AND status IN ('running','unknown')",
+            (*args, g.data["run"]),
+        ).fetchone() or not inbox_api.submit(
+            g.db,
+            g.data["run"],
+            inbox_api.project_key(root),
+            g.data["question"],
+            g.data["task"],
+            g.data["answer"],
+        ):
+            abort(409)
+        return {"answered": True}
     if action == "remove":
         confirmed()
         if g.db.execute(
             "SELECT 1 FROM runs WHERE owner=? AND project=? AND ended IS NULL", args
         ).fetchone():
             abort(409)
+        g.db.execute("ATTACH DATABASE ? AS inbox", (app.config["QUESTIONS"],))
+        g.db.execute(
+            "DELETE FROM inbox.questions_v1 WHERE run IN (SELECT id FROM runs WHERE owner=? AND project=?)",
+            args,
+        )
         for table in ("runs", "previews", "backups", "personal"):
             g.db.execute(f"DELETE FROM {table} WHERE owner=? AND project=?", args)
         g.db.execute("DELETE FROM projects WHERE owner=? AND id=?", args)

@@ -34,7 +34,7 @@ Use a [especificação de acesso remoto](spec.md) como contrato. As marcações 
 ## Fase 5 · Recursos complementares · P2
 
 - [x] T018 Implementar notificações internas após T012. Testar preferências e leitura por conta. Oferecer notificações do navegador mediante permissão, com alternativa interna e sem repetir eventos antigos.
-- [ ] T019 Integrar dúvidas bloqueantes após T018 e disponibilização do contrato da MEL-07. Responder pela Web uma única vez, preservar a pendência entre sessões e conferir o vínculo com a tarefa.
+- [x] T019 Integrar dúvidas bloqueantes após T018 e disponibilização do contrato da MEL-07. Responder pela Web uma única vez, preservar a pendência entre sessões e conferir o vínculo com a tarefa.
 - [x] T020 Implementar transferência e migração dos perfis após T008. Testar importação com prévia, preservação de personalizações, backup e recuperação sem exportar segredos.
 - [x] T021 Exibir diagnóstico e ajuda contextual após T016. Mostrar versões do backend e CLI, orientar a correção e verificar compatibilidade após atualização.
 - [x] T022 Implementar auditoria e aprendizado após T012 e disponibilidade dos contratos da CLI. Confirmar que propostas ficam pendentes até aprovação explícita e que a aplicação respeita a etapa autorizada.
@@ -52,7 +52,7 @@ Em 29/12/2026, 16 testes de aceite passaram em `tests_web/`. Para reproduzir, co
 | T015 e T016 | `test_operations.py` verificou auditoria, rejeição de HTTP remoto, origem HTTPS com proxy simulado e abertura de uma cópia recuperada com o serviço original ativo. A cópia preservou a conta e excluiu sessões. O guia documenta a reversão. |
 | T017 | **Parcial.** Chrome e Brave no Windows, duas contas, repositórios Git descartáveis em Python e Node e agentes determinísticos distintos passaram com a CLI instalada. A verificação atual simula o encaminhamento HTTPS na mesma máquina. Falta validar um segundo dispositivo pela rede externa com certificado da implantação. Publicação pendente. |
 | T018 | `test_features.py` cobre leitura por conta e preferências. O painel oferece notificações nativas mediante permissão. A primeira leitura da página não dispara avisos retroativos. |
-| T019 | **Dependência pendente.** A CLI não expõe o contrato de dúvidas da MEL-07. Nenhuma resposta é injetada em sessões do agente. |
+| T019 | **Concluída em 30/12/2026.** A CLI `1.2.0` anuncia `questions:1`. A Web `0.2.0` passou nos 28 testes. O Chrome abriu a tarefa pela notificação depois de recarregar a página. A integração confirmou o isolamento por conta, projeto e tarefa, uma resposta por dúvida, parada durante a espera e uma única tentativa até o aceite. |
 | T020 a T022 | `test_features.py` verifica migração, recuperação e isolamento de perfis, rejeição de campos estranhos, revisão e revogação de orientações. O diagnóstico exibe versões e capacidades, com recusa de contrato incompatível no início do serviço. |
 
 ### Revisão local de 30/12/2026
