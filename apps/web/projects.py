@@ -80,11 +80,17 @@ def source_plan(app, row, source):
     if kind in ("tasks-file", "speckit"):
         file = authorize_path(root, value)
         if not file.is_file():
-            abort(409)
+            abort(409, description="source_missing")
         evidence.append(file.read_bytes().hex())
         if kind == "speckit":
             batch = str(settings.get("batch", 1))
             args.extend(["--batch-size", batch])
+            try:
+                planned = plan_speckit_batch(file, int(batch), strict=True)
+            except ValueError:
+                abort(409, description="plan_invalid")
+            if not planned:
+                abort(409, description="plan_empty")
             output = invoke(
                 root,
                 "run",
@@ -97,13 +103,12 @@ def source_plan(app, row, source):
                 "--plan-only",
             )
             tasks = re.findall(r"(?m)^  \[([\w-]+)\]", output)
-            planned = plan_speckit_batch(file, int(batch), strict=True)
             if tasks != [t.id for t in planned]:
-                abort(409)
+                abort(409, description="plan_changed")
             items = [
                 {
                     "id": t.id,
-                    "title": redact(t.title)[:180],
+                    "title": redact(t.objective.splitlines()[0]),
                     "dependencies": t.dependencies,
                 }
                 for t in planned

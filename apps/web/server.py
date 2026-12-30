@@ -54,6 +54,19 @@ def add_user(app, name, password):
         )
 
 
+def reset_password(app, name, password):
+    if len(password) < 12:
+        raise ValueError("A senha precisa de pelo menos 12 caracteres.")
+    with connect(app) as db:
+        if not db.execute(
+            "UPDATE users SET password=? WHERE name=?",
+            (generate_password_hash(password), name),
+        ).rowcount:
+            raise ValueError("Conta inexistente.")
+        db.execute("DELETE FROM sessions WHERE owner=?", (name,))
+        db.execute("DELETE FROM previews WHERE owner=?", (name,))
+
+
 def authorize_path(root, relative):
     root = Path(root)
     path = root / relative
@@ -141,9 +154,14 @@ def create_app(database, origin):
 
     @app.before_request
     def validate():
-        if request.host_url.rstrip("/") != origin or (
-            local and request.remote_addr != "127.0.0.1"
-        ):
+        if request.remote_addr != "127.0.0.1":
+            abort(403)
+        scheme = request.scheme
+        if not local and scheme == "http":
+            if request.headers.get("X-Forwarded-Proto") != "https":
+                abort(403)
+            scheme = "https"
+        if f"{scheme}://{request.host}" != origin:
             abort(403)
         if not request.path.startswith("/v1/"):
             return
@@ -205,7 +223,16 @@ def create_app(database, origin):
     def error(exc):
         return jsonify(
             error=exc.description
-            if exc.description == "resume_unavailable"
+            if exc.description
+            in {
+                "resume_unavailable",
+                "plan_invalid",
+                "plan_empty",
+                "plan_changed",
+                "source_missing",
+                "dirty_worktree",
+                "git_unavailable",
+            }
             else exc.name
         ), exc.code
 
@@ -275,7 +302,7 @@ def create_app(database, origin):
             (g.actor,),
         ).fetchall()
         return jsonify(
-            backend="0.1.0",
+            backend="0.1.4",
             api=1,
             user=g.actor,
             projects=projects,

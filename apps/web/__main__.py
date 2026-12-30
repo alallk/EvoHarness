@@ -1,4 +1,4 @@
-"""Administração local e servidor HTTPS do EvoHarness Web."""
+"""Administração local e servidor HTTP local do EvoHarness Web."""
 
 import argparse
 import getpass
@@ -7,10 +7,18 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from cheroot.ssl.builtin import BuiltinSSLAdapter
 from cheroot.wsgi import Server
 
-from .server import add_user, connect, create_app, grant, revoke
+from .server import add_user, connect, create_app, grant, reset_password, revoke
+
+
+def read_password():
+    password = getpass.getpass("Senha (mínimo de 12 caracteres): ")
+    if len(password) < 12:
+        raise ValueError("A senha precisa de pelo menos 12 caracteres.")
+    if password != getpass.getpass("Repita a senha: "):
+        raise ValueError("As senhas não coincidem. Nenhuma alteração foi gravada.")
+    return password
 
 
 def main():
@@ -18,8 +26,8 @@ def main():
     p.add_argument("--home", type=Path, default=Path.home() / ".evoharness-web")
     p.add_argument("--origin", default="http://localhost:7443")
     sub = p.add_subparsers(dest="cmd")
-    user = sub.add_parser("user")
-    user.add_argument("name")
+    for command in ("user", "reset-password"):
+        sub.add_parser(command).add_argument("name")
     for name in ("grant", "revoke"):
         reg = sub.add_parser(name)
         reg.add_argument("user")
@@ -30,9 +38,7 @@ def main():
                 "sources", type=Path, help="Catálogo JSON de fontes permitidas"
             )
     serve = sub.add_parser("serve")
-    serve.add_argument("--bind", default="127.0.0.1")
-    serve.add_argument("--cert")
-    serve.add_argument("--key")
+    serve.add_argument("--port", type=int, help="Porta HTTP interna em 127.0.0.1")
     backup = sub.add_parser("backup")
     backup.add_argument("output", type=Path)
     clear = sub.add_parser("reconcile")
@@ -42,8 +48,12 @@ def main():
     root = args.home.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     app = create_app(root / "web.sqlite", args.origin)
-    if args.cmd == "user":
-        add_user(app, args.name, getpass.getpass("Senha (mínimo de 12 caracteres): "))
+    if args.cmd in ("user", "reset-password"):
+        action = add_user if args.cmd == "user" else reset_password
+        try:
+            action(app, args.name, read_password())
+        except ValueError as exc:
+            p.error(str(exc))
     elif args.cmd == "grant":
         grant(
             app,
@@ -71,29 +81,21 @@ def main():
             ).rowcount:
                 p.error("Rodada indisponível para reconciliação.")
     else:
-        bind = getattr(args, "bind", "127.0.0.1")
-        cert, key = getattr(args, "cert", None), getattr(args, "key", None)
         url = urlsplit(args.origin)
-        if url.scheme == "http":
-            if bind != "127.0.0.1" or cert or key:
-                p.error(
-                    "O modo de desenvolvimento somente aceita localhost sem certificado."
-                )
-            print(
-                "Desenvolvimento local. Use HTTPS com certificado para acesso remoto."
-            )
-        elif not (cert and key):
-            p.error("Informe --cert e --key para acesso remoto.")
+        port = getattr(args, "port", None)
+        if port is None:
+            port = (url.port or 80) if url.scheme == "http" else 7443
+        if not 1 <= port <= 65535 or (
+            url.scheme == "http" and port != (url.port or 80)
+        ):
+            p.error("Confira a porta interna e a origem local.")
         with connect(app) as db:
             if not db.execute("SELECT 1 FROM users").fetchone():
-                add_user(
-                    app,
-                    input("Primeiro usuário: ").strip(),
-                    getpass.getpass("Senha (mínimo de 12 caracteres): "),
-                )
-        server = Server((bind, url.port or 443), app, numthreads=8)
-        if cert:
-            server.ssl_adapter = BuiltinSSLAdapter(cert, key)
+                try:
+                    add_user(app, input("Primeiro usuário: ").strip(), read_password())
+                except ValueError as exc:
+                    p.error(str(exc))
+        server = Server(("127.0.0.1", port), app, numthreads=8)
         server.prepare()
         try:
             with connect(app) as db:

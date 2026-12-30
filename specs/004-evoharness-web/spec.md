@@ -6,11 +6,12 @@ As [tarefas da Web](tasks.md) substituem o planejamento visual das entregas [001
 
 ## Como funciona o acesso remoto
 
-Um único backend serve a interface e a API na mesma origem. Ele executa a CLI na própria máquina e mantém sessões e histórico em SQLite. O navegador usa HTTPS para acesso remoto. O desenvolvimento local também admite HTTP restrito a localhost. O operador autoriza projetos e fontes de tarefas localmente.
+Um único backend serve a interface e a API na mesma origem. Ele executa a CLI na própria máquina e mantém sessões e histórico em SQLite. O navegador usa HTTPS até o proxy reverso, que gerencia os certificados e encaminha HTTP ao backend local. O desenvolvimento local também admite HTTP restrito a localhost. O operador autoriza projetos e fontes de tarefas localmente.
 
 ```mermaid
 flowchart LR
-    B["Navegador"] -->|"HTTPS"| W["Backend único com interface e API"]
+    B["Navegador remoto"] -->|"HTTPS"| P["Proxy reverso externo"]
+    P -->|"HTTP em loopback"| W["Backend único com interface e API"]
     W --> A{"Sessão válida e projeto autorizado?"}
     A -->|"Não"| D["Negar e registrar"]
     A -->|"Sim"| V{"Operação permitida e confirmada?"}

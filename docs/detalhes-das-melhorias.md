@@ -615,6 +615,8 @@ O EvoHarness mantém a decisão de aprovação no orquestrador e reutiliza os ru
 
 ## MEL-15 · Orientar a recuperação de execuções na Web sem LLM
 
+**Revisada em 30/12/2026.** A Web verifica a árvore do Git ao confirmar uma execução nova. O caso `test_dirty_checkout_blocks_start_before_spawn` comprova que uma alteração após a prévia bloqueia o início e preserva o arquivo. Sem etapa registrada, o histórico orienta conferir o projeto. Veja o [registro da ocorrência](historico-de-problemas.md#execução-web-no-projeto-incorreto).
+
 **Implementada em 29/12/2026.** O painel consulta o último diário isolado do projeto e usa Git em modo de leitura. A simulação em `tests_web/test_recovery.py` confirmou os commits das tarefas T-001, T-002 e T-010, alterações locais no checklist, o critério aprovado e a cópia de T-011. Na fase `test_first` interrompida, a prévia de retomada foi recusada. Para uma execução parcial, o painel indicou que a CLI precisa confirmar a retomada e deixou de sugerir o registro do checklist. Depois de um commit manual, identificou a mudança de base. O diagnóstico não faz commits nem descarta arquivos.
 
 **Dependências e referências.** MEL-03.4 para acompanhamento. Usar estados e capacidades da CLI instalada, além da evidência local do Git e do diário.

@@ -470,3 +470,18 @@ A entrega 004 passou a prever acesso pelo navegador com autenticação pela inte
 **Auditoria e recuperação.** O primeiro teste encontrou o nome genérico `operation` no lugar da ação. O backend passou a registrar a operação autorizada ou recusada. Outro teste comprovou que o backup preservava sessões antigas. A cópia agora descarta sessões e prévias. Os testes de auditoria e restauração passaram. Consulte as [evidências da entrega 004](../specs/004-evoharness-web/tasks.md#evidências-e-pendências).
 
 **Diagnóstico da recuperação.** A primeira prévia aceitou uma fonte de retomada com diário `interrupted`, embora a CLI recusasse essa transição. Isso permitiria confirmar um pedido inviável. O caso `test_unavailable_resume` falhou antes da correção e passou com o retorno `resume_unavailable`. A [MEL-15](detalhes-das-melhorias.md#mel-15) passou a comparar o diário e a base Git em leitura antes de orientar o usuário.
+
+## Execução Web no projeto incorreto
+
+Em 30/12/2026, o banco local confirmou que a execução `29987208` de 29/12 às 23:59:40 usou o EvoHarness. O operador queria executar o Bomber, que ainda não tinha cadastro. A execução terminou em 0,40 s sem fase ou tentativa registrada. A CLI reproduziu o bloqueio por alterações locais na seleção da T017. A saída original foi descartada, portanto essa causa permanece uma hipótese para a execução histórica.
+
+O reset solicitado foi aplicado ao EvoHarness sem confirmar qual projeto o usuário pretendia alterar. Isso descartou 20 alterações pendentes, incluindo os testes e a documentação. A reconstrução recuperou os comportamentos descritos abaixo. O cadastro local separado do Bomber foi verificado com uma prévia que selecionou a T014. Nenhuma tarefa foi iniciada no Bomber.
+
+A Web `0.1.4` identifica o projeto na confirmação, verifica as alterações locais antes de criar a execução e evita sugerir retomada sem evidência de etapa. O teste com alteração após a prévia antes alcançou a criação do processo e agora confirma HTTP 409 sem execução nem perda de arquivo. A [MEL-15](detalhes-das-melhorias.md#mel-15) registra a orientação de recuperação.
+
+## 30/12/2026 · Reconstrução da entrega Web
+
+- **Conta.** O usuário relatou dificuldade para entrar. A versão restaurada aceitava uma única digitação e não oferecia redefinição local. A causa da falha de login não foi confirmada. A criação e a redefinição agora conferem duas entradas. `test_passwords.py` verificou divergência, troca, recusa da senha anterior e preservação da sessão de outra conta.
+- **Prévia.** A confirmação exibia opções e somente o ID. O navegador reproduziu a ausência da descrição, e o teste da API recebeu `Conflict` sem distinguir plano vazio de inválido. A interface agora apresenta projeto, fonte, descrição e ordem. Os testes confirmaram dependências, cancelamento sem início, títulos longos e recusa de uma prévia em outro projeto.
+- **Proxy.** O backend exigia os arquivos do certificado e recusava o HTTP encaminhado pelo proxy local. O teste recebeu HTTP 403 antes da correção. O novo modo valida a origem pública e o protocolo encaminhado. O operador controla o certificado fora da aplicação. A homologação externa continua pendente.
+- **Validação local.** Na primeira execução de `test_loopback_two_browsers`, o projeto temporário `alpha` terminou com estado de falha. O diário indicava `recording_evidence` e aceite aprovado. A causa não foi determinada. A repetição isolada e os 24 testes Web passaram. A ocorrência permanece em observação.

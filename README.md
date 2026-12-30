@@ -15,7 +15,7 @@ python -m pip install -r apps/web/requirements.txt
 python -m apps.web
 ```
 
-Um único backend serve a interface e a API. No primeiro início, crie a conta no terminal. Abra [o painel](http://localhost:7443) e siga o [guia de autorização de projetos](specs/004-evoharness-web/quickstart.md#autorizar-um-projeto). A execução dos projetos permanece com a CLI local. Para acesso remoto, consulte os requisitos de HTTPS e as limitações no guia.
+Um único backend serve a interface e a API. No primeiro início, crie a conta e confirme a senha no terminal. Para [redefinir a senha](specs/004-evoharness-web/quickstart.md#redefinir-a-senha), use `python -m apps.web reset-password NOME`. Abra [o painel](http://localhost:7443) e siga o [guia de autorização de projetos](specs/004-evoharness-web/quickstart.md#autorizar-um-projeto). A execução dos projetos permanece com a CLI local. Confira o nome do projeto e as tarefas antes de iniciar. Para acesso remoto, configure HTTPS no [Caddy ou Nginx](specs/004-evoharness-web/quickstart.md#acesso-por-proxy-reverso).
 
 ## Instalar ou atualizar
 

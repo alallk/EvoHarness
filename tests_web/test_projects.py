@@ -133,3 +133,39 @@ def test_unavailable_resume(app, tmp_path):
     result = post(login(app), "preview", project="ana", source="pending")
     assert result.status_code == 409
     assert result.json["error"] == "resume_unavailable"
+
+
+def test_preview_explains_empty_and_invalid_plan(app, tmp_path):
+    root = tmp_path / "ana"
+    spec = root / "tasks.md"
+    spec.write_text("- [x] T001 Done\n", encoding="utf8")
+    grant(app, "ana", "ana", root, {"plan": ["speckit", "tasks.md"]})
+    c = login(app)
+    for text, reason in (
+        ("- [x] T001 Done\n", "plan_empty"),
+        ("- [ ] T001 Pending\nT999 -> T001\n", "plan_invalid"),
+    ):
+        spec.write_text(text, encoding="utf8")
+        response = post(c, "preview", project="ana", source="plan")
+        assert response.status_code == 409
+        assert response.json == {"error": reason}
+
+
+def test_preview_keeps_project_and_full_title(app, tmp_path):
+    root = tmp_path / "ana"
+    title = "Ajustar o resultado " + "com detalhes " * 16 + "sem perder o final"
+    (root / "tasks.md").write_text(f"- [ ] T014 {title}\n", encoding="utf8")
+    grant(app, "ana", "ana", root, {"plan": ["speckit", "tasks.md"]})
+    c = login(app)
+    plan = post(c, "preview", project="ana", source="plan").json
+    assert plan["items"][0]["title"] == title
+    assert plan["tasks"] == ["T014"]
+    other = tmp_path / "other"
+    other.mkdir()
+    grant(app, "ana", "other", other, {"demo": ["task", "Other"]})
+    assert (
+        post(
+            c, "start", project="other", preview=plan["preview"], confirm=True
+        ).status_code
+        == 409
+    )

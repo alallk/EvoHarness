@@ -47,3 +47,10 @@ dialog::backdrop{background:#000a}
 #sheet>.bar{margin-top:26px}
 #toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#e2eee9;color:#13231c;border-radius:12px;padding:14px 22px;z-index:5}
 @media(max-width:750px){header{height:auto;min-height:66px;gap:6px}.logo{font-size:18px}.right{gap:3px}#account{display:none}main{margin:28px auto}#signin,.layout{grid-template-columns:1fr;gap:18px}.illustration svg{display:none}#login,.panel{padding:20px}aside{border-right:0;padding:0}nav{display:flex;overflow:auto}nav button{width:auto;white-space:nowrap}}
+
+.plan {overflow-wrap:anywhere;min-width:0}
+.plan ol {padding-left:1.5rem}
+.plan li {padding:.6rem 0}
+.plan li strong {display:block;margin-top:.5rem}
+.plan summary {cursor:pointer}
+.plan code {display:block;white-space:normal;margin:.75rem 0}

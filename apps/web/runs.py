@@ -10,6 +10,8 @@ from pathlib import Path
 
 from flask import abort, g
 
+from core.isolated import DirtyWorktreeError, original_state
+
 from .projects import confirmed, source_plan
 from .server import ID, authorize_path, connect
 
@@ -125,6 +127,13 @@ def run_action(app, action, row):
     if stamp != preview["stamp"]:
         abort(409)
     root = Path(row["path"])
+    if plan["kind"] != "resume" and (root / ".git").exists():
+        try:
+            original_state(root)
+        except DirtyWorktreeError:
+            abort(409, description="dirty_worktree")
+        except (ValueError, RuntimeError, OSError):
+            abort(409, description="git_unavailable")
     now = time.time()
     db.execute(
         "INSERT INTO runs(id,owner,project,source,started,status) VALUES(?,?,?,?,?,'running')",

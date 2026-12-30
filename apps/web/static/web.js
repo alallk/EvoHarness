@@ -36,8 +36,19 @@ function signed(active){
 async function api(route,body){
   const r=await fetch("/v1/"+route,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
   if(r.status===401)signed(false);
-  if(r.status===409&&(await r.json()).error==="resume_unavailable")
-    throw new Error(t("A CLI não admite retomar este estado. Preserve o trabalho e revise o diário local antes de uma nova execução.","This state cannot resume. Preserve changes and review the local journal before restarting."));
+  if(r.status===409){
+    const reason=(await r.json()).error;
+    const messages={
+      dirty_worktree:t("Execução bloqueada. Use git status no projeto e revise as alterações. Faça um commit ou use uma cópia limpa.","Run blocked. Check git status, review and commit changes or use a clean checkout."),
+      git_unavailable:t("Confira a raiz do projeto, a branch e o acesso ao Git no servidor.","Check the project root, branch and Git access on the server."),
+      resume_unavailable:t("A CLI não admite retomar este estado. Preserve o trabalho e revise o diário local.","Recovery unavailable. Preserve changes and review the local journal."),
+      source_missing:t("Arquivo de tarefas indisponível. Confira o caminho cadastrado.","Task file unavailable. Check the registered path."),
+      plan_empty:t("Nenhuma tarefa pendente nesta fonte.","No pending tasks in this source."),
+      plan_invalid:t("Confira os IDs, o formato e as dependências do checklist.","Check the task IDs, formatting and dependencies."),
+      plan_changed:t("A seleção da CLI divergiu do plano. Atualize a página e revise o lote.","CLI selection differs from the plan. Refresh and review the batch.")
+    };
+    if(messages[reason])throw new Error(messages[reason]);
+  }
   if(!r.ok)throw new Error(({
     401:t("Confira seu usuário e senha ou entre novamente.","Check your credentials or sign in again."),
     404:t("Nenhum registro disponível ou acesso revogado.","No record available or access revoked."),
@@ -140,10 +151,43 @@ function diagnostics(){
     el("p",data.cli.capabilities.join(" · ")),
     el("p",t("Verifique a autorização local, o caminho e o arquivo .harness/config.yaml. No modo Skill, use o agente no projeto.","Check local permissions, project path and .harness/config.yaml. In Skill mode use the agent inside the project."))]);
 }
+function sourceLabel(name,kind){
+  const label={speckit:"Spec Kit","tasks-file":t("Arquivo de tarefas","Task file"),task:t("Tarefa individual","Single task"),resume:t("Retomada","Resume")}[kind];
+  const normalize=s=>s.toLowerCase().replace(/[-_ ]/g,"");
+  return normalize(name)===normalize(label)?label:name+" · "+label;
+}
 async function preview(p,source){
   const plan=await api("preview",{project:p.id,source});
-  const order=plan.items.length?plan.items.map(item=>item.id+" "+item.title+(item.dependencies.length?" ← "+item.dependencies.join(", "):"")).join(" · ")+t(" · Parar na primeira falha"," · Stop on first failure"):plan.tasks.join(" → ");
-  confirmAction(p,t("Iniciar execução?","Start run?"),p.id+" · "+plan.source+" · --"+plan.kind+(plan.batch?" · --batch-size "+plan.batch:"")+" · --isolated · --non-interactive · "+plan.tasks.join(" → "),"start",{preview:plan.preview});
+  const card=el("section",undefined,"plan");
+  card.append(el("strong",t("Projeto ","Project ")+p.id),el("p",t("Fonte ","Source ")+sourceLabel(plan.source,plan.kind)));
+  const resume=plan.kind==="resume";
+  const count=plan.tasks.length;
+  card.append(el("h3",resume?t("Execução a retomar","Run to resume"):
+    count===1?t("1 tarefa","1 task"):count+t(" tarefas em ordem de execução"," tasks in execution order")));
+  const list=el("ol");
+  const items=plan.items.length?plan.items:plan.tasks.map(id=>({id}));
+  for(const item of items){
+    const row=el("li");
+    row.append(el("span",item.id,"badge"));
+    if(item.title)row.append(el("strong",item.title));
+    if(item.dependencies)row.append(el("p",item.dependencies.length?
+      t("Depende de ","Depends on ")+item.dependencies.join(", "):t("Sem dependências no lote","No dependencies in this batch")));
+    list.append(row);
+  }
+  card.append(list);
+  if(plan.kind==="speckit")card.append(el("p",t("Parar na primeira falha","Stop on first failure")));
+  const details=el("details");
+  details.append(el("summary",t("Detalhes da CLI","CLI details")),
+    el("code","--"+plan.kind+(plan.batch?" · --batch-size "+plan.batch:"")+" · --isolated · --non-interactive"));
+  card.append(details);
+  dialog(resume?t("Retomar execução?","Resume run?"):t("Iniciar execução?","Start run?"),[card],async()=>{
+    try{
+      await api("start",{project:p.id,preview:plan.preview,confirm:true});
+    }finally{
+      $("modal").close();
+      await refresh();
+    }
+  },resume?t("Retomar","Resume"):t("Iniciar execução","Start run"));
 }
 function showRuns(p){
   const history=el("div",undefined,"panel");
@@ -157,7 +201,8 @@ function showRuns(p){
     line.append(bar,el("p",[new Date(r.started*1000).toLocaleString(),r.task,r.phase,r.attempt?t("Tentativas ","Attempts ")+r.attempt:""].filter(Boolean).join(" · ")));
     if(r.status==="running")bar.append(btn(t("Parar","Stop"),()=>confirmAction(p,t("Solicitar parada?","Request stop?"),r.id,"stop",{run:r.id}),"danger"));
     if(r.status==="unknown")line.append(el("p",t("Confira o processo no servidor antes de reconciliar.","Check the server process before reconciling." )+" "+r.id));
-    if(["interrupted","failed"].includes(r.status))line.append(el("p",t("Consulte o diário local. A retomada exige uma fonte --resume autorizada e aceita pela CLI.","Check the local journal. Recovery requires an authorized --resume source accepted by the CLI.")));
+    if(r.status==="failed"&&!r.task&&!r.phase&&!r.attempt)line.append(el("p",t("A Web não registrou nenhuma etapa. Confira git status e a configuração do projeto antes de iniciar outra execução.","No phase recorded. Check git status and project settings before starting again.")));
+    else if(["interrupted","failed"].includes(r.status))line.append(el("p",t("Consulte o diário local. A retomada exige uma fonte --resume autorizada e aceita pela CLI.","Check the local journal. Recovery requires an authorized --resume source accepted by the CLI.")));
     if(r.ended&&!r.seen&&p.settings.notifications!==false)bar.append(btn(t("Marcar como lida","Mark read"),async()=>{
       await api("seen",{project:p.id,run:r.id});await refresh();
     },"quiet"));
@@ -179,7 +224,7 @@ function render(){
   selected=p.id;
   const card=el("div",undefined,"panel"),bar=el("div",undefined,"bar");
   bar.append(el("h2",p.id),el("span",(p.settings.mode||"cli").toUpperCase(),"badge"));card.append(bar);
-  const [wrap,source]=field(t("Fonte de tarefas","Task source"),Object.fromEntries(Object.entries(p.sources).map(([k,v])=>[k,k+" · --"+v])));
+  const [wrap,source]=field(t("Fonte de tarefas","Task source"),Object.fromEntries(Object.entries(p.sources).map(([k,v])=>[k,sourceLabel(k,v)])));
   source.id="source";if(Object.hasOwn(p.sources,prior))source.value=prior;
   const start=btn(t("Revisar execução →","Review run →"),()=>preview(p,source.value),"primary");
   start.disabled=!p.available||p.settings.mode==="skill"||data.runs.some(r=>!r.ended);

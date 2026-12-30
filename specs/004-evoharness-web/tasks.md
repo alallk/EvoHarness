@@ -28,7 +28,7 @@ Use a [especificação de acesso remoto](spec.md) como contrato. As marcações 
 ## Fase 4 · Validação antes de expor o serviço à internet · P0
 
 - [x] T015 Auditar ações após T014. Registrar ator, horário, recurso, ação e resultado sem credenciais, comandos brutos ou conteúdo privado. Testar revogação durante a consulta de eventos, repetição de pedidos e tentativas de alterar o projeto de destino.
-- [x] T016 Preparar implantação, atualização e recuperação após T015. Documentar certificados, proteção de credenciais, limites de requisição, backup e restauração. Ensaiar reversão em ambiente de teste sem interromper a CLI.
+- [x] T016 Preparar implantação, atualização e recuperação após T015. Documentar o HTTPS no proxy, proteção de credenciais, limites de requisição, backup e restauração. Ensaiar reversão em ambiente de teste sem interromper a CLI.
 - [ ] T017 Executar o aceite remoto após T016. Usar dois navegadores, duas contas, dois projetos de tecnologias distintas e agentes diferentes. Conferir isolamento, execução única, reconexão, parada e histórico contra a CLI. Registrar evidências e bloquear a publicação diante de acesso indevido ou operação duplicada.
 
 ## Fase 5 · Recursos complementares · P2
@@ -49,8 +49,12 @@ Em 29/12/2026, 16 testes de aceite passaram em `tests_web/`. Para reproduzir, co
 | T006 a T009 | `test_projects.py` cobre a raiz autorizada, link externo, projeto movido, remoção, modos, idiomas, revisão desatualizada e as três fontes. O plano respeitou a ordem das dependências e o novo tamanho de lote. A inicialização delega a `evoharness init`. |
 | T010 a T013 | `test_runs.py` e `test_browser.py`. Duas sessões da mesma conta recuperaram a mesma rodada. A repetição não iniciou outra CLI. O navegador preservou a última leitura quando ficou desconectado e recuperou o estado após a reconexão. |
 | T014 | O teste de parada real preservou o produto. A prévia recusa um registro interrompido. Em `test_recovery.py`, o painel separou o checklist local dos commits integrados e da candidata preservada. Detectou a mudança de base e evitou sugerir commit durante a possibilidade de retomada. |
-| T015 e T016 | `test_operations.py` verificou auditoria, rejeição de HTTP remoto, HTTPS com certificado de teste e abertura de uma cópia recuperada com o serviço original ativo. A cópia preservou a conta e excluiu sessões. O guia documenta a reversão. |
-| T017 | **Parcial.** Chrome e Brave no Windows, duas contas, repositórios Git descartáveis em Python e Node e agentes determinísticos distintos passaram com a CLI instalada. O teste HTTPS usou um cliente separado na mesma máquina. Falta validar um segundo dispositivo pela rede externa com certificado da implantação. Publicação pendente. |
+| T015 e T016 | `test_operations.py` verificou auditoria, rejeição de HTTP remoto, origem HTTPS com proxy simulado e abertura de uma cópia recuperada com o serviço original ativo. A cópia preservou a conta e excluiu sessões. O guia documenta a reversão. |
+| T017 | **Parcial.** Chrome e Brave no Windows, duas contas, repositórios Git descartáveis em Python e Node e agentes determinísticos distintos passaram com a CLI instalada. A verificação atual simula o encaminhamento HTTPS na mesma máquina. Falta validar um segundo dispositivo pela rede externa com certificado da implantação. Publicação pendente. |
 | T018 | `test_features.py` cobre leitura por conta e preferências. O painel oferece notificações nativas mediante permissão. A primeira leitura da página não dispara avisos retroativos. |
 | T019 | **Dependência pendente.** A CLI não expõe o contrato de dúvidas da MEL-07. Nenhuma resposta é injetada em sessões do agente. |
 | T020 a T022 | `test_features.py` verifica migração, recuperação e isolamento de perfis, rejeição de campos estranhos, revisão e revogação de orientações. O diagnóstico exibe versões e capacidades, com recusa de contrato incompatível no início do serviço. |
+
+### Revisão local de 30/12/2026
+
+A Web `0.1.4` passou nos 24 testes de `tests_web/`. A revisão de T003, T016 e da prévia inclui confirmação de senha, redefinição por conta, HTTP local atrás de proxy externo, seleção por projeto, descrições do Spec Kit e bloqueio por alterações locais. Veja o [histórico da reconstrução](../../docs/historico-de-problemas.md#execução-web-no-projeto-incorreto). O aceite externo da T017 permanece pendente.

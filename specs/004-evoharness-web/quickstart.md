@@ -14,6 +14,10 @@ python -m apps.web
 
 Se a CLI e os requisitos já estiverem instalados, basta `python -m apps.web`. O primeiro início pede usuário e senha com pelo menos 12 caracteres no terminal. Abra [o console local](http://localhost:7443) usando exatamente `localhost`. O modo de desenvolvimento atende apenas em `127.0.0.1`. O servidor precisa continuar rodando enquanto você usa o painel. A aba pode ser fechada.
 
+## Redefinir a senha
+
+Na máquina do servidor, execute `python -m apps.web reset-password NOME` na raiz do EvoHarness com o nome da conta. Use o mesmo `--home` do servidor antes do subcomando, se houver. Digite a senha de pelo menos 12 caracteres duas vezes. O terminal oculta a digitação. A criação da conta também exige a repetição. Senhas divergentes cancelam a operação. Após a troca, entre novamente. A Web invalida as sessões e prévias dessa conta.
+
 ## Autorizar um projeto
 
 No servidor, crie um arquivo `fontes.json` fora do repositório que será executado. Cada chave dá um nome a uma fonte previamente aprovada pelo operador. Inclua apenas entradas que existam no projeto. Por exemplo:
@@ -32,7 +36,11 @@ Uma entrada `resume` exige o identificador de 32 caracteres da execução local.
 python -m apps.web grant ana exemplo C:\projetos\exemplo C:\config\fontes.json
 ```
 
-Selecione **Atualizar**. Escolha o projeto, confira a configuração local e selecione **Revisar execução**. Verifique o lote antes de confirmar. A execução usa `--isolated --non-interactive`. Para `task` e `tasks-file`, confira se há comandos de aceite e agente configurados no projeto. O modo Skill mantém o início pela Web indisponível. A opção **Inicializar** chama `evoharness init` e pode criar arquivos no projeto. O navegador não permite editar comandos do agente.
+Selecione **Atualizar**. Escolha o projeto, confira a configuração local e selecione **Revisar execução**. Confira o nome do repositório autorizado, a fonte e as tarefas antes de confirmar. O projeto selecionado determina onde a CLI executa. Para trabalhar em outro repositório, cadastre um apelido próprio e selecione esse projeto. No Spec Kit, confira a ordem, a descrição e as dependências. Expanda **Detalhes da CLI** para revisar as opções.
+
+A prévia permite alterações locais. Se a confirmação bloquear a execução, use `git status` na raiz do projeto selecionado no servidor. Revise as alterações e faça commit do trabalho que deseja manter ou use uma cópia limpa autorizada. Gere outra prévia. Esse bloqueio ocorre antes do início e dispensa `--resume`.
+
+A execução usa `--isolated --non-interactive`. Para `task` e `tasks-file`, confira se há comandos de aceite e agente configurados no projeto. O modo Skill mantém o início pela Web indisponível. A opção **Inicializar** chama `evoharness init` e pode criar arquivos no projeto. O navegador não permite editar comandos do agente.
 
 Repita `grant` com o mesmo usuário e apelido para atualizar as fontes ou corrigir o caminho de um projeto movido. Para criar outra conta ou revogar o acesso ao projeto, execute:
 
@@ -53,15 +61,17 @@ python -m apps.web reconcile ID_WEB --confirmed-inactive
 
 Essa ação registra resultado sem confirmação. Não aprova tarefas, encerra processos ou altera o Git. Se o diário indicar `interrupted` em `test_first`, preserve a cópia de trabalho e revise o checklist antes de preparar nova execução. A CLI recusa a retomada direta nesse estado.
 
-## HTTPS e operação
+## Acesso por proxy reverso
 
-Para homologar o acesso remoto, configure DNS, um certificado válido para o nome utilizado, a cadeia e a chave no servidor. Somente o processo do backend precisa ler a chave. Use uma conta do sistema com acesso apenas aos repositórios confiáveis da instalação. A separação das contas da Web protege recursos da API. Agentes e comandos locais executam com os privilégios do processo do servidor. Não use esta versão para hospedar projetos mutuamente hostis.
-
-O exemplo abaixo inicia a mesma aplicação em uma interface de homologação. Substitua host, IP local, caminhos e porta. O domínio deve coincidir com a origem configurada. O modo remoto exige HTTPS. Não abra a porta na internet até concluir o aceite externo.
+Para acesso remoto, configure o domínio e o HTTPS no Caddy ou Nginx na mesma máquina. O proxy gerencia os certificados. Na raiz do EvoHarness, substitua o domínio pela origem pública exata e inicie o servidor HTTP interno.
 
 ```powershell
-python -m apps.web --origin https://evo.example.org:7443 serve --bind 192.0.2.10 --cert C:\tls\fullchain.pem --key C:\tls\privkey.pem
+python -m apps.web --origin https://evo.example.org serve --port 7443
 ```
+
+Encaminhe a página e a API para `http://127.0.0.1:7443`. Preserve o cabeçalho `Host` público e substitua `X-Forwarded-Proto` pelo protocolo da conexão externa. A Web exige o valor `https` na origem remota. Mantenha a porta interna em loopback. O backend recebe as conexões do proxy pelo mesmo endereço local, portanto o limite de tentativas de login é compartilhado. O aceite pela internet segue pendente.
+
+Use uma conta do sistema com acesso apenas aos repositórios confiáveis da instalação. Agentes e comandos locais executam com os privilégios do processo do servidor.
 
 As sessões expiram em oito horas. O backend limita o corpo de cada pedido a 16 KiB e recusa novas tentativas de login por cinco minutos depois de dez falhas do mesmo endereço. A prévia vale cinco minutos. Use uma instância por banco. A reserva de execução é local ao banco e não coordena processos iniciados fora da Web.
 

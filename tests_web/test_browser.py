@@ -192,3 +192,108 @@ def test_real_stop(app, tmp_path):
         time.sleep(0.1)
     assert run["status"] == "interrupted", run
     assert (root / "result.txt").read_text() == "old"
+
+
+def test_speckit_confirmation_in_browser(tmp_path):
+    import threading
+
+    from werkzeug.serving import make_server
+
+    chrome = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
+    if not chrome.is_file():
+        pytest.skip("Chrome necessário para o aceite da prévia")
+    root = tmp_path / "demo"
+    root.mkdir()
+    spec = root / "tasks.md"
+    title = (
+        "Revisar a integração e conferir o resultado em um segundo dispositivo remoto"
+    )
+    text = f"- [ ] T002 Segunda\n- [ ] T001 {title}\n\nT001 -> T002\n"
+    spec.write_text(text, encoding="utf8")
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        port = s.getsockname()[1]
+    origin = f"http://localhost:{port}"
+    app = create_app(tmp_path / "demo.db", origin)
+    password = secrets.token_hex(16)
+    add_user(app, "demo", password)
+    grant(app, "demo", "demo", root, {"sprint": ["speckit", "tasks.md"]})
+    server = make_server("127.0.0.1", port, app)
+    thread = threading.Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        with playwright.sync_playwright() as pw:
+            browser = pw.chromium.launch(executable_path=str(chrome))
+            page = browser.new_page(viewport={"width": 390, "height": 760})
+            page.set_default_timeout(6000)
+            starts = []
+            page.on(
+                "request",
+                lambda req: (
+                    starts.append(req) if req.url.endswith("/v1/start") else None
+                ),
+            )
+            page.goto(origin)
+            page.fill("[name=user]", "demo")
+            page.fill("[name=password]", password)
+            page.click("#login button")
+            page.wait_for_selector("#source")
+            for batch in (1, 2):
+                if batch == 2:
+                    assert page.request.post(
+                        origin + "/v1/profile",
+                        headers={"Origin": origin},
+                        data={
+                            "project": "demo",
+                            "scope": "local",
+                            "options": {"batch": 2},
+                            "confirm": True,
+                        },
+                    ).ok
+                page.click("#details .primary")
+                page.wait_for_selector("#modal[open]")
+                summary = page.locator("#content")
+                visible = summary.inner_text()
+                assert (
+                    title in visible and "T001" in visible and "Projeto demo" in visible
+                )
+                assert page.locator("#modal").evaluate(
+                    "e => e.scrollWidth <= e.clientWidth"
+                )
+                assert (
+                    "Parar na primeira falha" in visible and "--isolated" not in visible
+                )
+                if batch == 1:
+                    assert "T002" not in visible
+                else:
+                    assert (
+                        visible.index("T001") < visible.index("T002")
+                        and "Depende de T001" in visible
+                    )
+                summary.locator("summary").click()
+                for flag in (
+                    "--speckit",
+                    f"--batch-size {batch}",
+                    "--isolated",
+                    "--non-interactive",
+                ):
+                    assert flag in summary.inner_text()
+                page.click("#cancel")
+            assert not starts and spec.read_text(encoding="utf8") == text
+            browser.close()
+    finally:
+        server.shutdown()
+        thread.join()
+
+
+def test_dirty_checkout_blocks_start_before_spawn(app, tmp_path, monkeypatch):
+    root = tmp_path / "dirty"
+    fixture_project(root, False)
+    grant(app, "ana", "dirty", root, {"demo": ["task", "Update result"]})
+    c = login(app)
+    token = post(c, "preview", project="dirty", source="demo").json["preview"]
+    (root / "private.txt").write_text("keep")
+    monkeypatch.setattr("apps.web.runs.spawn", lambda *_: pytest.fail("spawn"))
+    result = post(c, "start", project="dirty", preview=token, confirm=True)
+    assert result.status_code == 409 and result.json == {"error": "dirty_worktree"}
+    assert not state(c).json["runs"] and (root / "private.txt").read_text() == "keep"

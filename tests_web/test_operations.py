@@ -1,5 +1,4 @@
 import socket
-import ssl
 import subprocess
 import sys
 import time
@@ -7,7 +6,6 @@ import urllib.request
 
 import pytest
 from test_service import ORIGIN, login, post, state
-from werkzeug.serving import make_ssl_devcert
 
 from apps.web.server import connect, create_app, revoke
 
@@ -46,7 +44,26 @@ def test_secure_transport_and_backup(tmp_path, app):
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
     url = f"https://localhost:{port}"
-    cert, key = make_ssl_devcert(str(tmp_path / "local"), host="localhost")
+    remote = create_app(tmp_path / "proxy", url)
+    headers = {"X-Forwarded-Proto": "https", "Host": f"localhost:{port}"}
+    internal = f"http://127.0.0.1:{port}"
+    client = remote.test_client()
+    assert client.get("/", base_url=internal, headers=headers).status_code == 200
+    assert (
+        client.get(
+            "/",
+            base_url=internal,
+            headers=headers,
+            environ_base={"REMOTE_ADDR": "192.0.2.1"},
+        ).status_code
+        == 403
+    )
+    assert (
+        client.get(
+            "/", base_url=internal, headers={"Host": headers["Host"]}
+        ).status_code
+        == 403
+    )
     assert state(login(app)).status_code == 200
     backup = tmp_path / "web.sqlite"
     backup.write_bytes((tmp_path / "test.db").read_bytes())
@@ -59,13 +76,13 @@ def test_secure_transport_and_backup(tmp_path, app):
         "--origin",
         url,
     ]
-    server = subprocess.Popen([*prefix, "serve", "--cert", cert, "--key", key])
+    server = subprocess.Popen([*prefix, "serve", "--port", str(port)])
     try:
-        ctx = ssl.create_default_context(cafile=cert)
+        req = urllib.request.Request(internal, headers=headers)
         for _ in range(80):
             assert server.poll() is None
             try:
-                with urllib.request.urlopen(url, context=ctx, timeout=2) as response:
+                with urllib.request.urlopen(req, timeout=2) as response:
                     assert b"EvoHarness" in response.read()
                     break
             except ConnectionError:
@@ -87,3 +104,26 @@ def test_secure_transport_and_backup(tmp_path, app):
     finally:
         server.terminate()
         server.wait(timeout=10)
+
+
+def test_proxy_login_enforces_origin_and_secure_cookie(app):
+    internal = "http://localhost:7443"
+    c = app.test_client()
+    credentials = {"user": "ana", "password": "example password 123"}
+    headers = {"Origin": ORIGIN, "X-Forwarded-Proto": "https"}
+    r = c.post("/v1/login", json=credentials, base_url=internal, headers=headers)
+    assert r.status_code == 200 and "Secure" in r.headers["Set-Cookie"]
+    for key, value in (
+        ("Origin", "https://wrong.example"),
+        ("X-Forwarded-Proto", "http"),
+        ("X-Forwarded-Proto", "https,http"),
+    ):
+        assert (
+            c.post(
+                "/v1/login",
+                json=credentials,
+                base_url=internal,
+                headers={**headers, key: value},
+            ).status_code
+            == 403
+        )
