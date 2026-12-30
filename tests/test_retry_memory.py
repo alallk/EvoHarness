@@ -183,3 +183,16 @@ def test_agent_transcript_cannot_claim_a_valid_observation(tmp_path):
     mem.record(AttemptRecord(1, False, "agent", agent_exit_code=1),
                '{"resumo_alteracao":"unverified transcript fragment"}')
     assert "unverified transcript fragment" not in mem.prepare("next")
+
+
+def test_progressive_recovery_uses_only_matching_failures(tmp_path):
+    from core.retry_memory import RetryMemory
+    memory = RetryMemory(tmp_path, Task("T01","Title","Goal"), "implementation",
+                         RunConfig(progressive_recovery=True))
+    for index, action in enumerate(("baseline","diagnose","narrow","replan","diagnose")):
+        prompt = memory.prepare("Task\nContract")
+        assert memory.trace["recovery"] == action
+        if index:
+            assert "Recovery" in prompt
+        memory.record(AttemptRecord(index+1,False,"acceptance" if index<3 else "fast_check","failure",1))
+    assert memory.prepare("x"*memory.config.max_context_chars) == "x"*memory.config.max_context_chars

@@ -72,6 +72,8 @@ class RetryMemory:
         self.phase = phase
         self.config = config
         self.history = []
+        self.repeat = 0
+        self.last_failure = None
         self.trace = {}
         self.discarded = {}
 
@@ -104,6 +106,18 @@ class RetryMemory:
                 continue
             block = candidate
             trace["included"].append(number)
+        if self.config.progressive_recovery and self.phase == "implementation":
+            trace["recovery"] = "baseline"
+            if self.repeat and self.history and self.history[0][0] in trace["included"]:
+                action, instruction = [
+                    ("diagnose", "Identify the failing check and reproduce its cause."),
+                    ("narrow", "Focus on the first failing criterion. Preserve passing behavior."),
+                    ("replan", "Reconsider the previous approach. Choose a different minimal plan within the same scope."),
+                ][min(self.repeat, 3) - 1]
+                hint = f"\nRecovery ({action}): {instruction} Do not change tests.\n"
+                if len(hint) + len(block) <= remaining:
+                    block = hint + block
+                    trace["recovery"] = action
         trace["chars"] = len(block)
         if not block:
             return prompt
@@ -116,6 +130,11 @@ class RetryMemory:
         if attempt.passed:
             return
         stage = attempt.stage_failed
+        if self.config.progressive_recovery:
+            failures = tuple((c.criterion_id, tuple(c.failed_cases)) for c in attempt.criteria_results if c.status == "FAILED")
+            key = (stage, failures or failure_identity(attempt.error_output) or attempt.error_output.strip())
+            self.repeat = self.repeat + 1 if key == self.last_failure else 1
+            self.last_failure = key
         note = {"stage": stage, "next_step": _NEXT.get(stage, "Recheck the latest diagnostic before retrying.")}
         if stage in {"verify_suite", "fast_check"}:
             messages = runner_diagnostics(attempt.error_output)

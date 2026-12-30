@@ -675,6 +675,8 @@ Avaliar como selecionar evidências adequadas para configuração, documentaçã
 
 ## MEL-19 · Avaliar recuperação progressiva de falhas repetidas
 
+**30/12/2026 · Parcial.** Acrescente `--progressive-recovery` a `evoharness run` para orientar o agente em falhas recorrentes da implementação. O padrão mantém as retentativas atuais. A opção destaca a falha, restringe o foco e pede outro plano dentro do orçamento existente. `test_progressive_recovery_uses_only_matching_failures` verificou a sequência e a troca de falha.
+
 **Dependências e referências.** Comparar com retentativas atuais e com MEL-16.
 
 Experimentar uma sequência de correções quando o mesmo erro persistir. Primeiro destacar a falha, depois reduzir o escopo e por fim rever o plano se houver orçamento. Preservar aceites aprovados e candidatas válidas da MEL-16. Comparar taxa de recuperação e custo por tarefa concluída com o fluxo atual, respeitando o limite de tentativas. A [MEL-22](#mel-22) interrompe ciclos confirmados apenas no planejamento. Comparar os resultados antes de estender a estratégia a outras etapas.

@@ -125,6 +125,7 @@ class RunConfig:
     max_agent_restarts: int = 1
     max_internal_tasks: int = 3
     max_envelope_text_chars: int = 500
+    progressive_recovery: bool = False
     reuse_candidate: bool = True
     decompose: bool = False
     investigate_acceptance: bool = False

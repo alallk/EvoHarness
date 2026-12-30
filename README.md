@@ -538,3 +538,7 @@ Use `--fast-check` para lint ou compilação rápida e `--verify-suite` para acr
 | `evoharness clean --apply` | Remove os arquivos listados pela limpeza, como logs antigos e temporários. |
 | `evoharness clean --keep-runs 0 --apply` | Remove os logs arquivados e preserva o último log. |
 | `evoharness --help` | Lista os subcomandos. Use `evoharness run --help` ou a opção `--help` no subcomando desejado para ver seus parâmetros. |
+
+### Recuperação progressiva
+
+Acrescente `--progressive-recovery` a `evoharness run` para orientar o agente em falhas recorrentes da implementação. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).

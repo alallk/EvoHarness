@@ -1058,3 +1058,7 @@ flowchart TD
 Na versão `1.2.1`, o EvoHarness também procura alternância entre falhas de aceite. A sequência A, B, A pode antecipar a investigação da terceira ocorrência de A. Se houver vários arquivos gerados em `tests/`, o adaptador deve identificar um único arquivo que reproduza o comando de aceite. A revisão só pode alterar esse teste novo. Se a revalidação ainda falhar no aceite e houver outra tentativa disponível, o canal de dúvidas ativo solicita orientação para essa tentativa. A resposta não muda o comando de aceite.
 
 O agente usa o envelope existente com `status_proposto` igual a `informacao_insuficiente`, `arquivos_alterados` vazio, pergunta em `hipotese_ou_duvida` e contexto curto em `resumo_alteracao`. Uma pergunta idêntica repetida após a resposta na mesma tentativa volta ao tratamento de bloqueio. Uma pergunta nova pode exigir outra decisão. O EvoHarness conserva o limite de contexto e valida o estado do projeto antes de voltar ao agente.
+
+## Recuperação progressiva
+
+Acrescente `--progressive-recovery` a `evoharness run` para orientar o agente em falhas recorrentes da implementação. O padrão mantém as retentativas atuais. A opção destaca a falha, restringe o foco e pede outro plano dentro do orçamento existente. `test_progressive_recovery_uses_only_matching_failures` verificou a sequência e a troca de falha.
