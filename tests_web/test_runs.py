@@ -163,3 +163,20 @@ def test_journal_events(app, tmp_path, monkeypatch):
     assert run["events"] == state(login(app)).json["runs"][0]["events"]
     assert "SECRET" not in str(run)
     assert state(login(app, "leo")).json["runs"] == []
+
+
+def test_run_guidance():
+    from apps.web.runs import guidance
+
+    run = dict(status="failed", task="", events=[], questions=[])
+    assert guidance(run) == "missing"
+    run["task"] = "T009"
+    for result in ("agent_timeout", "validation_timeout", "acceptance"):
+        run["events"] = [dict(result=result)]
+        assert guidance(run) == result
+    run["status"] = "interrupted"
+    assert guidance(run) == "interrupted"
+    run.update(status="running", questions=[{}])
+    assert guidance(run) == "waiting"
+    run.update(questions=[])
+    assert guidance(run) == "running"

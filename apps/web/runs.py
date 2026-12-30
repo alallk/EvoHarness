@@ -223,3 +223,17 @@ def run_action(app, action, row):
         target=watch, args=(app, process, root, token, now), daemon=True
     ).start()
     return {"run": token}
+
+
+def guidance(run):
+    if run["questions"]:
+        return "waiting"
+    if run["status"] != "failed":
+        return run["status"]
+    if not run["task"]:
+        return "missing"
+    if run["events"]:
+        last = run["events"][-1]["result"]
+        if last in ("agent_timeout", "validation_timeout", "acceptance"):
+            return last
+    return "failed"

@@ -212,10 +212,12 @@ async function preview(p,source,options={}){
   dialog(resume?t("Retomar execução?","Resume run?"):t("Iniciar execução?","Start run?"),[card],async()=>{
     try{
       await api("start",{project:p.id,preview:plan.preview,confirm:true});
-    }finally{
-      $("modal").close();
-      await refresh();
+    }catch(e){
+      dialog(t("Não foi possível confirmar o início","Could not confirm start"),[el("p",e.message)]);
+      return;
     }
+    $("modal").close();
+    await refresh();
   },resume?t("Retomar","Resume"):t("Iniciar execução","Start run"));
 }
 function openQuestion(run,q){
@@ -280,8 +282,21 @@ function showRuns(p){
     line.append(bar,el("p",[new Date(r.started*1000).toLocaleString(),r.task,r.phase,r.attempt?t("Tentativas ","Attempts ")+r.attempt:""].filter(Boolean).join(" · ")));
     if(r.status==="running")bar.append(btn(t("Parar","Stop"),()=>confirmAction(p,t("Solicitar parada?","Request stop?"),r.id,"stop",{run:r.id}),"danger"));
     if(r.status==="unknown")line.append(el("p",t("Confira o processo no servidor antes de reconciliar.","Check the server process before reconciling." )+" "+r.id));
-    if(r.status==="failed"&&!r.task&&!r.phase&&!r.attempt)line.append(el("p",t("A Web não registrou nenhuma etapa. Confira git status e a configuração do projeto antes de iniciar outra execução.","No phase recorded. Check git status and project settings before starting again.")));
-    else if(["interrupted","failed"].includes(r.status))line.append(el("p",t("Consulte o diário local. A retomada exige uma fonte --resume autorizada e aceita pela CLI.","Check the local journal. Recovery requires an authorized --resume source accepted by the CLI.")));
+    const hints={
+      missing:t("A Web não registrou nenhuma etapa. Confira git status e a configuração do projeto antes de iniciar outra execução.","No phase recorded. Check git status and project settings before starting again."),
+      waiting:t("Aguardando sua resposta. Abra a pergunta pendente.","Waiting for your answer. Open the pending question."),
+      stopping:t("Parada solicitada. Aguarde a confirmação da CLI.","Stop requested. Wait for CLI confirmation."),
+      interrupted:t("A CLI confirmou a interrupção. Confira o que foi integrado antes de reiniciar.","CLI confirmed interruption. Check integrated changes before restarting."),
+      acceptance:t("Última tentativa registrada com falha no teste de aceite. Confira o critério e reproduza o teste no servidor.","Last recorded attempt failed acceptance. Check the criterion and rerun the test on the server."),
+      agent_timeout:t("O agente excedeu o tempo na última tentativa registrada. Confira a disponibilidade do agente e o tamanho da tarefa.","Agent timed out on the last recorded attempt. Check availability and task size."),
+      validation_timeout:t("A validação excedeu o tempo na última tentativa registrada. Verifique o comando de teste no servidor.","Validation timed out on the last recorded attempt. Check the test command on the server."),
+      failed:t("A CLI indicou falha. Consulte o diário local para confirmar a causa.","CLI reported failure. Check the local journal for the cause.")
+    };
+    if(hints[r.guidance])line.append(el("p",hints[r.guidance]));
+    if(["failed","interrupted"].includes(r.status)){
+      line.append(el("small",t("Compare o último diário do projeto com esta execução para conferir commits e cópias preservadas.","Compare the latest project journal with this run to verify commits and preserved copies.")),
+        btn(t("Ver último diário","View latest journal"),()=>recovery(p),"quiet"));
+    }
     if(r.ended&&!r.seen&&p.settings.notifications!==false)bar.append(btn(t("Marcar como lida","Mark read"),async()=>{
       await api("seen",{project:p.id,run:r.id});await refresh();
     },"quiet"));

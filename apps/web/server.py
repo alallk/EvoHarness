@@ -376,6 +376,10 @@ def create_app(database, origin, *, bind=None):
                 )
                 for r in runs
             ]
+        from .runs import guidance
+
+        for run in history:
+            run["guidance"] = guidance(run)
         return jsonify(
             backend=package_version(),
             api=1,
