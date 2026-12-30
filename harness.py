@@ -440,6 +440,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     config = _build_run_config(args, repo, file_cfg)
     config.progressive_recovery = args.progressive_recovery
     config.related_context = args.related_context
+    config.prompt_format = args.prompt_format
     config.reuse_candidate = args.reuse_candidate
     if config.isolated:
         if not config.auto_commit:
@@ -715,6 +716,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     run_parser.add_argument("--progressive-recovery", action="store_true", help="Orienta diagnóstico, foco e revisão do plano nas falhas repetidas. Desativado por padrão.")
     run_parser.add_argument("--related-context", action="store_true", help="Usa pistas locais de tarefas semelhantes com revisões compatíveis.")
+    run_parser.add_argument("--prompt-format", choices=("standard","compact"), default="standard", help="Usa o modelo padrão ou compacto de prompt. Mantém critérios e validação.")
     audit_parser = subparsers.add_parser(
         "audit",
         help="Audita .harness/run_log.json e propõe melhorias.",

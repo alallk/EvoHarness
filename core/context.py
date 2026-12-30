@@ -36,6 +36,7 @@ class ContextBuilder:
     def __init__(self, repo_path: Path, template_path: Path | None = None):
         self.repo_path = Path(repo_path)
         default_template = Path(__file__).resolve().parent / "assets" / "prompts" / "worker.md"
+        self.use_default_template = template_path is None
         self.template_path = Path(template_path) if template_path else default_template
 
     def _read_repo_file(self, relative_path: str) -> str | None:
@@ -201,7 +202,10 @@ class ContextBuilder:
         <param name="previous_error">Log sanitizado de erro da tentativa anterior, se houver.</param>
         <returns>Prompt final pronto para envio ao agente CLI.</returns>
         """
-        template = self.template_path.read_text(encoding="utf-8")
+        template_path = self.template_path
+        if config.prompt_format == "compact" and self.use_default_template:
+            template_path = template_path.with_name("worker_compact.md")
+        template = template_path.read_text(encoding="utf-8")
         environment = (
             "Windows environment. Use the agent's read and edit tools. "
             "In PowerShell, use Get-ChildItem, Get-Content -Encoding utf8 "

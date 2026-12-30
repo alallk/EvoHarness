@@ -1066,3 +1066,7 @@ Acrescente `--progressive-recovery` a `evoharness run` para orientar o agente em
 ## Pistas entre tarefas
 
 Use `--related-context` em `evoharness run` para comparar até 30 rodadas locais da implementação. O EvoHarness compara termos do objetivo e exige compatibilidade de contexto, regras, critérios explícitos e comandos. Verifica as revisões das referências e registra a origem ou o descarte em `retry_memory`. A opção fica desativada por padrão. `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando.
+
+## Formato compacto do prompt
+
+Use `evoharness run --prompt-format compact` com a fonte escolhida para reduzir o texto fixo das etapas de execução. O padrão `standard` preserva o formato anterior. Templates personalizados permanecem intactos. `test_compact_preserves_contract_and_custom_template` conferiu os critérios e uma medição local da mesma tarefa passou de 2.004 para 1.662 caracteres.

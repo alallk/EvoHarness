@@ -217,3 +217,20 @@ def test_related_hints_only_from_matching_project_context(tmp_path):
     (tmp_path/"api.py").write_text("v1")
     next_task.acceptance_cmd="changed"
     assert "run-1" not in use()
+
+
+def test_compact_preserves_contract_and_custom_template(tmp_path):
+    from core.context import ContextBuilder
+    from core.models import AcceptanceCriterion
+    task=Task("T01","Title","Goal",criteria=[AcceptanceCriterion("C01","Required result","check")],constraints=["Only here"])
+    cfg=RunConfig(isolated=True)
+    builder=ContextBuilder(tmp_path)
+    standard=builder.build(task,cfg,previous_error="Previous failure")
+    cfg.prompt_format="compact"
+    compact=builder.build(task,cfg,previous_error="Previous failure")
+    assert len(compact)<len(standard)
+    for field in ["Goal","C01","Required result","Only here","Previous failure","status_proposto","T01"]:
+        assert field in compact
+    template=tmp_path/"mine.md"
+    template.write_text("custom {objective}")
+    assert ContextBuilder(tmp_path,template).build(task,cfg).startswith("custom Goal")

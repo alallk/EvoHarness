@@ -127,6 +127,7 @@ class RunConfig:
     max_envelope_text_chars: int = 500
     progressive_recovery: bool = False
     related_context: bool = False
+    prompt_format: str = "standard"
     reuse_candidate: bool = True
     decompose: bool = False
     investigate_acceptance: bool = False

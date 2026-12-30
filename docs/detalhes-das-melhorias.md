@@ -482,6 +482,8 @@ A MEL-11 estende esse fluxo para tarefas cujos critérios ainda exigem mais de u
 
 ## MEL-11 · Decompor tarefas e avaliar um protocolo compacto para modelos pequenos
 
+**30/12/2026 · Parcial.** Use `evoharness run --prompt-format compact` com a fonte escolhida para reduzir o texto fixo das etapas de execução. O padrão `standard` preserva o formato anterior. Templates personalizados permanecem intactos. `test_compact_preserves_contract_and_custom_template` conferiu os critérios e uma medição local da mesma tarefa passou de 2.004 para 1.662 caracteres.
+
 **Dependências e referências.** Planejamento no TDD isolado e retomada cobertos por `tests/test_decomposition.py` e `test_planned_units_preserve_source_and_require_all_acceptances`. Faltam comparar formatos, custo e resultados com modelos locais. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto.
 
 **Objetivo.** Ajudar modelos pequenos a executar uma etapa simples por chamada, com contexto suficiente para implementar e verificar o comportamento pedido. A proposta investiga um protocolo próprio com semântica independente do modelo e estratégias de serialização intercambiáveis.

@@ -546,3 +546,7 @@ Acrescente `--progressive-recovery` a `evoharness run` para orientar o agente em
 ### Pistas entre tarefas
 
 Use `--related-context` em `evoharness run` para comparar até 30 rodadas locais da implementação. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).
+
+### Formato compacto do prompt
+
+Use `evoharness run --prompt-format compact` com a fonte escolhida para reduzir o texto fixo das etapas de execução. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).
