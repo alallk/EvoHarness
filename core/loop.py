@@ -1221,6 +1221,8 @@ class OrchestratorLoop:
         max_attempts = 1 if diagnostic and not self.config.isolated else max(1, self.config.max_retries)
         phase = "diagnostic" if diagnostic else "test_first" if test_first else "implementation"
         memory = RetryMemory(self.repo_path, validation_task, phase, self.config)
+        if self.config.related_context and phase == "implementation":
+            memory.related = self.learning.history()[-30:]
         recovered = self.previous_feedback.pop((task.id, phase), "")
         stage_label = {
             "diagnostic": tr("Diagnosticando aceite", "Diagnosing acceptance"),

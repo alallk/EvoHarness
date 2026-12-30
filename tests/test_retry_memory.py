@@ -196,3 +196,24 @@ def test_progressive_recovery_uses_only_matching_failures(tmp_path):
             assert "Recovery" in prompt
         memory.record(AttemptRecord(index+1,False,"acceptance" if index<3 else "fast_check","failure",1))
     assert memory.prepare("x"*memory.config.max_context_chars) == "x"*memory.config.max_context_chars
+
+
+def test_related_hints_only_from_matching_project_context(tmp_path):
+    from core.retry_memory import RetryMemory
+    (tmp_path/"api.py").write_text("v1")
+    cfg=RunConfig(related_context=True)
+    first=Task("T01","A","Publish account details for customer",context_files=["api.py"])
+    m=RetryMemory(tmp_path,first,"implementation",cfg)
+    m.prepare("Task")
+    history=[{"run_id":"run-1","results":[{"task_id":"T01","attempts":[{"phase":"implementation","retry_memory":m.trace}]}]}]
+    next_task=Task("T02","B","Publish account details for users",context_files=["api.py"])
+    def use():
+        other=RetryMemory(tmp_path,next_task,"implementation",cfg)
+        other.related=history
+        return other.prepare("Task")
+    assert "run-1" in use()
+    (tmp_path/"api.py").write_text("v2")
+    assert "run-1" not in use()
+    (tmp_path/"api.py").write_text("v1")
+    next_task.acceptance_cmd="changed"
+    assert "run-1" not in use()

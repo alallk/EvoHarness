@@ -1062,3 +1062,7 @@ O agente usa o envelope existente com `status_proposto` igual a `informacao_insu
 ## Recuperação progressiva
 
 Acrescente `--progressive-recovery` a `evoharness run` para orientar o agente em falhas recorrentes da implementação. O padrão mantém as retentativas atuais. A opção destaca a falha, restringe o foco e pede outro plano dentro do orçamento existente. `test_progressive_recovery_uses_only_matching_failures` verificou a sequência e a troca de falha.
+
+## Pistas entre tarefas
+
+Use `--related-context` em `evoharness run` para comparar até 30 rodadas locais da implementação. O EvoHarness compara termos do objetivo e exige compatibilidade de contexto, regras, critérios explícitos e comandos. Verifica as revisões das referências e registra a origem ou o descarte em `retry_memory`. A opção fica desativada por padrão. `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando.

@@ -273,6 +273,8 @@ Os segredos ficam em texto plano no YAML local, conforme a especificação. A in
 
 ## MEL-04 · Melhorar a memória e a seleção de contexto reutilizável por tarefa
 
+**30/12/2026 · Parcial.** Use `--related-context` em `evoharness run` para comparar até 30 rodadas locais da implementação. O EvoHarness compara termos do objetivo e exige compatibilidade de contexto, regras, critérios explícitos e comandos. Verifica as revisões das referências e registra a origem ou o descarte em `retry_memory`. A opção fica desativada por padrão. `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando.
+
 **Dependências e referências.** Histórico atual para a primeira versão. MEL-01 e MEL-02 apoiam a comparação dos resultados.
 
 **Implementado.** Uma nova rodada isolada da mesma tarefa recupera o diagnóstico da última tentativa registrada por etapa quando o contrato, a revisão da fonte, a branch e o commit base coincidem. O primeiro prompt de cada etapa recebe essa evidência. A recuperação da tentativa que estava em execução no momento da interrupção continua proposta.

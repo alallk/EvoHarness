@@ -542,3 +542,7 @@ Use `--fast-check` para lint ou compilação rápida e `--verify-suite` para acr
 ### Recuperação progressiva
 
 Acrescente `--progressive-recovery` a `evoharness run` para orientar o agente em falhas recorrentes da implementação. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).
+
+### Pistas entre tarefas
+
+Use `--related-context` em `evoharness run` para comparar até 30 rodadas locais da implementação. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).

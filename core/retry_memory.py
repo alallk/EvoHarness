@@ -72,6 +72,7 @@ class RetryMemory:
         self.phase = phase
         self.config = config
         self.history = []
+        self.related = []
         self.repeat = 0
         self.last_failure = None
         self.trace = {}
@@ -86,6 +87,44 @@ class RetryMemory:
         contract = [task.id, task.objective, task.constraints, task.allowed_paths, task.acceptance_cmd,
                     [asdict(c) for c in task.acceptance_criteria()], cfg.fast_check, cfg.verify_suite, files]
         return sha256(json.dumps(contract, default=str, sort_keys=True).encode()).hexdigest()
+
+    def _related_hint(self):
+        task = self.task
+        words = {sha256(w.encode()).hexdigest() for w in re.findall(r"\w{3,}", task.objective.casefold())}
+        files = sorted(str(p) for p in task.context_files)
+        if not files or any(self.before[p] is None for p in task.context_files):
+            self.trace["related_skip"] = "missing_context"
+            return ""
+        revisions = [(str(p), _revision(self.root, p)) for p in self.config.rules_files]
+        contract = [files, self.before, revisions, task.constraints, task.allowed_paths, task.acceptance_cmd,
+                    [asdict(c) for c in task.criteria], self.config.fast_check, self.config.verify_suite]
+        key = sha256(json.dumps(contract, sort_keys=True, default=str).encode()).hexdigest()
+        self.trace["related_key"] = key
+        self.trace["objective_terms"] = sorted(words)[:80]
+        best = 0
+        source = None
+        for run in reversed(self.related):
+            for result in run["results"]:
+                if result.get("task_id") == task.id:
+                    continue
+                for prior in result.get("attempts", []):
+                    trace = prior.get("retry_memory") or {}
+                    if prior.get("phase") != self.phase or trace.get("related_key") != key:
+                        continue
+                    other = set(trace.get("objective_terms", []))
+                    score = len(words & other) / max(1, len(words | other))
+                    if score >= .6 and score > best:
+                        best = score
+                        source = [run.get("run_id"), result.get("task_id")]
+                        verified = [path for path, rev in trace.get("references", {}).items()
+                                    if not Path(path).anchor and not any(part.startswith(".") for part in Path(path).parts)
+                                    and rev and _revision(self.root, path) == rev]
+        if not source:
+            self.trace["related_skip"] = "no_compatible_match"
+            return ""
+        self.trace["related_source"] = source
+        return "\nRelated task (reference only, verify independently): " + redact(json.dumps(
+            {"source": source, "inspect": list(dict.fromkeys(verified + files))[:4]}, ensure_ascii=False)) + "\n"
 
     def prepare(self, prompt: str) -> str:
         self.before = {p: _revision(self.root, p) for p in self.task.context_files}
@@ -118,7 +157,15 @@ class RetryMemory:
                 if len(hint) + len(block) <= remaining:
                     block = hint + block
                     trace["recovery"] = action
+        if self.config.related_context and self.phase == "implementation":
+            reference = self._related_hint()
+            if len(block) + len(reference) <= remaining:
+                block += reference
+            else:
+                trace.pop("related_source", None)
+                trace["related_skip"] = "budget"
         trace["chars"] = len(block)
+        trace["prompt_chars"] = len(prompt) + len(block)
         if not block:
             return prompt
         # Mantém o cabeçalho e as instruções finais do contrato original.
@@ -164,6 +211,8 @@ class RetryMemory:
                             references[name] = revision
         if references:
             note["referenced_files"] = list(references)
+            if self.config.related_context:
+                self.trace["references"] = references
         passes = [_brief(item.criterion_id, 64) for item in attempt.criteria_results
                   if item.status == "PASSED" and item.exit_code == 0]
         if passes:

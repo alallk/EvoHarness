@@ -126,6 +126,7 @@ class RunConfig:
     max_internal_tasks: int = 3
     max_envelope_text_chars: int = 500
     progressive_recovery: bool = False
+    related_context: bool = False
     reuse_candidate: bool = True
     decompose: bool = False
     investigate_acceptance: bool = False
