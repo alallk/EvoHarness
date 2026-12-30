@@ -218,6 +218,26 @@ def test_speckit_confirmation_in_browser(tmp_path):
     password = secrets.token_hex(16)
     add_user(app, "demo", password)
     grant(app, "demo", "demo", root, {"sprint": ["speckit", "tasks.md"]})
+    from apps.web.server import connect
+
+    add_user(app, "visitor", password)
+    events = [
+        {
+            "task": "T001",
+            "phase": phase,
+            "attempt": 1,
+            "limit": 3,
+            "seconds": 5,
+            "result": "acceptance",
+        }
+        for phase in ("planning", "implementation")
+    ]
+    with connect(app) as db:
+        db.execute(
+            "INSERT INTO runs(id,owner,project,source,status,started,ended,task) VALUES ('abc','demo','demo','sprint','failed',?,?, 'T001')",
+            (time.time() - 10, time.time()),
+        )
+        db.execute("INSERT INTO timelines VALUES ('abc',?)", (json.dumps(events),))
     server = make_server("127.0.0.1", port, app)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -278,8 +298,42 @@ def test_speckit_confirmation_in_browser(tmp_path):
                     "--non-interactive",
                 ):
                     assert flag in summary.inner_text()
+                if batch == 1:
+                    page.select_option("#content [name=batch]", "2")
+                    assert page.is_disabled("#accept")
+                    page.get_by_text("Atualizar prévia", exact=True).click()
+                    page.wait_for_selector("#accept:enabled")
+                    assert "T002" in summary.inner_text()
+                    assert "--batch-size 2" in summary.locator("code").text_content()
                 page.click("#cancel")
             assert not starts and spec.read_text(encoding="utf8") == text
+            for _ in range(2):
+                page.reload()
+                page.get_by_text("Eventos (2)", exact=False).first.click()
+                assert page.locator("#details ol li").count() == 2
+                page.locator("#details details select").select_option("implementation")
+                assert page.locator("#details ol li").count() == 1
+                assert "1/3" in page.inner_text("#details ol")
+                assert "falha no teste de aceite" in page.inner_text("#details")
+                assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
+
+            def request(client, options):
+                return client.request.post(
+                    origin + "/v1/preview",
+                    headers={"Origin": origin},
+                    data={"project": "demo", "source": "sprint", "options": options},
+                )
+
+            assert request(page, {"agent_cmd": "echo malicious"}).status == 400
+            other = browser.new_page()
+            other.goto(origin)
+            other.fill("[name=user]", "visitor")
+            other.fill("[name=password]", password)
+            other.click("#login button")
+            other.wait_for_selector("#exit")
+            response = other.request.get(origin + "/v1/state").json()
+            assert response["runs"] == [] and response["projects"] == []
+            assert request(other, {}).status == 404
             browser.close()
     finally:
         server.shutdown()

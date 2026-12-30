@@ -122,6 +122,7 @@ def test_preview_flags_match_process(app, monkeypatch):
 
 def test_journal_events(app, tmp_path, monkeypatch):
     import json
+
     from apps.web import runs
 
     process = Process()
@@ -135,21 +136,21 @@ def test_journal_events(app, tmp_path, monkeypatch):
     folder.mkdir(parents=True, exist_ok=True)
     (folder / "run.json").write_text(
         json.dumps(
-            dict(
-                task={"id": "T001"},
-                phase="implementation",
-                attempts=[
-                    dict(
-                        phase="implementation",
-                        phase_attempt=2,
-                        phase_limit=4,
-                        duration_sec=3.2,
-                        error_output="SECRET",
-                        stage_failed="acceptance",
-                        timestamp_utc="2026-12-30T12:00:00Z",
-                    )
+            {
+                "task": {"id": "T001"},
+                "phase": "implementation",
+                "attempts": [
+                    {
+                        "phase": "implementation",
+                        "phase_attempt": 2,
+                        "phase_limit": 4,
+                        "duration_sec": 3.2,
+                        "error_output": "SECRET",
+                        "stage_failed": "acceptance",
+                        "timestamp_utc": "2026-12-30T12:00:00Z",
+                    }
                 ],
-            )
+            }
         )
     )
     process.finished.set()
@@ -168,11 +169,11 @@ def test_journal_events(app, tmp_path, monkeypatch):
 def test_run_guidance():
     from apps.web.runs import guidance
 
-    run = dict(status="failed", task="", events=[], questions=[])
+    run = {"status": "failed", "task": "", "events": [], "questions": []}
     assert guidance(run) == "missing"
     run["task"] = "T009"
     for result in ("agent_timeout", "validation_timeout", "acceptance"):
-        run["events"] = [dict(result=result)]
+        run["events"] = [{"result": result}]
         assert guidance(run) == result
     run["status"] = "interrupted"
     assert guidance(run) == "interrupted"
@@ -180,3 +181,16 @@ def test_run_guidance():
     assert guidance(run) == "waiting"
     run.update(questions=[])
     assert guidance(run) == "running"
+
+
+def test_legacy_preview_requires_new_review(app):
+    from apps.web.server import connect
+
+    client = login(app)
+    token = post(client, "preview", project="ana", source="demo").json["preview"]
+    with connect(app) as db:
+        db.execute("UPDATE previews SET source='demo' WHERE id=?", (token,))
+    assert (
+        post(client, "start", project="ana", preview=token, confirm=True).status_code
+        == 409
+    )

@@ -1,12 +1,12 @@
 """Ciclo de vida independente do navegador, com uma reserva por servidor."""
 
 import json
-from datetime import datetime, timezone
 import subprocess
 import sys
 import tempfile
 import threading
 import time
+from datetime import UTC, datetime
 from pathlib import Path
 
 from flask import abort, g
@@ -67,22 +67,20 @@ def evidence(root, started):
         for item in records[-100:]:
             at = None
             try:
-                stamp = datetime.fromisoformat(
-                    item.get("timestamp_utc", "").replace("Z", "+00:00")
-                )
+                stamp = datetime.fromisoformat(item.get("timestamp_utc", ""))
                 if stamp.tzinfo:
-                    at = stamp.astimezone(timezone.utc).isoformat()
+                    at = stamp.astimezone(UTC).isoformat()
             except (AttributeError, ValueError, OverflowError):
                 pass
             failed = item.get("stage_failed")
             duration = item.get("duration_sec")
             events.append(
-                dict(
-                    task=item.get("task_id")
+                {
+                    "task": item.get("task_id")
                     if isinstance(item.get("task_id"), str)
                     and ID.fullmatch(item["task_id"])
                     else task,
-                    phase=item.get("phase")
+                    "phase": item.get("phase")
                     if item.get("phase")
                     in (
                         "planning",
@@ -92,14 +90,14 @@ def evidence(root, started):
                         "acceptance_investigation",
                     )
                     else "other",
-                    attempt=number(item.get("phase_attempt"))
+                    "attempt": number(item.get("phase_attempt"))
                     or number(item.get("attempt")),
-                    limit=number(item.get("phase_limit")),
-                    at=at,
-                    seconds=round(duration, 2)
+                    "limit": number(item.get("phase_limit")),
+                    "at": at,
+                    "seconds": round(duration, 2)
                     if type(duration) in (float, int) and 0 <= duration < 1e9
                     else None,
-                    result="passed"
+                    "result": "passed"
                     if item.get("passed") is True
                     else failed
                     if failed
@@ -114,7 +112,7 @@ def evidence(root, started):
                         "agent_scope",
                     )
                     else "failed",
-                )
+                }
             )
     return (latest, json.dumps(events[-100:])) if latest else None
 
