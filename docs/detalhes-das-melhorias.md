@@ -168,6 +168,8 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 
 ## MEL-03 · Criar o EvoHarness Web com acesso remoto autenticado
 
+A [MEL-39](#mel-39) prevê melhorar a apresentação desses recursos no celular.
+
 **T017 parcial em 31/12/2026.** A matriz local em Chrome e Brave conferiu `localhost` e acesso direto por IPv4, recusa de acesso cruzado, reconexão e histórico contra os relatórios da CLI `1.18.1`. A auditoria confirmou o login via Tailscale em 30/12/2026 às 19h41. A validação operacional entre dispositivos pela VPN continua pendente, conforme o [roteiro da entrega 004](../specs/004-evoharness-web/quickstart.md#validar-a-t017-pela-vpn).
 
 **Entrega parcial.** Em 29/12/2026, a interface planejada passou a ser uma aplicação web acessível pela internet com autenticação. Consulte a [especificação](../specs/004-evoharness-web/spec.md) e as [tarefas da entrega 004](../specs/004-evoharness-web/tasks.md). A primeira entrega cobre as fases 1 a 4. A fase 5 reúne os recursos complementares.
@@ -908,6 +910,8 @@ Consulte os [limiares e a telemetria](fluxo-de-execucao.md#atividade-durante-a-c
 
 ## MEL-34 · Entender comandos, logs e recuperação na Web
 
+A [MEL-39](#mel-39) prevê melhorar a apresentação desses recursos no celular.
+
 **P1 · Implementada em 30/12/2026.** O usuário relatou dificuldade para entender o comando montado pela Web, o andamento e a correção esperada. A entrega depende da prévia da MEL-08, dos registros da CLI e do diagnóstico da MEL-15.
 
 | Ordem | Dependência | Resultado e aceite |
@@ -947,6 +951,8 @@ P1 após a MEL-34. A T015 repetiu 22 vezes uma falha da suíte independente da a
 
 ## MEL-37 · Acompanhar a execução na Web
 
+A [MEL-39](#mel-39) prevê melhorar a apresentação desses recursos no celular.
+
 **P1 · Implementada após a MEL-36 em 31/12/2026.** A instalação anterior mostrava pouca informação durante a execução. O painel mostra a atividade atual, a última tentativa concluída e o resultado dos aceites separado da regressão. O histórico antigo exige um único diário compatível. A consulta de leitura recuperou as 28 tentativas da T015. A suíte Web passou em 39 testes, incluindo resumo em tela estreita, isolamento de contas e recusa de diários ambíguos. Consulte o [guia do painel](../specs/004-evoharness-web/quickstart.md#acompanhar-a-execução).
 
 <a id="mel-38"></a>
@@ -961,3 +967,19 @@ Na execução `6d9f233b`, a primeira revisão não detectou a ausência de dois 
 | MEL-38.2 | MEL-38.1 | P0 · **Implementada.** Os controles indicam critério, alvo e defeito. O segundo pedido mudou a estratégia. Com saldo de 20 tentativas e o mesmo defeito, o teste confirmou três chamadas de revisão e uma única implementação. |
 | MEL-38.3 | MEL-38.2 | P1 · **Implementada.** O painel diferencia resultado parcial, suíte aprovada e teste insuficiente. A leitura do diário `d7b194fc` recuperou os dois alvos sem exibir caminhos nem saída bruta. |
 | MEL-38.4 | MEL-38.3 | P1 · **Implementada.** Na versão `1.21.1`, a cópia da T015 passou de dois controles insuficientes a um e depois a zero. Um agente determinístico simulou as revisões. A suíte e os quatro controles passaram. Nenhum arquivo do Bomber original mudou. |
+
+<a id="mel-39"></a>
+
+## MEL-39 · Tornar a Web clara e fácil de usar no celular
+
+**31/12/2026 · Proposta · P1.** Ao abrir uma execução, o usuário deve identificar o que o EvoHarness está fazendo, se precisa intervir e qual ação pode tomar. O [relato de uso no celular](historico-de-problemas.md#web-celular) motivou a revisão. Reutilizar o painel da [MEL-03](#mel-03), os eventos da [MEL-34](#mel-34) e o resumo da [MEL-37](#mel-37). A revisão pode começar antes do aceite remoto da T017.
+
+| Ordem | Depende de | Resultado esperado | Critério de aceite |
+| --- | --- | --- | --- |
+| MEL-39.1 | Painel atual | Registrar as dificuldades de navegação e leitura. | Percorrer login, seleção de projeto, revisão do comando, acompanhamento e histórico em celular real. Registrar largura, navegador, passos e capturas sem dados sensíveis. |
+| MEL-39.2 | MEL-39.1 | Destacar projeto, tarefa, estado e próxima ação antes dos detalhes técnicos. | Em 360 × 800, identificar estado e necessidade de intervenção sem rolar. Exibir etapa, tentativa e horário do último evento quando disponíveis. Distinguir execução ativa, espera por resposta, desconexão, falha e conclusão com texto além da cor. |
+| MEL-39.3 | MEL-39.2 | Explicar falhas e organizar os detalhes por tentativa. | Em uma falha conhecida, mostrar causa, evidência e ação possível. Quando a causa for desconhecida, indicar a informação ausente. Abrir o evento relacionado e voltar sem perder a seleção. |
+| MEL-39.4 | MEL-39.3 | Adaptar navegação, formulários e ações ao toque. | A 320, 360 e 390 pixels de largura, concluir os fluxos da MEL-39.1 sem rolagem horizontal da página. Manter botões com área de toque mínima de 44 × 44 pixels, rótulos legíveis e ações acessíveis com o teclado virtual aberto. Conter linhas longas de logs no próprio painel. |
+| MEL-39.5 | MEL-39.4 | Validar a experiência no celular e no computador. | Executar a regressão da CLI e depois os aceites em `tests_web/`. Repetir o roteiro em celular real e no computador com teclado. Comparar capturas, verificar reconexão, confirmação de parada e isolamento entre contas. Registrar resultados por cenário. |
+
+Manter a autorização de cada operação no backend. Registrar a decisão e a evidência de cada tarefa antes de avançar. A validação visual só conta para a T017 nos critérios remotos efetivamente exercitados.

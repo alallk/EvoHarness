@@ -517,6 +517,10 @@ O backend só escutava em loopback e recusava clientes externos. A Web `0.3.0` a
 
 O usuário relatou dificuldade para identificar quais opções entram no comando, o que acontece durante a execução e como corrigir falhas. A prévia apresenta opções técnicas e o histórico resume a etapa. Uma falha sem evidência suficiente pode deixar a próxima ação indefinida. A causa de cada falha depende dos registros da execução. A [MEL-34](detalhes-das-melhorias.md#mel-34) passou a exibir a ordem real dos argumentos em 30/12/2026. A prévia anterior reconstruía apenas parte do comando. O teste da MEL-34.1 compara os argumentos antes de iniciar. Na MEL-34.2, o teste de reconexão reproduziu a ausência de `events` e passou com o histórico por execução. A MEL-34.3 substituiu o aviso genérico de falha por orientações baseadas na última tentativa ou na ausência de evidência. A MEL-34.4 confirmou a revisão em tela estreita, a recusa de prévias antigas e o isolamento por conta. Estado corrigido na Web.
 
+<a id="web-celular"></a>
+
+**31/12/2026 · Nova ocorrência, em aberto.** O usuário relatou que a Web apresenta informações pouco claras e é difícil de usar no celular. Isso dificulta acompanhar a execução e decidir quando intervir. O teste anterior em tela estreita cobriu a revisão do comando. Ainda falta reproduzir a dificuldade em um aparelho real. A disposição dos elementos e o destaque dado às informações são hipóteses. A [MEL-39](detalhes-das-melhorias.md#mel-39) prevê essa verificação.
+
 **Atualização de 30/12/2026.** A exigência de escolher uma VPN impedia iniciar em vários endereços. O teste da opção direta `--port` também reproduziu a recusa do parser. A Web `0.4.0` inicia em `0.0.0.0:7443`, aceita `--bind` e `--port` com ou sem `serve` e valida a origem de cada pedido. Os testes cobrem a escuta padrão, o endereço restrito, a troca de porta e a rejeição de origens divergentes. O modo de proxy permanece em loopback.
 
 ## 30/12/2026 · Web dependente da pasta do repositório
