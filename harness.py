@@ -874,6 +874,10 @@ def main(argv: list[str] | None = None) -> int:
             "clean": _cmd_clean,
             "learn": _cmd_learn,
         }
+        if args.command == "run":
+            from core import command_log
+            return command_log.cli(args.repo, argv if argv is not None else sys.argv[1:],
+                                   lambda: handlers["run"](args))
         return handlers[args.command](args)
     except KeyboardInterrupt:
         run_log(tr("\n[EvoHarness] Execução interrompida pelo usuário.", "\n[EvoHarness] Run interrupted by the user."), file=sys.stderr)

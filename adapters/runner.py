@@ -6,6 +6,7 @@ injeção de prompt via arquivo temporário ({prompt_file}) ou argumento inline 
 </summary>
 """
 
+from core import command_log
 import re
 import subprocess
 import tempfile
@@ -155,7 +156,7 @@ class AgentRunner:
             options = {"check_scope": self.check_scope} if self.check_scope else {}
             if source:
                 options["check_scope"] = monitor
-            with preserve_specifications(self.repo_path):
+            with preserve_specifications(self.repo_path), command_log.agent(prompt, tmp_path):
                 invocation = sandbox_command(self.sandbox, self.repo_path, cmd, tmp_path) if self.sandbox else cmd
                 if not self.sandbox and manages_session(self.command_template):
                     with managed_opencode(

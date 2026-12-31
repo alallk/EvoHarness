@@ -6,6 +6,8 @@ Você pode usar OpenCode, Claude Code, Codex ou outro agente de terminal. O proj
 
 A [versão 1.0](docs/estabilizacao-1.0.md#escopo-da-versão-10) tem como foco exclusivo a CLI, o núcleo e os adaptadores. O [EvoHarness Web](specs/004-evoharness-web/quickstart.md) está disponível para testes locais. O aceite pela internet continua pendente.
 
+O [diário local de comandos](docs/diario-de-comandos.md) registra as invocações de `evoharness run`. Proteja essa pasta, pois instruções e saídas podem conter informações do projeto.
+
 ## Testar a interface Web
 
 Ao selecionar um projeto, confira primeiro a execução atual ou a mais recente. O [painel da Web](specs/004-evoharness-web/quickstart.md#acompanhar-pelo-celular) indica se você precisa intervir.

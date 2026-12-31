@@ -132,3 +132,80 @@ def read(root, run):
     for row in rows.values():
         row.pop("event")
     return list(rows.values())
+
+
+agent_context = ContextVar("command_agent", default=None)
+validation_context = ContextVar("command_criterion", default="")
+
+
+@contextmanager
+def agent(prompt, tmp_path):
+    token = agent_context.set((prompt, str(tmp_path)))
+    try:
+        yield
+    finally:
+        agent_context.reset(token)
+
+
+@contextmanager
+def criterion(name):
+    token = validation_context.set(name)
+    try:
+        yield
+    finally:
+        validation_context.reset(token)
+
+
+def invoke(command, cwd, timeout, execute):
+    if not current.get():
+        return execute()
+    details = {"timeout": round(timeout, 2)}
+    kind = "validation"
+    if context := agent_context.get():
+        kind = "agent"
+        prompt, filename = context
+        inline = prompt.replace('"', '\\"').replace("\r\n", " ").replace("\n", " ")
+        def normalize(arg):
+            value = str(arg).replace(filename, "{prompt_file}")
+            return value.replace(inline, "{prompt}") if inline else value
+        command = normalize(command) if isinstance(command, str) else [normalize(arg) for arg in command]
+        details.update(prompt=safe(prompt), prompt_id=digest(safe(prompt, len(prompt)+1000)))
+    else:
+        details["criterion"] = safe(validation_context.get(), 160)
+    handle = begin(kind, command, cwd, **details)
+    try:
+        result = execute()
+    except BaseException as exc:
+        import subprocess
+        timed = isinstance(exc, subprocess.TimeoutExpired)
+        finish(handle, 124 if timed else None, getattr(exc, "output", None),
+               status="timeout" if timed else "cancelled" if isinstance(exc, KeyboardInterrupt) else "error")
+        raise
+    finish(handle, result.returncode, result.stdout, result.stderr)
+    return result
+
+
+def git(command, **kwargs):
+    import subprocess
+    handle = begin("git", command, kwargs["cwd"])
+    try:
+        result = subprocess.run(command, **kwargs)
+    except BaseException:
+        finish(handle, None, status="error")
+        raise
+    # Git diff, show and ls-files may contain whole documents or large inventories.
+    output = result.stdout if command[1] in {"status", "write-tree", "rev-parse", "commit"} else None
+    finish(handle, result.returncode, output, result.stderr)
+    return result
+
+
+def cli(root, args, execute):
+    with session(root):
+        handle = begin("cli", ["evoharness", *args], root)
+        try:
+            code = execute()
+        except BaseException as exc:
+            finish(handle, None, status="cancelled" if isinstance(exc, KeyboardInterrupt) else "error")
+            raise
+        finish(handle, code)
+        return code

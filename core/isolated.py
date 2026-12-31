@@ -1,5 +1,6 @@
 """Execução de tarefas em worktrees Git e integração por fast-forward."""
 
+from core import command_log
 import json
 import re
 import subprocess
@@ -31,7 +32,7 @@ from core.release import package_version
 
 
 def git(repo: Path, *args: str) -> str:
-    result = subprocess.run(
+    result = command_log.git(
         ["git", *args], cwd=repo, capture_output=True, encoding="utf-8", errors="replace",
     )
     if result.returncode:

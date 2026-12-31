@@ -1111,3 +1111,5 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 Aplique proteção de dados desde a coleta. Oculte credenciais, tokens, caminhos privados e dados sensíveis antes de gravar ou transmitir. Limite volume e retenção. Não registre o ambiente inteiro nem raciocínio privado. A Web deve autorizar cada consulta e atualização, tratar a saída como texto e impedir execução arbitrária. Se houver configuração, oferecer primeiro a orientação da CLI e o contrato versionado. Validar com dois agentes e dois executores de tecnologias diferentes. O aceite exige que segredos sintéticos não apareçam no diário, na CLI, na API, na Web ou no conteúdo copiado.
 
 **MEL-45.1 · Implementada.** O [diário de comandos](diario-de-comandos.md) guarda pares de eventos com horário UTC e retenção limitada. Dois testes verificaram isolamento por projeto, interrupção, mascaramento e truncamento.
+
+**MEL-45.2 · Implementada.** A coleta ocorre no envio ao processo. Testes cobrem Git, instrução em arquivo e em argumento, identificação estável e recusa anterior ao processo. A prévia não chama o executor.

@@ -7,6 +7,7 @@ checkpoints, diffs e rollbacks atômicos no repositório alvo.
 </summary>
 """
 
+from core import command_log
 import os
 import subprocess
 import time
@@ -118,6 +119,7 @@ class Verifier:
         if not cmd or not cmd.strip():
             return CheckResult(passed=True, exit_code=0, output="", duration_sec=0.0)
         if not self.permits_command(cmd):
+            command_log.finish(command_log.begin("validation", cmd, self.repo_path), None, status="blocked")
             return CheckResult(False, 2, "Comando de aceite ausente de allowed_commands.", 0.0)
 
         start = time.perf_counter()
@@ -222,7 +224,7 @@ class Verifier:
         </summary>
         <returns>True se houver alterações pendentes no repositório Git.</returns>
         """
-        status = subprocess.run(
+        status = command_log.git(
             ["git", "status", "--porcelain", "--", *_GIT_PATHS],
             cwd=self.repo_path,
             capture_output=True,
@@ -239,7 +241,7 @@ class Verifier:
         </summary>
         <returns>Saída textual do git diff HEAD ou string vazia se indisponível.</returns>
         """
-        proc = subprocess.run(
+        proc = command_log.git(
             ["git", "diff", "HEAD"],
             cwd=self.repo_path,
             capture_output=True,
@@ -251,7 +253,7 @@ class Verifier:
 
     def implementation_snapshot(self) -> dict[str, str]:
         """Registra arquivos fora de tests/ para verificar a etapa de teste primeiro."""
-        result = subprocess.run(
+        result = command_log.git(
             ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
             cwd=self.repo_path, capture_output=True, encoding="utf-8", errors="surrogateescape",
         )
@@ -280,7 +282,7 @@ class Verifier:
         return snapshot
 
     def git_output(self, *args: str, index: Path | None = None, path_input: str | None = None) -> str:
-        result = subprocess.run(
+        result = command_log.git(
             ["git", *args], cwd=self.repo_path, capture_output=True, encoding="utf-8", errors="replace",
             env={**os.environ, "GIT_INDEX_FILE": str(index)} if index is not None else None,
             input=path_input,
@@ -328,7 +330,7 @@ class Verifier:
         path_options = ["--pathspec-from-file=-", "--pathspec-file-nul"]
         path_input = "\0".join(paths) + "\0"
 
-        add_res = subprocess.run(
+        add_res = command_log.git(
             ["git", "add", "-A", *path_options],
             cwd=self.repo_path,
             input=path_input,
@@ -341,7 +343,7 @@ class Verifier:
             return False
 
         with preserve_specifications(self.repo_path):
-            commit_res = subprocess.run(
+            commit_res = command_log.git(
                 ["git", "commit", "--only", "-m", message, *path_options],
                 cwd=self.repo_path,
                 input=path_input,
@@ -353,7 +355,7 @@ class Verifier:
         return commit_res.returncode == 0
 
     def capture_rollback_point(self) -> tuple[str, str] | None:
-        exists = subprocess.run(
+        exists = command_log.git(
             ["git", "rev-parse", "--is-inside-work-tree"], cwd=self.repo_path, capture_output=True,
         )
         if exists.returncode:
@@ -402,7 +404,7 @@ class Verifier:
             except RuntimeError:
                 return False
 
-        reset_res = subprocess.run(
+        reset_res = command_log.git(
             ["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", *_GIT_PATHS],
             cwd=self.repo_path,
             capture_output=True,
@@ -411,7 +413,7 @@ class Verifier:
             errors="replace",
         )
         exclusions = [part for name in (*PROTECTED_DIRECTORIES, ".harness") for part in ("-e", name + "/")]
-        clean_res = subprocess.run(
+        clean_res = command_log.git(
             ["git", "clean", "-fd", *exclusions, "--", *_GIT_PATHS],
             cwd=self.repo_path,
             capture_output=True,

@@ -1,5 +1,6 @@
 """Execução de comandos shell com saída incremental e encerramento da árvore."""
 
+from core import command_log
 import codecs
 import os
 import signal
@@ -41,7 +42,11 @@ def _terminate_tree(process: subprocess.Popen) -> None:
     process.wait(timeout=5)
 
 
-def run_shell(
+def run_shell(command, cwd, timeout, *args, **kwargs):
+    return command_log.invoke(command, cwd, timeout, lambda: _run_shell(command, cwd, timeout, *args, **kwargs))
+
+
+def _run_shell(
     command: str | list[str], cwd: Path, timeout: float, on_line: Callable[[str], None] | None = None,
     *, env: dict[str, str] | None = None, before_cancel: Callable[[], None] | None = None,
     check_scope: Callable[[], tuple[str, ...]] | None = None,

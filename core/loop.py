@@ -7,6 +7,7 @@ feedback de erro, checkpoints Git, rollback em caso de falha e registro de telem
 </summary>
 """
 
+from core import command_log
 import json
 import re
 import time
@@ -357,6 +358,8 @@ class OrchestratorLoop:
     def _run_validation_stages(
         self, task: Task, *, preflight: bool = False, step_only: bool = False, internal: bool = False,
     ) -> _Validation:
+        if preflight:
+            command_log.stage(task.id, "preflight", 0)
         validation = _Validation(criteria=self._unevaluated(task))
         checks: dict[str, CheckResult] = {}
         label = tr("Validação inicial", "Preflight validation") if preflight else tr("Validando", "Validating")
@@ -364,7 +367,8 @@ class OrchestratorLoop:
         def check_command(stage: str, command: str) -> CheckResult:
             if command not in checks:
                 with self.command_guard(), self._report_stage(self._activity(task.id, f"{label} ({stage})")):
-                    checks[command] = self.verifier.run_command(command)
+                    with command_log.criterion(stage):
+                        checks[command] = self.verifier.run_command(command)
                 validation.durations[stage] = checks[command].duration_sec
             return checks[command]
 
@@ -578,6 +582,7 @@ class OrchestratorLoop:
     ) -> AttemptRecord:
         if memory is not None:
             prompt = memory.prepare(prompt)
+        command_log.stage(task.id, "acceptance_investigation", len(attempts)+1)
         before = candidate or self.verifier.snapshot_tree()
         number = len(attempts) + 1
         if self.on_state:
@@ -638,6 +643,7 @@ class OrchestratorLoop:
                 f"Planning task | attempt {number}/{limit}",
             ))
             with self.command_guard(), self._report_stage(activity):
+                command_log.stage(task.id, "planning", len(attempts)+1)
                 self._planning = True
                 try:
                     response = self.planning_runner.run(prompt)
@@ -704,6 +710,7 @@ class OrchestratorLoop:
     def execute_task(
         self, task: Task, *, implementation_history: list[AttemptRecord] | None = None,
     ) -> TaskResult:
+        command_log.stage(task.id, "preflight", 0)
         attempts = list(implementation_history or ())
         try:
             if self.config.isolated and self.config.decompose and implementation_history is None and not self.reused_from:
@@ -1226,6 +1233,7 @@ class OrchestratorLoop:
 
     def _validate_review(self, validation_task, attempts, restart, candidate, candidate_paths,
                          first_failure, criteria_results, *, internal=False, ending_pair=None):
+        command_log.stage(task.id, "revalidation", len(attempts)+1)
         preserved_implementation = self.verifier.snapshot_tree()
         check = self._run_validation_stages(validation_task, internal=internal)
         if ending_pair:
@@ -1363,6 +1371,7 @@ class OrchestratorLoop:
                     return False
                 max_attempts = min(max_attempts, used + 3 - spent)
         for attempt_num in range(used + 1, max_attempts + 1):
+            command_log.stage(task.id, phase, len(attempts)+1)
             attempt_start = time.perf_counter()
             activity_label = (
                 tr("Revisando aceite preservado", "Revising preserved acceptance")
