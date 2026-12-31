@@ -94,7 +94,7 @@ def begin(kind, command, cwd, **fields):
         directory = Path(cwd).resolve().relative_to(state["root"]).as_posix()
     except (OSError, ValueError):
         directory = "[externo]"
-    text = command if isinstance(command, str) else " ".join(map(str, command))
+    text = command if isinstance(command, str) else " ".join(repr(str(arg)) if " " in str(arg) else str(arg) for arg in command)
     write(state, dict(event="start", id=key, started=now(), kind=kind, command=safe(text, 1600),
                       cwd=safe(directory, 240), **state["stage"], **fields))
     return state, key, time.monotonic()
@@ -131,6 +131,13 @@ def read(root, run):
                 rows[next(reversed(rows))]["limited"] = True
     for row in rows.values():
         row.pop("event")
+    following = {}
+    for row in reversed(rows.values()):
+        task = row["task"]
+        if row["kind"] == "decision":
+            row["next"] = following.get(task)
+        if task and row["kind"] != "git":
+            following[task] = [row["phase"], row["attempt"], row["kind"]]
     return list(rows.values())
 
 
@@ -223,3 +230,48 @@ def decision(attempt, files=()):
                    truncated=len(names)>100 or len(criteria)>100, origin=safe(attempt.suite_origin or ""),
                    restored=bool(attempt.restored_tree))
     finish(handle, None, status="passed" if attempt.passed else "rejected")
+
+
+def compare(rows, before, after):
+    def index(number):
+        counts = {}
+        result = {}
+        for row in rows:
+            if row["attempt"] != number:
+                continue
+            group = row["task"], row["phase"], row["kind"]
+            counts[group] = counts.get(group, 0) + 1
+            result[group + (counts[group],)] = row
+        return result
+
+    left, right = index(before), index(after)
+    if not left or not right or before == after:
+        raise ValueError("Escolha duas tentativas distintas disponíveis.")
+    changes = []
+    ignore = {"id", "started", "ended", "seconds", "attempt", "task", "phase", "kind", "run", "version"}
+    for key in dict.fromkeys([*left, *right]):
+        a, b = left.get(key, {}), right.get(key, {})
+        fields = {k: [a.get(k), b.get(k)] for k in sorted((a.keys() | b.keys()) - ignore)
+                  if a.get(k) != b.get(k)}
+        if fields:
+            task, phase, kind, position = key
+            changes.append(dict(task=task, phase=phase, kind=kind, position=position, changes=fields))
+    return changes
+
+
+def command(args):
+    filters = {"task": args.task, "phase": args.phase, "attempt": args.attempt}
+    if args.run is None:
+        if args.compare or any(v is not None for v in filters.values()):
+            raise ValueError("Informe --run para filtrar ou comparar.")
+        directory = path(args.repo, "0"*32).parent
+        files = [p for p in directory.glob("*.jsonl") if p.is_file() and not p.is_symlink()
+                 and re.fullmatch("[a-f0-9]{32}", p.stem)]
+        data = [p.stem for p in sorted(files, key=lambda p: p.stat().st_mtime, reverse=True)]
+    else:
+        data = [r for r in read(args.repo, args.run)
+                if all(v is None or r[k] == v for k, v in filters.items())]
+        if args.compare:
+            data = compare(data, *args.compare)
+    print(json.dumps(data, ensure_ascii=False, indent=2))
+    return 0

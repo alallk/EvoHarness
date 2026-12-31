@@ -17,3 +17,15 @@ A chamada registra o comando após a montagem, com caminhos mascarados e marcado
 O código de saída pertence ao processo. O evento `decision` informa se a etapa passou ou foi recusada, os critérios, a origem da falha da suíte quando conhecida e os arquivos da candidata quando disponíveis. Um processo com código zero pode produzir uma alteração que falha no teste de aceite. Compare a etapa e a tentativa. Um registro `passed` de planejamento não aprova a tarefa.
 
 A saída padrão e a saída de erro são coletadas separadamente. A resposta do agente aparece na saída padrão. O texto é limitado a 6.000 caracteres por campo e as listas a 100 itens. Um valor nulo indica dado indisponível. O código 124 identifica limite de tempo. `cancelled` indica cancelamento observado. Um encerramento abrupto pode deixar o registro incompleto.
+
+## Consultar pela CLI
+
+Na raiz do projeto, execute `evoharness commands` para listar identificadores do mais recente ao mais antigo. Substitua `ID` por um deles e use a fase e a tarefa registradas.
+
+```sh
+evoharness commands --run ID
+evoharness commands --run ID --task T001 --phase implementation --attempt 2
+evoharness commands --run ID --task T001 --compare 1 2
+```
+
+Use `--repo` para indicar outra raiz. A comparação alinha as chamadas por tarefa, etapa, tipo e ordem dentro do tipo. Cada campo alterado mostra o valor anterior e o posterior. Uma chamada inserida pode deslocar as seguintes do mesmo tipo. A decisão indica em `next` a próxima operação observada na tarefa, quando há registro.

@@ -85,3 +85,23 @@ def test_streams_timeout_and_decision(tmp_path):
     assert first["exit"] == 0 and decision["status"] == "rejected"
     assert decision["files"] == ["src/a"] and decision["criteria"] == [["A","FAILED"]]
     assert timeout["exit"] == 124 and stopped["status"] == "cancelled"
+
+
+def test_cli_filter_compare_and_list(tmp_path, capsys):
+    from harness import main
+    with log.session(tmp_path) as run:
+        for n in (1,2):
+            log.stage("T01", "implementation", n)
+            log.finish(log.begin("agent", "tool {prompt_file}", tmp_path,
+                                 prompt=f"step{n}", prompt_id=str(n)), 0, "same")
+        log.stage("T02", "implementation", 1)
+        log.finish(log.begin("validation", "hidden", tmp_path), 1)
+    args = ["commands", "--repo", str(tmp_path)]
+    assert main(args) == 0 and run in capsys.readouterr().out
+    args += ["--run", run, "--task", "T01", "--phase", "implementation"]
+    assert main(args + ["--compare", "1", "2"]) == 0
+    data = capsys.readouterr().out
+    assert "step1" in data and "step2" in data and "same" not in data and "hidden" not in data
+    assert main(args + ["--attempt", "2"]) == 0
+    result, = json.loads(capsys.readouterr().out)
+    assert result["attempt"] == 2 and result["task"] == "T01"

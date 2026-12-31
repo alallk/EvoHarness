@@ -661,6 +661,15 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--check", action="store_true")
     setup.add_argument("--apply", action="store_true")
     setup.add_argument("--answers", help="Arquivo de respostas JSON ou - para stdin.")
+    commands = subparsers.add_parser("commands", allow_abbrev=False, help="Consulta o diário de comandos e resultados.")
+    commands.add_argument("--repo", type=Path, default=Path.cwd())
+    commands.add_argument("--run", help="Identificador da execução")
+    commands.add_argument("--task")
+    commands.add_argument("--phase")
+    selection = commands.add_mutually_exclusive_group()
+    selection.add_argument("--attempt", type=int)
+    selection.add_argument("--compare", type=int, nargs=2, metavar=("ANTES", "DEPOIS"))
+
     questions = subparsers.add_parser("questions", allow_abbrev=False, help="Lista pendências ou lê uma resposta pela entrada padrão.")
     questions.add_argument("--db", required=True, type=Path)
     questions.add_argument("--answer", metavar="ID", help="Responde uma vez. Forneça o texto pela entrada padrão.")
@@ -846,6 +855,9 @@ def main(argv: list[str] | None = None) -> int:
             from apps.web.__main__ import execute
             execute(parser, args)
             return 0
+        if args.command == "commands":
+            from core.command_log import command
+            return command(args)
         if args.command == "questions":
             from core.questions import command
             return command(args)
