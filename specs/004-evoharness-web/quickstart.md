@@ -79,7 +79,7 @@ O HTTP direto por IP transmite credenciais e sessão sem TLS. Restrinja a porta 
 
 ## Acesso por proxy reverso
 
-Para acesso remoto, configure o domínio e o HTTPS no Caddy ou Nginx na mesma máquina. O proxy gerencia os certificados. Na raiz do EvoHarness, substitua o domínio pela origem pública exata e inicie o servidor HTTP interno.
+Para exposição pública, configure o domínio e o HTTPS no Caddy ou Nginx na mesma máquina. O proxy gerencia os certificados. Na raiz do EvoHarness, substitua o domínio pela origem pública exata e inicie o servidor HTTP interno.
 
 ```powershell
 evoharness serve --origin https://evo.example.org --port 7443
@@ -134,3 +134,14 @@ Para a execução mais recente de cada projeto sem eventos armazenados, a Web pr
 ## Corrigir a prévia do Spec Kit
 
 Em **Revisar execução**, confira a fonte, o motivo, a linha e os IDs disponíveis. Se todas as tarefas já estiverem concluídas, escolha outra fonte. Se nenhuma tarefa foi reconhecida, confira o formato `- [ ] T001 Descrição`. Corrija duplicações ou dependências no checklist do servidor e reabra a prévia. A Web não altera o arquivo nessa etapa.
+
+## Validar a T017 pela VPN
+
+Use um segundo dispositivo conectado à VPN e acesse o IPv4 do servidor com a porta escolhida. No servidor, execute `evoharness serve --port 8080` quando o serviço ainda estiver parado. O indicador de conexão deve aparecer após a autenticação. O teste local em `127.0.0.1` cobre a aplicação e deixa o transporte entre os dispositivos pendente.
+
+1. Em dois navegadores, use contas distintas com projetos descartáveis de tecnologias e agentes diferentes. Confira que cada conta vê apenas seus projetos, eventos e histórico.
+2. Inicie uma tarefa e tente iniciar outra simultaneamente. Confira no servidor que apenas um processo de execução começou.
+3. Desconecte e reconecte a VPN. Confira que a mesma execução reaparece sem duplicação. Solicite a parada e compare o estado com o diário da CLI.
+4. Conclua uma execução por conta e compare o histórico com os relatórios em `.harness/runs/`. Registre versão, data e resultado de cada verificação sem credenciais. Mantenha a T017 aberta diante de acesso indevido, duplicação ou evidência incompleta.
+
+O cenário de internet pública exige validação própria com HTTPS no proxy externo. O cenário privado pela VPN dispensa certificado no backend.

@@ -12,4 +12,4 @@ A Web permite operar uma instalação local autorizada pelo navegador. Consulte 
 
 ## Verificação constitucional
 
-A CLI mantém dependências e execução independentes. O proxy externo recebe o acesso remoto por HTTPS. O backend atende por HTTP em `127.0.0.1` e mantém comandos e repositórios locais. A verificação inicial usa Windows com Chrome e Brave. A matriz remota exige duas contas e projetos independentes. Executar a regressão da CLI antes de `tests_web/`. Registrar evidência por tarefa, distinguindo testes simulados de acesso real pela internet.
+A CLI mantém dependências e execução independentes. O acesso privado pela VPN usa HTTP direto por IPv4. Para exposição pública, o proxy externo recebe HTTPS e encaminha ao backend em `127.0.0.1`. Os comandos e repositórios ficam no servidor. A verificação inicial usa Windows com Chrome e Brave. A matriz remota exige duas contas e projetos independentes. Executar a regressão da CLI antes de `tests_web/`. Registrar evidência por tarefa, distinguindo testes simulados de acesso real pela internet.

@@ -536,3 +536,11 @@ A conta do Bomber mostrava apenas o resumo da T015. A instalação local 1.9.0 n
 ## 31/12/2026 · Prévia do Spec Kit sem motivo específico
 
 O teste de uma referência a T999 inexistente mostrou que a API retornava apenas `plan_invalid`. A mesma mensagem cobria IDs repetidos e ciclos, dificultando a correção. A MEL-08 acrescentou o motivo estruturado e uma orientação persistente. O teste da API passou em seis cenários e o navegador confirmou o bloqueio sem expor texto privado. Corrigido em `1.18.0`.
+
+## 31/12/2026 · Aceite privado e atualização da Web ativa
+
+A T017 indicava certificado como requisito de todo acesso externo, embora a constituição permita HTTP direto pela VPN. A entrega 004 passou a separar o cenário privado da publicação via proxy HTTPS. A validação remota segue pendente por indisponibilidade de um segundo dispositivo.
+
+Durante a atualização da MEL-08, o Windows devolveu `WinError 32` porque o serviço iniciado na porta 8080 mantinha `evoharness.exe` em uso. A CLI voltou a informar `1.17.0` e a página respondeu HTTP 200. A versão `1.18.1` foi instalada em ambiente temporário separado. O servidor em uso foi preservado por decisão do operador.
+
+Na primeira rodada do teste por IP, a preparação do banco passou o IP como origem explícita e recebeu `ValueError` antes de abrir o navegador. A configuração corrigida segue a CLI, com origem local e interface separada por `--bind`. As duas contas executaram as tarefas por IP local com sucesso.

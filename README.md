@@ -564,3 +564,5 @@ Em `--isolated`, se a suíte falhar após o aceite, consulte o [diagnóstico da 
 Na Web, acompanhe a chamada atual, a última tentativa e as falhas recorrentes no [painel de execução](specs/004-evoharness-web/quickstart.md#acompanhar-a-execução).
 
 Se o plano do Spec Kit estiver vazio ou inválido, consulte [como corrigir a prévia](specs/004-evoharness-web/quickstart.md#corrigir-a-prévia-do-spec-kit).
+
+Consulte o [roteiro de aceite privado pela VPN](specs/004-evoharness-web/quickstart.md#validar-a-t017-pela-vpn) para comparar o histórico da Web com os relatórios locais da CLI.

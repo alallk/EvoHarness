@@ -6,7 +6,7 @@ As [tarefas da Web](tasks.md) substituem o planejamento visual das entregas [001
 
 ## Como funciona o acesso remoto
 
-Um único backend serve a interface e a API na mesma origem. Ele executa a CLI na própria máquina e mantém sessões e histórico em SQLite. O navegador usa HTTPS até o proxy reverso, que gerencia os certificados e encaminha HTTP ao backend local. O desenvolvimento local também admite HTTP restrito a localhost. O operador autoriza projetos e fontes de tarefas localmente.
+Um único backend serve a interface e a API na mesma origem. Ele executa a CLI na própria máquina e mantém sessões e histórico em SQLite. Na VPN, o navegador pode usar HTTP direto pelo IPv4 e porta do servidor. Para exposição pública, o navegador usa HTTPS até o proxy reverso, que gerencia os certificados e encaminha HTTP ao backend local. O operador autoriza projetos e fontes de tarefas localmente.
 
 ```mermaid
 flowchart LR

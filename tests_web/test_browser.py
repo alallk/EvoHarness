@@ -71,7 +71,8 @@ def fixture_project(repo, node):
     git("commit", "-qm", "base")
 
 
-def test_loopback_two_browsers(tmp_path):
+@pytest.mark.parametrize("direct", [False, True], ids=["localhost", "direct-ip"])
+def test_loopback_two_browsers(tmp_path, direct):
     programs = [
         Path("C:/Program Files/Google/Chrome/Application/chrome.exe"),
         Path("C:/Program Files/BraveSoftware/Brave-Browser/Application/brave.exe"),
@@ -81,10 +82,13 @@ def test_loopback_two_browsers(tmp_path):
     with socket.socket() as s:
         s.bind(("127.0.0.1", 0))
         port = s.getsockname()[1]
-    url = f"http://localhost:{port}"
+    host = "127.0.0.1" if direct else "localhost"
+    url = f"http://{host}:{port}"
     home = tmp_path / "home"
     home.mkdir()
-    app = create_app(home / "web.sqlite", url)
+    app = create_app(
+        home / "web.sqlite", f"http://localhost:{port}", bind=host if direct else None
+    )
     password = secrets.token_hex(16)
     for user in ("alpha", "beta"):
         fixture_project(tmp_path / user, user == "beta")
@@ -99,9 +103,11 @@ def test_loopback_two_browsers(tmp_path):
             "apps.web",
             "--home",
             str(home),
-            "--origin",
-            url,
-            "serve",
+            *(
+                ["serve", "--bind", host, "--port", str(port)]
+                if direct
+                else ["--origin", url, "serve"]
+            ),
         ]
     )
     try:
@@ -133,6 +139,15 @@ def test_loopback_two_browsers(tmp_path):
                 page.click("#login button")
                 page.wait_for_selector("#source")
                 assert page.locator("#list").inner_text() == user
+                other = "alpha" if user == "beta" else "beta"
+                assert (
+                    page.request.post(
+                        url + "/v1/preview",
+                        headers={"Origin": url},
+                        data={"project": other, "source": "check"},
+                    ).status
+                    == 404
+                )
                 ctx.set_offline(True)
                 page.click("#reload")
                 page.wait_for_selector("#details[inert]")
@@ -157,6 +172,15 @@ def test_loopback_two_browsers(tmp_path):
                         break
                     page.wait_for_timeout(600)
                 assert label == "Aprovada", label
+                history = page.request.get(url + "/v1/state").json()["runs"]
+                assert len(history) == 1 and history[0]["project"] == user
+                reports = list((tmp_path / user / ".harness/runs").glob("*.json"))
+                assert len(reports) == 1
+                report = json.loads(reports[0].read_text(encoding="utf8"))
+                assert (
+                    history[0]["status"] == "passed"
+                    and report["summary"]["passed_tasks"] == 1
+                )
                 assert (tmp_path / user / "result.txt").read_text() == "new"
                 assert not errors
                 page.click("#exit")
