@@ -936,7 +936,7 @@ P1 após a MEL-34. A T015 repetiu 22 vezes uma falha da suíte independente da a
 | Ordem | Depende de | Resultado e aceite |
 |---|---|---|
 | MEL-36.1 | MEL-34 | Reconhecer o mesmo teste com durações diferentes. **Implementada.** O teste de identidade reproduziu o retorno vazio e passou com a leitura do resumo do Node.js. |
-| MEL-36.2 | MEL-36.1 | Separar ambiente, falha preexistente, regressão e evidência insuficiente. |
+| MEL-36.2 | MEL-36.1 | Separar ambiente, falha preexistente, regressão e evidência insuficiente. **Implementada.** O teste de controle cobriu falhas declaradas pelo runner, base verde, mesmo erro, saídas diferentes, ausência de evidência e tempo limite. |
 | MEL-36.3 | MEL-36.2 | Reter a árvore com aceite aprovado quando a base reproduzir a falha. |
 | MEL-36.4 | MEL-36.3 | Revalidar sem chamar o agente e exigir todos os critérios. |
 | MEL-36.5 | MEL-36.4 | Limitar tentativas sem progresso e verificar nova execução isolada. |
