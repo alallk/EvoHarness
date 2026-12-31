@@ -307,6 +307,14 @@ def test_speckit_confirmation_in_browser(tmp_path):
                     assert "--batch-size 2" in summary.locator("code").text_content()
                 page.click("#cancel")
             assert not starts and spec.read_text(encoding="utf8") == text
+            spec.write_text("- [ ] T001 secret\n- [ ] T001 secret\n", encoding="utf8")
+            page.click("#details .primary")
+            page.wait_for_selector("#modal[open]")
+            assert "Linha 2 · T001 · ID repetido" in page.inner_text("#modal")
+            assert "secret" not in page.inner_text("#modal")
+            assert page.is_hidden("#accept") and not starts
+            page.click("#cancel")
+            spec.write_text(text, encoding="utf8")
             for _ in range(2):
                 page.reload()
                 page.wait_for_selector(".run-summary")

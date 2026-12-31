@@ -130,3 +130,7 @@ Se o Git bloquear o início, revise `git status` no projeto. Se a execução fal
 Abra o projeto ativo para ver a etapa, o horário do último registro, a duração e o limite por chamada quando disponível. O resumo separa os aceites aprovados do resultado da suíte. Abra **Eventos** para filtrar por etapa, em ordem do mais recente ao mais antigo. O total de ocorrências conta resultados do mesmo tipo na tarefa e não confirma que todas as causas são iguais.
 
 Para a execução mais recente de cada projeto sem eventos armazenados, a Web procura um único diário modificado no intervalo da execução. A tarefa e a quantidade de tentativas precisam coincidir. A Web identifica a reconstrução na tela. Se houver ambiguidade, permanece apenas o resumo. O painel mostra evidência estruturada e omite saídas brutas.
+
+## Corrigir a prévia do Spec Kit
+
+Em **Revisar execução**, confira a fonte, o motivo, a linha e os IDs disponíveis. Se todas as tarefas já estiverem concluídas, escolha outra fonte. Se nenhuma tarefa foi reconhecida, confira o formato `- [ ] T001 Descrição`. Corrija duplicações ou dependências no checklist do servidor e reabra a prévia. A Web não altera o arquivo nessa etapa.

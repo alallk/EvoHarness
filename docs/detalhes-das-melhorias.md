@@ -436,6 +436,8 @@ Consulte o [uso pela CLI](fluxo-de-execucao.md#dúvidas-de-implementação) e o 
 
 ## MEL-08 · Mostrar o plano de tarefas ao montar o comando de execução
 
+**Implementada em 31/12/2026.** A prévia distingue tarefas concluídas, ausência de itens reconhecidos, dependências inválidas ou circulares, IDs repetidos, campos sem tarefa e marcações inválidas. O teste em tela estreita verificou linha e ID, ausência da descrição privada e impossibilidade de iniciar. Passaram 78 testes direcionados da CLI e 8 da Web.
+
 **Dependências e referências.** MEL-03.3 para a prévia na Web e `run --speckit --plan-only` para a seleção.
 
 **Objetivo.** Mostrar, na tela de preparação da execução, quais tarefas do Spec Kit o EvoHarness pretende executar e em que ordem.

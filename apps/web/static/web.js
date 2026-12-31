@@ -37,7 +37,21 @@ async function api(route,body){
   const r=await fetch("/v1/"+route,body?{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)}:{});
   if(r.status===401)signed(false);
   if(r.status===409){
-    const reason=(await r.json()).error;
+    const {error:reason,issue}=await r.json();
+    if(issue){
+      const hints={
+        complete:t("Todas as tarefas estão concluídas. Escolha outra fonte ou adicione uma tarefa pendente.","All tasks are complete. Choose another source or add a pending task."),
+        no_tasks:t("Nenhuma tarefa reconhecida. Confira a fonte e inclua uma linha como - [ ] T001 Descrição.","No tasks found. Check the source and add a line like - [ ] T001 Description."),
+        duplicate_task:t("ID repetido. Atribua um ID único a cada tarefa.","Duplicate ID. Give each task a unique ID."),
+        unknown_dependency:t("Dependência desconhecida. Corrija a referência ou inclua a tarefa ausente.","Unknown dependency. Fix the reference or add the missing task."),
+        cycle:t("Dependências circulares ou bloqueadas. Revise as relações entre as tarefas pendentes.","Circular or blocked dependencies. Review the links between pending tasks."),
+        orphan:t("Item sem tarefa associada. Mova o item para a seção da tarefa.","Unassigned item. Move it under a task heading."),
+        duplicate_field:t("Critério ou campo repetido. Mantenha uma única definição por tarefa.","Duplicate criterion or field. Keep one definition per task."),
+        checkbox_format:t("Marcação inválida. Use - [ ] para pendente ou - [x] para concluída.","Invalid checkbox. Use - [ ] for pending or - [x] for complete."),
+        encoding:t("Salve o checklist em UTF-8.","Save the checklist as UTF-8.")
+      };
+      if(hints[issue.kind])throw new Error([issue.line?t("Linha ","Line ")+issue.line:"",issue.tasks?.join(", "),hints[issue.kind]].filter(Boolean).join(" · "));
+    }
     const messages={
       dirty_worktree:t("Execução bloqueada. Use git status no projeto e revise as alterações. Faça um commit ou use uma cópia limpa.","Run blocked. Check git status, review and commit changes or use a clean checkout."),
       git_unavailable:t("Confira a raiz do projeto, a branch e o acesso ao Git no servidor.","Check the project root, branch and Git access on the server."),
@@ -383,7 +397,10 @@ function render(){
   bar.append(el("h2",p.id),el("span",(p.settings.mode||"cli").toUpperCase(),"badge"));card.append(bar);
   const [wrap,source]=field(t("Fonte de tarefas","Task source"),Object.fromEntries(Object.entries(p.sources).map(([k,v])=>[k,sourceLabel(k,v)])));
   source.id="source";if(Object.hasOwn(p.sources,prior))source.value=prior;
-  const start=btn(t("Revisar execução →","Review run →"),()=>preview(p,source.value),"primary");
+  const start=btn(t("Revisar execução →","Review run →"),async()=>{
+    try{await preview(p,source.value)}
+    catch(e){if(connected)dialog(t("Revise a fonte de tarefas","Review task source"),[el("strong",source.value),el("p",e.message)])}
+  },"primary");
   start.disabled=!p.available||p.settings.mode==="skill"||data.runs.some(r=>!r.ended);
   if(!p.available||p.settings.mode==="skill")card.append(el("p",t("Execução pela CLI indisponível.","CLI execution unavailable.")));
   card.append(wrap,start);

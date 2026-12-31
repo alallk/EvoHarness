@@ -269,6 +269,8 @@ def create_app(database, origin, *, bind=None):
 
     @app.errorhandler(HTTPException)
     def error(exc):
+        if exc.description in ("plan_invalid", "plan_empty") and hasattr(g, "plan_issue"):
+            return jsonify(error=exc.description, issue=g.plan_issue), exc.code
         return jsonify(
             error=exc.description
             if exc.description

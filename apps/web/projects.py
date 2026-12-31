@@ -11,7 +11,7 @@ from pathlib import Path
 from flask import abort, g
 
 from adapters.source import from_yaml
-from adapters.speckit_batch import plan_speckit_batch
+from adapters.speckit_batch import PlanIssue, empty_plan_reason, plan_speckit_batch
 from core import questions as inbox_api
 from core.redaction import redact
 
@@ -107,9 +107,19 @@ def source_plan(app, row, source, options=None, token=""):
             args.extend(["--batch-size", batch])
             try:
                 planned = plan_speckit_batch(file, int(batch), strict=True)
-            except ValueError:
+            except ValueError as exc:
+                g.plan_issue = (
+                    exc.issue
+                    if isinstance(exc, PlanIssue)
+                    else {
+                        "kind": "encoding"
+                        if isinstance(exc, UnicodeError)
+                        else "invalid"
+                    }
+                )
                 abort(409, description="plan_invalid")
             if not planned:
+                g.plan_issue = {"kind": empty_plan_reason(file)}
                 abort(409, description="plan_empty")
             output = invoke(
                 root,

@@ -33,6 +33,19 @@ class _Entry:
     readiness: dict[str, dict[str, tuple[str, int]]] = field(default_factory=dict)
 
 
+class PlanIssue(ValueError):
+    """Diagnóstico estruturado sem incluir a descrição privada da tarefa."""
+
+    def __init__(self, message, kind, line=None, tasks=()):
+        super().__init__(message)
+        self.issue = {"kind": kind, "line": line, "tasks": list(tasks[:8])}
+
+
+def empty_plan_reason(path: Path) -> str:
+    lines = path.read_text(encoding="utf-8-sig").splitlines()
+    return "complete" if any(_CHECKBOX.match(line) for line in lines) else "no_tasks"
+
+
 def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry]:
     grouped = any(_HEADING.match(line) for line in lines)
     entries: dict[str, _Entry] = {}
@@ -44,30 +57,30 @@ def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry
         if heading:
             task_id, title = heading.groups()
             if task_id in entries:
-                raise ValueError(f"Tarefa duplicada no Spec Kit: {task_id}")
+                raise PlanIssue(f"Tarefa duplicada no Spec Kit: {task_id}", "duplicate_task", number, [task_id])
             current = entries[task_id] = _Entry(title, number)
         if criterion := _CRITERION.match(line):
             if current is None:
-                raise ValueError(f"Linha {number}: critério de aceite sem tarefa associada.")
+                raise PlanIssue(f"Linha {number}: critério de aceite sem tarefa associada.", "orphan", number)
             criterion_id, description = criterion.groups()
             if any(item[0].casefold() == criterion_id.casefold() for item in current.criteria):
-                raise ValueError(f"Linha {number}: critério de aceite duplicado: {criterion_id}.")
+                raise PlanIssue(f"Linha {number}: critério de aceite duplicado: {criterion_id}.", "duplicate_field", number)
             current.criteria.append((criterion_id, description.strip(), number))
             continue
         if readiness := _READINESS.match(line):
             if current is None:
-                raise ValueError(f"Linha {number}: prontidão sem tarefa associada.")
+                raise PlanIssue(f"Linha {number}: prontidão sem tarefa associada.", "orphan", number)
             label, criterion_id, description = readiness.groups()
             field_name = "interface" if label.casefold() == "interface" else "observable"
             fields = current.readiness.setdefault(criterion_id.casefold(), {})
             if field_name in fields:
-                raise ValueError(f"Linha {number}: prontidão duplicada para {label} [{criterion_id}].")
+                raise PlanIssue(f"Linha {number}: prontidão duplicada para {label} [{criterion_id}].", "duplicate_field", number)
             fields[field_name] = (description.strip(), number)
             continue
         checkbox = _CHECKBOX.match(line)
         if not checkbox:
             if strict and re.match(r"^\s*[-*+]\s*\[", line) and not _MARKER_LEGEND.match(line):
-                raise ValueError(f"Linha {number}: checkbox fora do formato de tarefas suportado.")
+                raise PlanIssue(f"Linha {number}: checkbox fora do formato de tarefas suportado.", "checkbox_format", number)
             continue
         mark, description = checkbox.groups()
         done = mark.lower() == "x"
@@ -75,7 +88,7 @@ def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry
             if current is not None:
                 current.checks.append((done, description, number))
             elif strict:
-                raise ValueError(f"Linha {number}: checkbox sem tarefa associada.")
+                raise PlanIssue(f"Linha {number}: checkbox sem tarefa associada.", "orphan", number)
             continue
         flat = _FLAT_TASK.match(description)
         if flat:
@@ -83,7 +96,7 @@ def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry
         else:
             task_id = f"T{len(entries) + 1:02d}"
         if task_id in entries:
-            raise ValueError(f"Tarefa duplicada no Spec Kit: {task_id}")
+            raise PlanIssue(f"Tarefa duplicada no Spec Kit: {task_id}", "duplicate_task", number, [task_id])
         current = entries[task_id] = _Entry(description, number, [(done, description, number)])
     return entries
 
@@ -220,7 +233,7 @@ def _expand_references(text: str, known: set[str]) -> set[str]:
     references = set()
     for first, last in _REFERENCE.findall(text.split("(", 1)[0]):
         if first not in known or (last and last not in known):
-            raise ValueError(f"Dependência aponta para tarefa desconhecida: {first}{f'...{last}' if last else ''}")
+            raise PlanIssue(f"Dependência aponta para tarefa desconhecida: {first}{f'...{last}' if last else ''}", "unknown_dependency", tasks=[first if first not in known else last])
         if not last:
             references.add(first)
             continue
@@ -266,7 +279,7 @@ def plan_speckit_batch(
     while pending:
         next_task = next((task_id for task_id in pending if dependencies[task_id] <= ready), None)
         if next_task is None:
-            raise ValueError(f"Dependências circulares ou bloqueadas no Spec Kit: {', '.join(pending)}")
+            raise PlanIssue(f"Dependências circulares ou bloqueadas no Spec Kit: {', '.join(pending)}", "cycle", tasks=pending)
         ordered.append(next_task)
         pending.remove(next_task)
         ready.add(next_task)

@@ -532,3 +532,7 @@ A MEL-36.4 manteve a candidata durante duas retomadas sem novas chamadas. A MEL-
 ## 31/12/2026 · Acompanhamento da execução na Web
 
 A conta do Bomber mostrava apenas o resumo da T015. A instalação local 1.9.0 não tinha a tabela de eventos. Mesmo na versão do repositório, o último resultado ficava recolhido e a API descartava o diagnóstico da MEL-36. O operador não conseguia distinguir uma falha na suíte de um aceite recusado. A leitura do diário em modo de consulta recuperou 28 tentativas, incluindo 22 falhas na regressão. Como o diário antigo não contém o identificador da Web, a associação por horário, tarefa e quantidade é uma inferência indicada na tela. A MEL-37 exibe o resumo diretamente.
+
+## 31/12/2026 · Prévia do Spec Kit sem motivo específico
+
+O teste de uma referência a T999 inexistente mostrou que a API retornava apenas `plan_invalid`. A mesma mensagem cobria IDs repetidos e ciclos, dificultando a correção. A MEL-08 acrescentou o motivo estruturado e uma orientação persistente. O teste da API passou em seis cenários e o navegador confirmou o bloqueio sem expor texto privado. Corrigido em `1.18.0`.

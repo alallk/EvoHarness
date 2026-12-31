@@ -141,14 +141,25 @@ def test_preview_explains_empty_and_invalid_plan(app, tmp_path):
     spec.write_text("- [x] T001 Done\n", encoding="utf8")
     grant(app, "ana", "ana", root, {"plan": ["speckit", "tasks.md"]})
     c = login(app)
-    for text, reason in (
-        ("- [x] T001 Done\n", "plan_empty"),
-        ("- [ ] T001 Pending\nT999 -> T001\n", "plan_invalid"),
+    for text, reason, issue in (
+        ("- [x] T001 Done\n", "plan_empty", "complete"),
+        ("# No checklist", "plan_empty", "no_tasks"),
+        ("- [ ] T001 Pending\nT999 -> T001\n", "plan_invalid", "unknown_dependency"),
+        ("- [ ] T001 secret\n- [ ] T001 secret\n", "plan_invalid", "duplicate_task"),
+        (
+            "- [ ] T001 A\n- [ ] T002 B\nT001 -> T002\nT002 -> T001",
+            "plan_invalid",
+            "cycle",
+        ),
+        ("- [!] T001 secret", "plan_invalid", "checkbox_format"),
     ):
         spec.write_text(text, encoding="utf8")
         response = post(c, "preview", project="ana", source="plan")
         assert response.status_code == 409
-        assert response.json == {"error": reason}
+        assert response.json["error"] == reason
+        assert response.json["issue"]["kind"] == issue
+        assert "secret" not in str(response.json)
+        assert spec.read_text(encoding="utf8") == text
 
 
 def test_preview_keeps_project_and_full_title(app, tmp_path):

@@ -160,3 +160,13 @@ def test_checklist_keeps_concurrent_changes(tmp_path, monkeypatch, event, messag
         assert b"[x]" not in path.read_bytes()
         if event != "plan":
             assert b"local" in path.read_bytes()
+
+
+def test_plan_issue_is_structured_and_omits_checklist_text(tmp_path):
+    from adapters.speckit_batch import PlanIssue, plan_speckit_batch
+    import pytest
+    source = tmp_path / "tasks.md"
+    source.write_text("- [ ] T001 private\n- [ ] T001 secret\n", encoding="utf8")
+    with pytest.raises(PlanIssue) as error:
+        plan_speckit_batch(source, 1, strict=True)
+    assert error.value.issue == {"kind": "duplicate_task", "line": 2, "tasks": ["T001"]}
