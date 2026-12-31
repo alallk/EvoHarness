@@ -610,3 +610,26 @@ def test_passing_test_without_assertion_gets_specific_feedback(tmp_path, isolate
     attempts = []
     assert not isolated._attempt_round(task, attempts, 0, "", test_first=True)
     assert "Use native assertions for each required entry" in prompts[1]
+
+
+def test_review_distinguishes_editable_test_from_cumulative_declaration(tmp_path, isolated):
+    base = isolated.verifier.snapshot_tree()
+    deliver(tmp_path, "tests/check.py")
+    deliver(tmp_path, "tests/other.py")
+    tests = isolated.verifier.snapshot_tree()
+    deliver(tmp_path, "product")
+    candidate = isolated.verifier.snapshot_tree()
+    prompts = []
+
+    def review(task, attempts, restart, prompt, **options):
+        assert options["review_paths"] == {"tests/check.py"}
+        assert not (tmp_path / "product").exists()
+        prompts.append(prompt)
+        return False
+
+    isolated._attempt_round = review
+    isolated._review_generated_test(Task("T01", "Item", "Item"), [], 0, base, tests, candidate,
+                                    {"tests/check.py"}, "weak")
+    assert isolated.verifier.snapshot_tree() == candidate
+    assert '["tests/check.py", "tests/other.py"]' in prompts[0]
+    assert "Edit only tests/check.py" in prompts[0]

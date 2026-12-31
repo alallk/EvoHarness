@@ -1099,3 +1099,5 @@ Na implementação, a primeira falha de ambiente ou reproduzida na base aciona u
 ## Revisar um teste insuficiente
 
 Quando um teste novo elegível deixa de detectar uma obrigação, o EvoHarness registra os controles em `weak_controls`. O agente de testes trabalha na base sem a implementação e edita apenas o teste escolhido. Primeiro deve verificar o contrato diretamente. Depois deve conferir a declaração ou o comportamento no escopo correto. Na terceira estratégia deve isolar cada obrigação restante. O limite é de três chamadas para essa revisão ou o saldo menor de `test_first`. A cada revisão aceita, o EvoHarness reaplica a candidata e executa novamente os controles. Sem evidência completa a tarefa permanece pendente.
+
+Se a criação do aceite incluiu mais de um arquivo, a revisão indica o arquivo que o agente pode editar e a lista acumulada de arquivos a declarar em `arquivos_alterados`. Declarar os demais arquivos não autoriza modificá-los.

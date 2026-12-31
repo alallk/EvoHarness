@@ -962,4 +962,4 @@ Na execução `6d9f233b`, a primeira revisão não detectou a ausência de dois 
 | MEL-38.1 | MEL-36 | P0 · **Implementada.** O caso `second_review` falhou antes da correção e passou ao revisar o teste pela segunda vez sem nova implementação. Três testes passaram incluindo o limite de tentativas. |
 | MEL-38.2 | MEL-38.1 | P0 · **Implementada.** Os controles indicam critério, alvo e defeito. O segundo pedido mudou a estratégia. Com saldo de 20 tentativas e o mesmo defeito, o teste confirmou três chamadas de revisão e uma única implementação. |
 | MEL-38.3 | MEL-38.2 | P1 · **Implementada.** O painel diferencia resultado parcial, suíte aprovada e teste insuficiente. A leitura do diário `d7b194fc` recuperou os dois alvos sem exibir caminhos nem saída bruta. |
-| MEL-38.4 | MEL-38.3 | P1 · Revalidar a candidata da T015 em cópia sem publicar no Bomber. |
+| MEL-38.4 | MEL-38.3 | P1 · **Implementada.** Na versão `1.21.1`, a cópia da T015 passou de dois controles insuficientes a um e depois a zero. Um agente determinístico simulou as revisões. A suíte e os quatro controles passaram. Nenhum arquivo do Bomber original mudou. |

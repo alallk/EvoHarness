@@ -1244,11 +1244,15 @@ class OrchestratorLoop:
         self.verifier.restore_tree(test_tree)
         try:
             review = replace(task, criteria=[], acceptance_cmd="", auto_acceptance=True)
+            editable = next(iter(paths))
+            declaration = sorted(self.verifier.changed_paths(base, test_tree) | paths)
             action = "Retry the rejected review" if retry else "Review the preserved acceptance"
             prompt = (
-                f"{action} in {next(iter(paths))}. Keep every original test name exactly as written. "
+                f"{action} in {editable}. Keep every original test name exactly as written. "
                 "Correct only the demonstrated test defect. Use the real product. Preserve all cases, requirements and assertions. "
-                "Edit only this test. It must fail on the original product.\n" + output
+                f"Edit only {editable}. It must fail on the original product. "
+                "Declare the cumulative test diff in arquivos_alterados, including unchanged prior test files: "
+                + json.dumps(declaration, ensure_ascii=False) + "\n" + output
             )
             if not self._attempt_round(
                 review, attempts, restart, prompt, test_first=True, guided_step=True,
