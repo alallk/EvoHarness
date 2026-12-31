@@ -1,6 +1,8 @@
 # Backlog de melhorias do EvoHarness
 
-Das **45 melhorias principais**, [31 estão implementadas](#implementadas), [7 estão parciais](#parciais), [6 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **46 melhorias principais**, [31 estão implementadas](#implementadas), [7 estão parciais](#parciais), [7 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+
+**Próxima prioridade P0 · [MEL-46](#mel-46)** — Compositor de opções e sugestão justificada antes de iniciar. Consulte a [auditoria dos 38 requisitos](auditoria-desktop-web.md).
 
 Clique no identificador para consultar critérios, dependências e evidências. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
 
@@ -57,6 +59,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-46"></a>[`MEL-46`](detalhes-das-melhorias.md#mel-46) | **Proposta** | P0 · Explicar e recomendar o comando e completar a migração funcional para a Web | [Auditoria](auditoria-desktop-web.md) concluída. A prévia atual cobre parte das opções. | Entregar primeiro o catálogo, a validação, o compositor e a recomendação justificada. Depois, concluir as lacunas de execução e perfis. |
 | <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Proposta** | P1 · Controlar tempo ativo por tarefa | O diário registra a duração das chamadas. | Simular limites, orientar na CLI e permitir pausa recuperável. |
 | <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P2 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |

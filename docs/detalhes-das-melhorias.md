@@ -1121,3 +1121,23 @@ Aplique proteção de dados desde a coleta. Oculte credenciais, tokens, caminhos
 **MEL-45.5 · Implementada.** O backend vincula o diário à execução da Web. Os testes verificaram execução real interrompida, reconexão, isolamento entre contas, revogação durante a leitura e comparação com cópia em navegador de 360 pixels. Dois agentes de teste e duas validações em Python e Node confirmaram a coleta independente da tecnologia.
 
 Validação da entrega em 31/12/2026 com 188 testes selecionados da CLI e 48 da Web aprovados. A verificação adicional cobriu a filtragem de saída estruturada e repetiu os testes de revogação, interrupção e celular. A instalação temporária respondeu a `evoharness commands --help` na versão `1.32.0`.
+
+<a id="mel-46"></a>
+
+## MEL-46 · Compor o comando e concluir a migração funcional para a Web
+
+**P0 · Proposta de 31/12/2026.** Antes da MEL-43 e da MEL-44, permitir que o operador entenda e decida o que executar. A [auditoria dos 38 requisitos](auditoria-desktop-web.md) identifica as obrigações de cada tarefa. A [MEL-34](#mel-34) cobre a prévia e a [MEL-45](#mel-45) registra resultados. A recomendação deve aparecer antes da confirmação e funcionar sem consultar um modelo.
+
+| Ordem proposta | Dependências | Resultado e critério de aceite |
+| --- | --- | --- |
+| MEL-46.1 · P0 | Contrato da CLI | Publicar catálogo versionado por fonte e modo com tipo, domínio, padrão, origem, efeito, incompatibilidades e política de envio. Conferir contra o parser instalado e distinguir opções locais, fixas, editáveis e indisponíveis. |
+| MEL-46.2 · P0 | 46.1 | Resolver e validar na CLI e reutilizar no backend. Testar opção explícita, perfil, projeto, padrão, zero e ausência. Recusar combinações inválidas antes do processo. Preservar valores incompatíveis inativos e exigir reativação explícita. |
+| MEL-46.3 · P0 | 46.2 | Exibir o compositor antes de iniciar. Explicar cada opção, valor atual, origem, efeito e envio. Incluir `--timeout`, `--extend-timeout` e `--validation-timeout`. Testar em celular e computador, com três fontes e retomada, revisão, cancelamento, sigilo e igualdade entre prévia e processo. |
+| MEL-46.4 · P0 | 46.3 e MEL-02 | Sugerir comando e explicar cada mudança com evidência comparável, consequência e alternativa. Sem histórico suficiente, identificar o padrão e a limitação. Permitir aceitar por opção, editar ou recusar sem gravar. Exigir confirmação da prévia atualizada. Testar histórico ausente, contraditório e favorável, sem execução automática. |
+| MEL-46.5 · P0 | MEL-37 e MEL-45 | Verificar concorrência entre bases e CLI, parada em lote, reinício e retomada autorizada. Simular código 130 sem diário, preservar aprovações e manter resultado inconclusivo até haver evidência. Demonstrar retomada real sem duplicação. |
+| MEL-46.6 · P1 | 46.2 | Separar modo do projeto e escopo do perfil. Alternar perfil sem alterar o modo. Em Skill, exigir evidência atual vinculada ao projeto ou indicar indisponibilidade. |
+| MEL-46.7 · P1 | 46.6 | Validar identidade ao mover cadastro, listar categorias na remoção e explicar sigilo e retenção. Testar troca indevida de projeto, falha transacional, migração, restauração, versão futura e retenção configurável. |
+| MEL-46.8 · P1 | 46.5 a 46.7 | Completar diagnóstico local e matriz Windows e Linux em português e inglês. Verificar CLI ausente, incompatível e operacional. Registrar separadamente o aceite remoto da T017. |
+| MEL-46.9 · Condicional | 46.3 e suporte individual de MEL-02.1 ou MEL-05 | Expor cada recurso só quando anunciado. Testar conflito da calibração com tempo explícito e pausa com valor negativo, zero, tarefa única, fim de lote, planejamento e interrupção durante a espera. |
+
+A auditoria foi concluída em 31/12/2026. As nove tarefas continuam propostas. A Web deve manter os limites de autorização da entrega 004, inclusive a proibição de comando livre e a concessão local de diretórios.
