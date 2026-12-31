@@ -1,12 +1,11 @@
 # Backlog de melhorias do EvoHarness
 
-Das **36 melhorias principais**, **21 estão implementadas** e **15 ainda têm trabalho em aberto**. Dessas 15, dez têm entrega parcial, quatro são propostas e uma aguarda avaliação.
+Das **36 melhorias principais**, **22 estão implementadas** e **14 ainda têm trabalho em aberto**. Dessas 14, nove têm entrega parcial, quatro são propostas e uma aguarda avaliação.
 
 A tabela mostra primeiro o que falta. Clique no identificador para consultar critérios, dependências e evidências. As linhas com número decimal detalham a melhoria principal e ficam fora da contagem. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-36"></a>[`MEL-36`](detalhes-das-melhorias.md#mel-36) | **Parcial** | P1 · Evitar edições inúteis após aceite aprovado | Controle na base, preservação e retomada sem agente validados em Git. | Limite sem progresso. |
 | <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Avaliar ganhos em uso real e concluir MEL-04.1 e MEL-04.2. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
@@ -24,6 +23,7 @@ A tabela mostra primeiro o que falta. Clique no identificador para consultar cri
 | <a id="mel-17"></a>[`MEL-17`](detalhes-das-melhorias.md#mel-17) | **A avaliar** | Avaliar decomposição semântica pelo agente | — | Comparar com o fluxo atual. |
 | <a id="mel-19"></a>[`MEL-19`](detalhes-das-melhorias.md#mel-19) | **Parcial** | Avaliar recuperação progressiva de falhas repetidas | `test_progressive_recovery_uses_only_matching_failures` verificou a sequência e a troca de falha. | Comparar recuperação e custo em rodadas equivalentes. |
 | <a id="mel-03"></a>[`MEL-03`](detalhes-das-melhorias.md#mel-03) | **Parcial** | Operar o EvoHarness Web com acesso remoto autenticado | Backend único, painel, contas e execução local. 28 testes Web aprovados. | Concluir o [aceite remoto T017](../specs/004-evoharness-web/tasks.md). |
+| <a id="mel-36"></a>[`MEL-36`](detalhes-das-melhorias.md#mel-36) | **Implementada** | P1 · Evitar edições inúteis após aceite aprovado | Comparação com a base, preservação, revalidação automática e retomada sem agente. 162 testes direcionados passaram. | — |
 | <a id="mel-34"></a>[`MEL-34`](detalhes-das-melhorias.md#mel-34) | **Implementada** | P1 · Entender comandos, logs e recuperação na Web | Prévia comparada ao processo, eventos filtráveis e diagnóstico por tentativa. Aceite em tela estreita com duas contas e reconexão. | — |
 | <a id="mel-35"></a>[`MEL-35`](detalhes-das-melhorias.md#mel-35) | **Implementada** | P1 · Distribuir e iniciar a Web pela CLI | `evoharness serve` e `evoharness web` testados fora do repositório, com backup e recursos estáticos. | — |
 | <a id="mel-09"></a>[`MEL-09`](detalhes-das-melhorias.md#mel-09) | **Implementada** | Guiar a implementação por critério no Spec Kit isolado | O agente trabalha por critério com testes de aceite independentes. | — |

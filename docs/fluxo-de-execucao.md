@@ -241,7 +241,12 @@ flowchart TD
     BACK -->|"Há saldo e não persiste falha já investigada no produto"| GC
     BACK -->|"Sem saldo ou falha já investigada no produto"| J
     GC -->|"Aceite aprovado"| GV["Executar a suíte de regressão quando configurada"]
-    GV -->|"Regressão falhou e há tentativa disponível"| GR["Preservar candidata e fornecer a saída da falha"]
+    GV -->|"Falha após aceite obrigatório na implementação isolada"| BASE{"Ambiente informado pelo runner ou mesma falha na base?"}
+    BASE -->|"Sim"| AUTO["Revalidar a candidata uma vez sem agente"]
+    AUTO -->|"Passou"| EOL
+    AUTO -->|"Falhou"| J
+    BASE -->|"Três vezes seguidas na mesma árvore com a mesma falha"| J
+    BASE -->|"Demais falhas com saldo"| GR["Preservar candidata e fornecer a saída da falha"]
     GR --> GC
     GV -->|"Regressão aprovada ou sem suíte"| EOL{"Comparação de finais de linha"}
     EOL -->|"Divergência confirmada, formato livre, teste elegível e saldo"| QARev
@@ -1087,3 +1092,5 @@ Na implementação isolada, se os aceites automáticos obrigatórios passarem e 
 | A comparação não identificou a mesma falha | `INCONCLUSIVE` | Manter a validação pendente e evitar atribuir uma causa |
 
 Se o diário indicar `validation_pending` após falha na base ou no ambiente, corrija a causa e execute `evoharness run --resume ID` na raiz do projeto com o identificador do diário. O EvoHarness confere a base, o contrato e a árvore preservada. Repete as verificações sem chamar o agente. O diário registra `revalidation` com `agent_called=false`. A mesma falha mantém a validação pendente. A publicação depende de todos os aceites e controles finais.
+
+Na implementação, a primeira falha de ambiente ou reproduzida na base aciona uma revalidação automática completa da candidata. Se passar, o EvoHarness segue para os controles e a publicação. Se a falha persistir, confira a orientação do diário. Se a base passar ou a comparação for inconclusiva, três tentativas consecutivas na mesma árvore com a mesma falha encerram a rodada com `SUITE_NO_PROGRESS`. Alterar a árvore ou mudar a falha reinicia essa contagem.

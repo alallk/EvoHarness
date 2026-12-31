@@ -33,6 +33,8 @@ def exercise(repo, mode="persistent"):
     unavailable.touch()
     repo.mkdir()
     (repo / ".gitignore").write_text(".harness/\n")
+    if mode == "preflight":
+        (repo / "value").write_text("existing")
     (repo / "accept.py").write_text("from pathlib import Path\nassert Path('value').exists()\n")
     (repo / "suite.py").write_text(
         "from pathlib import Path\n"
@@ -90,3 +92,27 @@ def test_resume_runs_checks_only_until_service_recovers(tmp_path):
     assert main(args) == 0
     assert calls.read_text().splitlines() == ["call"]
     assert (repo / "value").read_text() == "new"
+
+def test_transient_failure_recovers_without_user_or_agent_retry(tmp_path):
+    repo = tmp_path / "project"
+    code, _, state, calls, _ = exercise(repo, "transient")
+    assert code == 0
+    assert [a["phase"] for a in state["attempts"]] == ["implementation", "revalidation"]
+    assert not state["attempts"][-1]["agent_called"]
+    assert calls.read_text().splitlines() == ["call"]
+    assert (repo / "value").read_text() == "new"
+
+
+def test_unchanged_candidate_stops_without_exhausting_budget(tmp_path):
+    code, _, state, calls, _ = exercise(tmp_path / "project", "regression")
+    assert code == 1
+    assert state["attempts"][0]["suite_origin"] == "CANDIDATE_ONLY"
+    assert len(calls.read_text().splitlines()) == 3
+    assert state["result"]["diagnosis"] == "SUITE_NO_PROGRESS"
+
+def test_preflight_failure_on_unchanged_base_never_requests_edit(tmp_path):
+    code, _, state, calls, _ = exercise(tmp_path / "project", "preflight")
+    assert code == 1
+    assert not calls.exists()
+    assert state["transition"] == "blocked"
+    assert state["reason"] == "BASELINE_FAILURE"

@@ -426,6 +426,37 @@ class OrchestratorLoop:
             control = self.verifier.run_command_in_tree(self.config.verify_suite.strip(), base)
         return classify_suite(check, control)
 
+    def _retry_suite_validation(self, task, attempts, candidate, paths, generated):
+        """One independent retry, never a second implementation call."""
+        self._report(tr("Revalidando a mesma candidata sem chamar o agente.",
+                        "Revalidating the same candidate without calling the agent."))
+        previous = attempts[-1]
+        started = time.perf_counter()
+        check = self._run_validation_stages(task)
+        if self.verifier.snapshot_tree() != candidate:
+            self.verifier.restore_tree(candidate)
+            check.failed_stage = "agent_scope"
+            check.error = "A revalidação modificou a árvore candidata."
+        elif check.passed:
+            if generated:
+                check_line_endings(self.verifier, self.command_guard, task, candidate, paths, check)
+            check_sensitivity(self.repo_path, self.verifier, self.command_guard,
+                              task, candidate, paths, check, report=self._report, generated=generated)
+        origin = ""
+        if check.failed_stage == "verify_suite" and not check.timed_out:
+            origin = self._suite_origin(check.suite_check, task.id)
+        evidence = AttemptRecord(
+            attempt=len(attempts) + 1, passed=check.passed, agent_called=False, phase="revalidation",
+            task_id=previous.task_id, tree=candidate, suite_origin=origin, criteria_results=check.criteria,
+            stage_failed="validation_timeout" if check.timed_out else check.failed_stage,
+            error_output=check.error, validation_durations_sec=check.durations,
+            duration_sec=round(time.perf_counter() - started, 3), timestamp_utc=datetime.now(timezone.utc).isoformat(),
+        )
+        attempts.append(evidence)
+        if self.on_state:
+            self.on_state("recording_evidence", attempt=evidence)
+        return evidence.passed
+
     def _required_automated_criteria(self, task: Task) -> set[str]:
         return {
             criterion.id for criterion in task.acceptance_criteria()
@@ -868,9 +899,14 @@ class OrchestratorLoop:
                                 phase="revalidation", task_id=step.id, tree=before, agent_called=False,
                                 criteria_results=validation.criteria, validation_durations_sec=validation.durations,
                             )
+                            if validation.failed_stage == "verify_suite" and not validation.timed_out:
+                                evidence.suite_origin = self._suite_origin(validation.suite_check, step.id)
                             attempts.append(evidence)
                             if self.on_state:
                                 self.on_state("recording_evidence", attempt=evidence)
+                            if evidence.suite_origin in EXTERNAL_FAILURES:
+                                return TaskResult(task.id, task.title, "BLOCKED", attempts, evidence.suite_origin,
+                                                  contract=task, criteria_results=validation.criteria)
                             if validation.inconclusive or validation.timed_out:
                                 return TaskResult(task.id, task.title, "BLOCKED", attempts,
                                                   "INCONCLUSIVE_ACCEPTANCE", contract=task,
@@ -976,6 +1012,12 @@ class OrchestratorLoop:
                 )
             acceptance_evidence = preflight.criteria
             preflight_passed = preflight.passed
+            if (initial_tree and preflight.failed_stage == "verify_suite" and not preflight.timed_out
+                    and self._required_automated_criteria(task) and preflight.suite_check):
+                origin = self._suite_origin(preflight.suite_check, task.id)
+                if origin in EXTERNAL_FAILURES:
+                    return TaskResult(task.id, task.title, "BLOCKED", attempts, origin, contract=task,
+                                      criteria_results=preflight.criteria, preflight_durations_sec=preflight.durations)
             if preflight.inconclusive:
                 required = self._required_automated_criteria(task)
                 unresolved = [
@@ -1064,8 +1106,7 @@ class OrchestratorLoop:
                     status="PASSED",
                     attempts=attempts,
                     diagnosis=classify_failure([
-                        item for item in attempts if item.phase == "implementation"
-                        or (item.phase == "revalidation" and item.acceptance_review)
+                        item for item in attempts if item.phase in ("implementation", "revalidation")
                     ])
                     if not preflight_passed else "",
                     restarts=restart,
@@ -1077,7 +1118,7 @@ class OrchestratorLoop:
                 )
 
             last = attempts[-1]
-            if last.suite_origin in EXTERNAL_FAILURES or last.stage_failed == "validation_timeout":
+            if last.suite_origin in EXTERNAL_FAILURES or last.suite_origin == "SUITE_NO_PROGRESS" or last.stage_failed == "validation_timeout":
                 return TaskResult(
                     task.id, task.title, "BLOCKED", attempts, last.suite_origin or "VALIDATION_TIMEOUT",
                     restarts=restart, acceptance_cmd=task.acceptance_cmd, contract=task,
@@ -1263,6 +1304,8 @@ class OrchestratorLoop:
         last_test_error = None
         investigated_products = set()
         recent_failures = []
+        stalled_suite = None
+        unchanged_count = 0
         next_hint = ""
         previous_scope_paths: tuple[str, ...] = ()
         recover_scope = False
@@ -1768,6 +1811,14 @@ class OrchestratorLoop:
                 )
                 if failed_cases:
                     signature = (failed_stage, failed_cases)
+            if suite_origin and suite_origin not in EXTERNAL_FAILURES:
+                key = (candidate, signature)
+                unchanged_count = unchanged_count + 1 if key == stalled_suite else 1
+                stalled_suite = key
+                if unchanged_count >= 3:
+                    suite_origin = "SUITE_NO_PROGRESS"
+            else:
+                stalled_suite = None
             failures[signature] = failures.get(signature, 0) + 1
             attempts.append(
                 AttemptRecord(
@@ -1805,10 +1856,16 @@ class OrchestratorLoop:
             memory.record(current, agent_res.output, candidate_paths)
             if self.on_state:
                 self.on_state("recording_evidence", attempt=attempts[-1])
+            if suite_origin == "SUITE_NO_PROGRESS":
+                self._report(tr("Mesma árvore e falha da suíte em três tentativas. Revise a candidata preservada.",
+                                "Same tree and suite failure in three attempts. Review the preserved candidate."))
+                return False
             if suite_origin in EXTERNAL_FAILURES:
+                if self._retry_suite_validation(validation_task, attempts, candidate, candidate_paths, bool(generated_base)):
+                    return True
                 self._report(tr(
-                    f"{suite_origin}: aceite aprovado. Candidata preservada. Confira a suíte e o ambiente.",
-                    f"{suite_origin}: acceptance passed. Candidate preserved. Check the suite and environment.",
+                    f"Revalidação pendente em {attempts[-1].stage_failed}. Confira a candidata preservada.",
+                    f"Revalidation pending at {attempts[-1].stage_failed}. Check the preserved candidate.",
                 ))
                 return False
             if current.restored_tree:
