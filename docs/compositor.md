@@ -30,3 +30,5 @@ A recomendação usa somente o histórico autorizado da Web. O backend não cons
 ## Conferir uma parada
 
 A Web exige código 130 e resultado de tarefa `INTERRUPTED` no diário da rodada. Sem essa confirmação, exibe `unverified`. Ao reiniciar, o backend recupera códigos terminais disponíveis. Sem fim da CLI, mantém `unknown` e bloqueia outro início até reconciliação.
+
+Uma execução atualizada impede outro início na mesma máquina conforme o [escopo da reserva](fluxo-de-execucao.md).

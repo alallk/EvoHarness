@@ -53,6 +53,7 @@ async function api(route,body){
       if(hints[issue.kind])throw new Error([issue.line?t("Linha ","Line ")+issue.line:"",issue.tasks?.join(", "),hints[issue.kind]].filter(Boolean).join(" · "));
     }
     const messages={
+      machine_busy:t("Já existe uma execução na máquina. Aguarde o término e revise a prévia.","Another run is active on this machine. Wait for it to finish and review the preview."),
       dirty_worktree:t("Execução bloqueada. Use git status no projeto e revise as alterações. Faça um commit ou use uma cópia limpa.","Run blocked. Check git status, review and commit changes or use a clean checkout."),
       git_unavailable:t("Confira a raiz do projeto, a branch e o acesso ao Git no servidor.","Check the project root, branch and Git access on the server."),
       resume_unavailable:t("A CLI não admite retomar este estado. Preserve o trabalho e revise o diário local.","Recovery unavailable. Preserve changes and review the local journal."),

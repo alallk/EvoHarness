@@ -290,6 +290,7 @@ def create_app(database, origin, *, bind=None):
                 "plan_empty",
                 "plan_changed",
                 "source_missing",
+                "machine_busy",
                 "dirty_worktree",
                 "git_unavailable",
             }

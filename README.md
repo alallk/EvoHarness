@@ -580,3 +580,5 @@ Use `evoharness commands` na raiz do projeto para [consultar comandos, resultado
 Consulte o [compositor de opções](docs/compositor.md) com `evoharness capabilities --json --run-options`.
 
 Para conferir valores antes de executar, use `capabilities --json --preview-options` conforme o [guia](docs/compositor.md).
+
+A partir de `1.38.0`, uma execução de tarefas ocupa a máquina até terminar. A CLI e a Web compartilham a [reserva de execução](docs/fluxo-de-execucao.md).

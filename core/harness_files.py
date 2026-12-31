@@ -83,3 +83,52 @@ def cleanup_candidates(directory: Path, keep_runs: int) -> list[Path]:
                 except FileNotFoundError:
                     pass
     return archives[keep_runs:] + sorted(temporaries)
+
+
+class MachineBusy(RuntimeError):
+    """Outra execução já reservou a máquina."""
+
+
+@contextmanager
+def machine_run_lock():
+    """Reserva sem espera. O sistema libera a reserva ao encerrar o processo."""
+    import sys
+
+    message = "Já existe uma execução do EvoHarness ativa nesta máquina."
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+
+        kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+        create = kernel.CreateMutexW
+        create.argtypes = [ctypes.c_void_p, wintypes.BOOL, wintypes.LPCWSTR]
+        create.restype = wintypes.HANDLE
+        close = kernel.CloseHandle
+        close.argtypes = [wintypes.HANDLE]
+        close.restype = wintypes.BOOL
+        handle = create(None, False, r"Global\EvoHarness.Run.v1")
+        error = ctypes.get_last_error()
+        if not handle:
+            if error == 5:
+                raise MachineBusy(message)
+            raise ctypes.WinError(error)
+        try:
+            if error == 183:  # ERROR_ALREADY_EXISTS
+                raise MachineBusy(message)
+            yield
+        finally:
+            close(handle)
+    elif sys.platform.startswith("linux"):
+        import socket
+
+        with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as reservation:
+            try:
+                reservation.bind("\0evoharness.run.v1")
+            except OSError as exc:
+                if exc.errno == errno.EADDRINUSE:
+                    raise MachineBusy(message) from exc
+                raise
+            yield
+    else:
+        with project_run_lock(Path.home() / ".evoharness"):
+            yield

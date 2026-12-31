@@ -61,3 +61,16 @@ def test_advice_requires_consistent_evidence():
     assert recommend([[event], [event]], "T01", 200)["reason"] == "insufficient"
     advice = recommend([[event], [event]], "T01", 180)
     assert advice["extra"] == 45 and advice["phase"] == "implementation"
+
+
+def test_machine_lock_blocks_other_process_and_releases(tmp_path):
+    import subprocess
+    import sys
+    from core.harness_files import machine_run_lock
+    script = "from core.harness_files import machine_run_lock; lock=machine_run_lock(); lock.__enter__()"
+    with machine_run_lock():
+        other = subprocess.run([sys.executable, "-c", script], capture_output=True)
+        assert other.returncode != 0 and b"MachineBusy" in other.stderr
+        assert harness.main(["run", "--repo", str(tmp_path), "--task", "T"]) != 0
+    with machine_run_lock():
+        pass

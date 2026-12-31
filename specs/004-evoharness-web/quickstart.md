@@ -167,3 +167,5 @@ Em **Iniciar execução**, ajuste as [opções desta execução](../../docs/comp
 Em **Recomendação para esta execução**, confira a justificativa. **Usar sugestão na prévia** recalcula a configuração e ainda exige confirmar o início. **Manter configuração** descarta a proposta.
 
 Após reiniciar o servidor, confira o [resultado da parada](../../docs/compositor.md). A Web mantém a execução bloqueada se faltar um resultado terminal verificável.
+
+Quando a máquina estiver ocupada, aguarde a execução e atualize a prévia. A [reserva](../../docs/fluxo-de-execucao.md) também cobre outra base do backend e a CLI atualizada.

@@ -1127,3 +1127,9 @@ Quando um teste novo elegível deixa de detectar uma obrigação, o EvoHarness r
 Se a criação do aceite incluiu mais de um arquivo, a revisão indica o arquivo que o agente pode editar e a lista acumulada de arquivos a declarar em `arquivos_alterados`. Declarar os demais arquivos não autoriza modificá-los.
 
 Consulte o [diário de comandos](diario-de-comandos.md) para acompanhar as chamadas da execução e comparar tentativas.
+
+## Uma execução ativa
+
+A CLI reserva a máquina antes de executar ou retomar tarefas. A reserva vale para processos atualizados, inclusive com projetos e bases Web diferentes. A Web verifica a disponibilidade antes de iniciar o processo. Em caso de disputa simultânea, a reserva definitiva da CLI permite que apenas um processo execute tarefas. Aguarde a rodada ativa e revise novamente a prévia.
+
+No Windows a reserva usa um objeto nomeado global. No Linux usa um endereço abstrato local no mesmo espaço de rede. Contêineres com redes separadas não compartilham esse endereço. Em outras plataformas a reserva fica limitada ao diretório pessoal. A saída do processo libera a reserva. A consulta `--plan-only` permanece disponível.

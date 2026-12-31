@@ -320,6 +320,13 @@ def run_action(app, action, row):
             abort(409, description="dirty_worktree")
         except (ValueError, RuntimeError, OSError):
             abort(409, description="git_unavailable")
+    from core.harness_files import machine_run_lock, MachineBusy
+    try:
+        # A CLI repete a reserva e a mantém até o fim, inclusive em inícios simultâneos.
+        with machine_run_lock():
+            pass
+    except MachineBusy:
+        abort(409, description="machine_busy")
     now = time.time()
     db.execute(
         "INSERT INTO runs(id,owner,project,source,started,status) VALUES(?,?,?,?,?,'running')",

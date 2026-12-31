@@ -1,3 +1,5 @@
+import pytest
+
 from test_service import login, post
 
 
@@ -51,3 +53,15 @@ def test_advice_is_optional(app, tmp_path, monkeypatch):
     assert "--extend-timeout" in preview(extend=45)["command"]
     assert "advice" not in preview(extend=0)
     assert "--extend-timeout" not in preview()["command"]
+
+
+def test_other_database_busy(app, monkeypatch):
+    from core.harness_files import machine_run_lock
+    from apps.web import runs
+    monkeypatch.setattr(runs, "spawn", lambda *args: pytest.fail("spawn"))
+    client = login(app)
+    plan = post(client, "preview", project="ana", source="demo").json
+    with machine_run_lock():
+        result = post(client, "start", project="ana", preview=plan["preview"], confirm=True)
+    assert result.status_code == 409
+    assert result.json["error"] == "machine_busy"

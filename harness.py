@@ -367,7 +367,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
     from core.questions import configured
     if args.questions and not (_isolated_requested(args, file_cfg) or args.resume):
         raise ValueError("--questions exige execução isolada.")
-    with project_run_lock(repo), configured(args.questions, args.question_run, repo, args.question_hook):
+    from core.harness_files import machine_run_lock
+    with machine_run_lock(), project_run_lock(repo), configured(args.questions, args.question_run, repo, args.question_hook):
         if args.resume:
             return resume_execution(
                 repo, args.resume, validation_timeout=args.validation_timeout,
