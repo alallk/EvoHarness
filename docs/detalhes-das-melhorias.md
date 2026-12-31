@@ -168,7 +168,7 @@ Usar os registros estruturados de MEL-01 como evidência das decisões. O app ex
 
 ## MEL-03 · Criar o EvoHarness Web com acesso remoto autenticado
 
-**T017 parcial em 31/12/2026.** A matriz local em Chrome e Brave conferiu `localhost` e acesso direto por IPv4, recusa de acesso cruzado, reconexão e histórico contra os relatórios da CLI `1.18.1`. Falta a validação entre dispositivos pela VPN, conforme o [roteiro da entrega 004](../specs/004-evoharness-web/quickstart.md#validar-a-t017-pela-vpn).
+**T017 parcial em 31/12/2026.** A matriz local em Chrome e Brave conferiu `localhost` e acesso direto por IPv4, recusa de acesso cruzado, reconexão e histórico contra os relatórios da CLI `1.18.1`. A auditoria confirmou o login via Tailscale em 30/12/2026 às 19h41. A validação operacional entre dispositivos pela VPN continua pendente, conforme o [roteiro da entrega 004](../specs/004-evoharness-web/quickstart.md#validar-a-t017-pela-vpn).
 
 **Entrega parcial.** Em 29/12/2026, a interface planejada passou a ser uma aplicação web acessível pela internet com autenticação. Consulte a [especificação](../specs/004-evoharness-web/spec.md) e as [tarefas da entrega 004](../specs/004-evoharness-web/tasks.md). A primeira entrega cobre as fases 1 a 4. A fase 5 reúne os recursos complementares.
 
