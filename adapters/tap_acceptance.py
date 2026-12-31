@@ -1,6 +1,8 @@
 """Normaliza a saída TAP de um runner em aprovação, asserção ou erro."""
 
 from collections import Counter
+from hashlib import sha256
+from urllib.parse import unquote
 import argparse
 import re
 import subprocess
@@ -115,6 +117,38 @@ def failure_identity(output: str) -> tuple[str, ...]:
     if not re.search(r"(?m)^\s*TAP version \d+", output):
         return ()
     return tuple(sorted(re.findall(r"(?m)^[ \t]*not ok \d+ - ([^\r\n]+)", output)))
+
+
+def _normalized_path(path: str) -> str:
+    if path.startswith("file://"):
+        path = unquote(path[7:])
+    return re.sub(r"[\\/]+", "/", path).lstrip("/")
+
+
+def failure_sites(output: str) -> tuple[str, ...]:
+    """Use a pilha da asserção no arquivo do teste, sem valores, tempos ou caminhos locais."""
+    if not re.search(r"(?m)^\s*TAP version \d+", output):
+        return ()
+    records = list(re.finditer(r"(?m)^[ \t]*(not )?ok \d+ - ([^\r\n]+)", output))
+    sites = []
+    for i, record in enumerate(records):
+        if not record[1]:
+            continue
+        block = output[record.end():records[i + 1].start() if i + 1 < len(records) else len(output)]
+        location = re.search(r"""(?m)^[ \t]*location: ['"]?(.+):\d+:\d+['"]?\s*$""", block)
+        if not location or not re.search(r"""(?m)^[ \t]*code: ['"]?ERR_ASSERTION['"]?\s*$""", block):
+            continue
+        path = _normalized_path(location[1])
+        stack = re.search(r"(?m)^[ \t]*stack: \|[-+]?\s*$", block)
+        if not stack:
+            continue
+        for frame in block[stack.end():].splitlines():
+            match = re.search(r"(?:\(|^\s*)([^()]+):(\d+):(\d+)\)?\s*$", frame)
+            if match and _normalized_path(match[1].strip()) == path:
+                key = (record[2], path.rsplit("/", 1)[-1], match[2], match[3])
+                sites.append(sha256(repr(key).encode("utf8")).hexdigest())
+                break
+    return tuple(sorted(sites))
 
 
 def preserves_cases(original: str, reviewed: str) -> bool:

@@ -3,7 +3,7 @@ from collections import Counter
 from pathlib import Path
 import re
 
-from adapters.tap_acceptance import case_pattern, failure_identity, preserves_cases
+from adapters.tap_acceptance import case_pattern, failure_identity, failure_sites, preserves_cases
 from adapters.tap_runner import tap_command
 from adapters.validation_defaults import _quote
 from core.acceptance_adapter import AcceptanceAdapter, AcceptanceReference, AcceptanceRequest
@@ -140,5 +140,6 @@ def assertion(name: str, content: str, task_id: str) -> bool:
 ADAPTER = AcceptanceAdapter(
     "node-tap", _node_tap, supports=supports, reference=reference, instructions=instructions,
     hint=hint, sibling=sibling, assertion=assertion, missing_target=node_test_target_is_missing,
+    failure_sites=failure_sites,
     diagnostics=suite_diagnostics, failure_identity=failure_identity, preserves_cases=preserves_cases,
 )

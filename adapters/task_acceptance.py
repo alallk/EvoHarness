@@ -142,6 +142,14 @@ def runner_diagnostics(output: str) -> tuple[str, ...]:
     return failure_identity(output)
 
 
+def failure_sites(output: str) -> tuple[str, ...]:
+    """Obtém identificadores opacos de asserções quando o relatório fornece evidência."""
+    for adapter in registered_adapters():
+        if adapter.failure_sites and (sites := adapter.failure_sites(output)):
+            return tuple(sorted(sites))
+    return ()
+
+
 def failure_identity(output: str) -> tuple[str, ...]:
     for adapter in registered_adapters():
         if adapter.failure_identity and (identity := adapter.failure_identity(output)):

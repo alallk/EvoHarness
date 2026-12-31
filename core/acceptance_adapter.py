@@ -49,6 +49,7 @@ class AcceptanceAdapter:
     mutations: Callable[[str, bytes, str], Iterable[tuple[str, bytes | None]]] | None = None
     equivalents: Callable[[str, bytes, str, str], Iterable[tuple[str, bytes]]] | None = None
     diagnostics: Callable[[str], tuple[str, ...]] | None = None
+    failure_sites: Callable[[str], tuple[str, ...]] | None = None
 
 
 @dataclass(frozen=True)

@@ -662,3 +662,26 @@ def test_new_assertion_in_same_case_after_product_diagnosis(tmp_path, isolated):
         pytest.xfail("MEL-42: a segunda asserção foi tratada como quarta ocorrência da primeira")
     assert passed, [(a.phase, a.failure_occurrence, a.error_output) for a in attempts]
     assert (tmp_path / "product.py").read_text() == "total = 2"
+
+
+def test_verifier_extracts_sites_before_truncation(tmp_path, monkeypatch):
+    from subprocess import CompletedProcess
+    loop = OrchestratorLoop(tmp_path, RunConfig())
+    loop.verifier.max_log_lines = 4
+    output = ("TAP version 13\nnot ok 1 - total\n  ---\n  code: ERR_ASSERTION\n"
+              "  location: 'check.js:1:2'\n  stack: |-\n    check.js:3:4\n  ...\n" + "# tail\n" * 30)
+    monkeypatch.setattr("adapters.verifier.run_shell", lambda *args: CompletedProcess(args, 1, output))
+    result = loop.verifier.run_command("check")
+    assert "check.js" not in result.output
+    assert result.failed_cases == ("total",) and len(result.failure_sites) == 1
+
+
+def test_python_assertion_sites_ignore_values_from_evaluated_output():
+    from adapters.task_acceptance import failure_sites
+    first = failure_sites("assert total > 0")
+    assert first and first != failure_sites("assert total == 2")
+    assert first == failure_sites("assert total>0")
+    assert first == failure_sites(">    assert total > 0\nE    assert -1 > 0\nAssertionError")
+    assert not failure_sites("E   assert -1 > 0")
+    assert not failure_sites("assert -1 > 0")
+    assert not failure_sites("unexpected failure")

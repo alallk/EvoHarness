@@ -1057,13 +1057,15 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-42 · Distinguir mudança de asserção de repetição real
 
-**Proposta P1 · Ordem 1.** A [reprodução na versão 1.26.1](historico-de-problemas.md#mel-42-assert) mostrou que o nome do caso pode esconder progresso. O [comparativo de 40 projetos](comparativo-de-orquestradores.md) orienta as três propostas seguintes.
+**Parcial P1 · Ordem 1.** A [reprodução na versão 1.26.1](historico-de-problemas.md#mel-42-assert) mostrou que o nome do caso pode esconder progresso. O [comparativo de 40 projetos](comparativo-de-orquestradores.md) orienta as três propostas seguintes.
 
 | Tarefa | Depende de | Resultado e aceite |
 | --- | --- | --- |
 | MEL-42.1 | MEL-41 | O adaptador fornece um identificador estável da asserção quando possível. Ordem, horários, valores voláteis e duração não devem criar uma falha nova. Preservar multiplicidade e ausência de evidência. |
 | MEL-42.2 | MEL-42.1 | O núcleo distingue um novo impedimento do mesmo caso. O teste `test_new_assertion_in_same_case_after_product_diagnosis` deve passar com a quinta tentativa, sem marcador de falha esperada. Manter o limite para a mesma asserção e impedir que alternâncias reiniciem o orçamento. |
 | MEL-42.3 | MEL-42.2 | Comparar resultados com a matriz do estudo. Manter o bloqueio quando um cenário desaparece, sem conceder aprovação a um critério inconclusivo. |
+
+**MEL-42.1 · Implementada.** O leitor TAP usa o nome do caso e o primeiro quadro da pilha no arquivo do teste com linha e coluna. O leitor Python aceita uma expressão de asserção isolada ou destacada pelo pytest. O executor extrai os identificadores antes de abreviar o relatório. Sem localização ou expressão confiável, devolve uma coleção vazia. Passaram 27 testes selecionados, incluindo Node com CommonJS e módulos ES, variação de ordem, multiplicidade, valores, durações e truncamento.
 
 <a id="mel-43"></a>
 

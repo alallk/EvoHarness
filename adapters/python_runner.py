@@ -1,4 +1,6 @@
 """Descoberta, instruções e diagnósticos de Python."""
+import ast
+from hashlib import sha256
 from pathlib import Path
 import re
 import sys
@@ -6,6 +8,33 @@ import sys
 from adapters.python_acceptance import python_assertion_lines
 from adapters.validation_defaults import _quote
 from core.acceptance_adapter import AcceptanceAdapter, AcceptanceRequest
+
+
+def failure_sites(output: str) -> tuple[str, ...]:
+    """Só usa a expressão-fonte isolada ou destacada pelo pytest, nunca os valores de E."""
+    text = output.strip()
+    if not text.startswith("assert "):
+        if "AssertionError" not in text or "TAP version " in text:
+            return ()
+        expressions = re.findall(r"(?m)^>[ \t]+(assert [^\r\n]+)", text)
+        if len(expressions) != 1:
+            return ()
+        text = expressions[0]
+    if len(text) > 2048 or "\n" in text:
+        return ()
+    try:
+        statements = ast.parse(text).body
+    except (SyntaxError, ValueError, RecursionError):
+        return ()
+    if len(statements) != 1 or not isinstance(statements[0], ast.Assert):
+        return ()
+    expr = statements[0].test
+    if not any(isinstance(node, ast.Name) for node in ast.walk(expr)):
+        return ()
+    try:
+        return (sha256(ast.dump(expr).encode("utf8")).hexdigest(),)
+    except RecursionError:
+        return ()
 
 
 def python_test_execution_failed(command: str, output: str) -> bool:
@@ -86,6 +115,6 @@ SCRIPT = AcceptanceAdapter(
     assertion=assertion, sibling=sibling, execution_error=python_test_execution_failed,
 )
 PYTEST = AcceptanceAdapter(
-    "pytest", _pytest, supports=supports_pytest, instructions=pytest_instructions,
+    "pytest", _pytest, failure_sites=failure_sites, supports=supports_pytest, instructions=pytest_instructions,
     execution_error=python_test_execution_failed,
 )

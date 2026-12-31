@@ -18,7 +18,7 @@ from tempfile import TemporaryDirectory
 from adapters.process import run_shell
 from adapters.protected_paths import PROTECTED_DIRECTORIES, WRITABLE_PATHSPEC, ProtectedPathError, preserve_specifications
 from adapters.sandbox import sandbox_command
-from adapters.task_acceptance import contract_evidence, failure_identity, registered_adapters
+from adapters.task_acceptance import contract_evidence, failure_identity, failure_sites, registered_adapters
 from core.redaction import redact
 from core.validation_outcome import ContractEvidence
 
@@ -47,6 +47,7 @@ class CheckResult:
     environment_failure: bool = False
     contract_evidence: ContractEvidence | None = None
     failed_cases: tuple[str, ...] = ()
+    failure_sites: tuple[str, ...] = ()
 
     @property
     def functional_failure(self) -> bool:
@@ -129,6 +130,7 @@ class Verifier:
             sandbox_failed = bool(self.sandbox and proc.stdout.lstrip().startswith("bwrap:"))
             if sandbox_failed:
                 exit_code = 2
+            report = redact(proc.stdout) if exit_code == 1 else ""
             return CheckResult(
                 passed=(exit_code == 0),
                 environment_failure=sandbox_failed,
@@ -136,7 +138,8 @@ class Verifier:
                 contract_evidence=contract_evidence(self.repo_path, proc.stdout, deliveries, tests)
                 if deliveries and tests and exit_code == 2 and not sandbox_failed else None,
                 output=self.sanitize_output(proc.stdout),
-                failed_cases=failure_identity(redact(proc.stdout)) if exit_code == 1 else (),
+                failed_cases=failure_identity(report) if report else (),
+                failure_sites=failure_sites(report) if report else (),
                 duration_sec=elapsed,
                 missing_test_target=exit_code == 1 and any(
                     a.missing_target and a.missing_target(cmd, proc.stdout) for a in registered_adapters()
