@@ -960,6 +960,6 @@ Na execução `6d9f233b`, a primeira revisão não detectou a ausência de dois 
 | Ordem | Dependência | Resultado e aceite |
 |---|---|---|
 | MEL-38.1 | MEL-36 | P0 · **Implementada.** O caso `second_review` falhou antes da correção e passou ao revisar o teste pela segunda vez sem nova implementação. Três testes passaram incluindo o limite de tentativas. |
-| MEL-38.2 | MEL-38.1 | P0 · Usar os controles que ainda falham para orientar cada revisão e limitar chamadas. |
+| MEL-38.2 | MEL-38.1 | P0 · **Implementada.** Os controles indicam critério, alvo e defeito. O segundo pedido mudou a estratégia. Com saldo de 20 tentativas e o mesmo defeito, o teste confirmou três chamadas de revisão e uma única implementação. |
 | MEL-38.3 | MEL-38.2 | P1 · Mostrar o diagnóstico parcial e os controles na Web sem enviar a saída bruta. |
 | MEL-38.4 | MEL-38.3 | P1 · Revalidar a candidata da T015 em cópia sem publicar no Bomber. |

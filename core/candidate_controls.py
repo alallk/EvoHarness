@@ -116,6 +116,7 @@ def check_sensitivity(repo, verifier, guard, task, tree, paths, validation, *, r
                     message = tr(f"[{criterion.id}] O aceite rejeitou uma estrutura equivalente de {label} em {name}.",
                                  f"[{criterion.id}] Acceptance rejected an equivalent structure for {label} in {name}.")
                     inconclusive(criterion.id, message)
+                    validation.weak_controls.append({"criterion": criterion.id, "target": label, "kind": "equivalent"})
                     failures.append(message)
                 continue
             if not probe.passed:
@@ -124,6 +125,7 @@ def check_sensitivity(repo, verifier, guard, task, tree, paths, validation, *, r
                 inconclusive(criterion.id, validation.error)
                 validation.timed_out = probe.exit_code == 124
                 return
+            validation.weak_controls.append({"criterion": criterion.id, "target": label, "kind": "missing"})
             message = f"[{criterion.id}] O aceite passou sem {label} em {name}."
             inconclusive(criterion.id, message)
             failures.append(message)

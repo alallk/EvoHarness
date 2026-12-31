@@ -176,6 +176,7 @@ class _Validation:
     durations: dict[str, float] = field(default_factory=dict)
     criteria: list[CriterionEvidence] = field(default_factory=list)
     suite_check: CheckResult | None = None
+    weak_controls: list[dict[str, str]] = field(default_factory=list)
     missing_required_evidence: bool = False
     missing_test_target: bool = False
     timed_out: bool = False
@@ -1228,7 +1229,7 @@ class OrchestratorLoop:
             attempt=len(attempts)+1, passed=check.passed, stage_failed=check.failed_stage,
             error_output=check.error, criteria_results=check.criteria, task_id=validation_task.id,
             validation_durations_sec=check.durations, phase="revalidation", agent_called=False,
-            tree=preserved_implementation, restart=restart, acceptance_review=True,
+            tree=preserved_implementation, restart=restart, acceptance_review=True, weak_controls=check.weak_controls,
         )
         attempts.append(evidence)
         if self.on_state:
@@ -1325,6 +1326,14 @@ class OrchestratorLoop:
             attempt.stage_failed == "agent_restart" for attempt in attempts
         ) < self.config.max_agent_restarts
         used = sum(a.phase == phase and a.task_id == task.id for a in attempts) if review_paths else 0
+        if review_paths:
+            last_impl = next((i for i in range(len(attempts) - 1, -1, -1)
+                              if attempts[i].task_id == task.id and attempts[i].phase == "implementation"), None)
+            if last_impl is not None and attempts[last_impl].stage_failed == "weak_acceptance":
+                spent = sum(a.phase == "test_first" and a.task_id == task.id for a in attempts[last_impl + 1:])
+                if spent >= 3:
+                    return False
+                max_attempts = min(max_attempts, used + 3 - spent)
         for attempt_num in range(used + 1, max_attempts + 1):
             attempt_start = time.perf_counter()
             activity_label = (
@@ -1824,6 +1833,7 @@ class OrchestratorLoop:
                 AttemptRecord(
                     phase_attempt=attempt_num, phase_limit=max_attempts, reconciled_paths=reconciled,
                     suite_origin=suite_origin,
+                    weak_controls=validation.weak_controls if failed_stage == "weak_acceptance" else [],
                     failure_occurrence=0 if passed else failures[signature], acceptance_review=bool(review_paths),
                     attempt=len(attempts) + 1,
                     restart=restart,
@@ -2081,10 +2091,23 @@ class OrchestratorLoop:
                         else:
                             needs_review = False
                         if needs_review:
-                            for review_index in range(3):
+                            strategies = (
+                                "Check the required behavior or declaration directly. Text appearing elsewhere is not proof.",
+                                "Change the assertion strategy. Inspect the exact owner and observable contract. "
+                                "Do not count comments, unrelated declarations or incidental text as evidence.",
+                                "Use an independent contract check. Isolate each remaining obligation in a separate "
+                                "assertion. Accept equivalent representations and detect each missing requirement.",
+                            )
+                            original_controls = current.weak_controls
+                            for strategy in strategies:
+                                if weak and failed_stage == "weak_acceptance":
+                                    controls = attempts[-1].weak_controls
+                                    fixed = [c["target"] for c in original_controls if c not in controls]
+                                    feedback = (strategy + "\nPreviously covered controls to preserve: "
+                                                + json.dumps(fixed, ensure_ascii=False) + "\n" + feedback)
                                 reviewed = self._review_generated_test(
                                     task, attempts, restart, generated_base, test_tree, candidate,
-                                    paths_to_review, feedback, retry=review_index > 0,
+                                    paths_to_review, feedback,
                                 )
                                 if not reviewed:
                                     return False

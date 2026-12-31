@@ -176,6 +176,7 @@ class AttemptRecord:
     phase_limit: int = 0
     failure_occurrence: int = 0
     suite_origin: str = ''
+    weak_controls: list[dict[str, str]] = field(default_factory=list)
     acceptance_review: bool = False
     permission_denials: int = 0
     tool_activity: dict = field(default_factory=dict)
