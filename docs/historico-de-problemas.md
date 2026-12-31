@@ -521,6 +521,8 @@ A CLI `1.2.0` persiste a pergunta e lê a decisão antes da próxima chamada. A 
 
 **31/12/2026 · Regressão identificada na correção.** O primeiro ajuste também bloqueava uma falha funcional nova após fortalecer um teste insuficiente em projeto sem investigador. O cenário `test_approved_test_review_can_still_require_implementation` falhou e voltou a passar após permitir a correção nesse caso e limitar a repetição dos mesmos casos. Estado corrigido no repositório em `1.26.1`, com 201 testes selecionados aprovados. A validação da correção no Bomber permanece pendente. A instalação e o projeto foram preservados.
 
+**31/12/2026 · Custo da recorrência.** As chamadas 13 a 24 da T016 na versão `1.21.1` somaram 6.772,652 segundos de agente. Sete atingiram o limite e consumiram 4.623,351 segundos. A configuração local permitia 150 tentativas por rodada e 660 segundos por chamada. O tempo acumulado motivou a [MEL-43](detalhes-das-melhorias.md#mel-43). A [MEL-44](detalhes-das-melhorias.md#mel-44) propõe explicar quando cada sugestão se aplica, pois os rascunhos da MEL-40 são gerais. Ambas aguardam avaliação prática.
+
 ## 30/12/2026 · Acesso privado pela VPN
 
 O backend só escutava em loopback e recusava clientes externos. A Web `0.3.0` adicionou `--vpn-ip` e `--vpn-network` para acesso HTTP direto por opção explícita. O teste inicialmente falhou por opção ausente. Agora confirma autenticação, sessão, recusa de outra origem e bloqueio de endereços externos à faixa. Uma instância temporária na interface Tailscale respondeu HTTP 200 na própria máquina. O teste a partir de outro dispositivo continua pendente. Veja o [guia](../specs/004-evoharness-web/quickstart.md#acesso-direto-pela-vpn).
@@ -574,3 +576,11 @@ O usuário confirmou que encerrou normalmente a Web na porta `8080`. Isso explic
 ## 31/12/2026 · Contrato incompatível no piloto das MEL-11 e MEL-19
 
 O adaptador temporário solicitou o JSON do arquivo enquanto o prompt da CLI exigia o envelope de conclusão. Na primeira tarefa, o Qwen entregou o envelope e o aceite recusou o arquivo, que continha metadados em vez das configurações. A falha pertence ao desenho do piloto. O consumo desse piloto fica separado da comparação com contrato corrigido. Consulte o [plano de validação](plano-de-validacao-modelos-locais.md).
+
+<a id="mel-42-assert"></a>
+
+## 31/12/2026 · Mudança de asserção contada como repetição na versão 1.26.1
+
+O EvoHarness pode encerrar a implementação mesmo após corrigir a primeira asserção de um teste. Em um caso TAP real, duas falhas diferentes retornaram o mesmo nome `total`. Na reprodução independente do núcleo, a quarta tentativa satisfez `total > 0` e revelou a falha `total == 2`. Após diagnóstico simulado de produto, o contador marcou a quarta ocorrência da falha anterior e impediu a quinta tentativa disponível.
+
+A causa confirmada é que `_failed_cases` prefere o nome do caso quando disponível. O leitor TAP já ordena os nomes. A hipótese de variação de ordem nesse leitor foi descartada. A reprodução não atribui a falha histórica da T016 a essa causa. Estado em aberto na [MEL-42](detalhes-das-melhorias.md#mel-42). Consulte o [experimento e o comando de reprodução](comparativo-de-orquestradores.md#problema-reproduzido-na-versão-1261).

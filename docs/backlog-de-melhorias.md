@@ -1,11 +1,14 @@
 # Backlog de melhorias do EvoHarness
 
-Das **41 melhorias principais**, **29 estão implementadas** e **12 ainda têm trabalho em aberto**. Dessas 12, sete têm entrega parcial, quatro são propostas e uma aguarda avaliação.
+Das **44 melhorias principais**, **29 estão implementadas** e **15 ainda têm trabalho em aberto**. Dessas 15, sete têm entrega parcial, sete são propostas e uma aguarda avaliação.
 
 A tabela mostra primeiro o que falta. Clique no identificador para consultar critérios, dependências e evidências. As linhas com número decimal detalham a melhoria principal e ficam fora da contagem. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-42"></a>[`MEL-42`](detalhes-das-melhorias.md#mel-42) | **Proposta** | P1 · Distinguir mudança de asserção de repetição real | A MEL-41 reavalia a origem. Um novo teste demonstra interrupção prematura. | Comparar evidência estável por caso e validar os limites. |
+| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Proposta** | P1 · Controlar tempo ativo por tarefa | O diário registra a duração das chamadas. | Simular limites, orientar na CLI e permitir pausa recuperável. |
+| <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P2 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |
 | <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Avaliar ganhos em uso real e concluir MEL-04.1 e MEL-04.2. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |

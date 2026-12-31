@@ -1012,6 +1012,8 @@ O aceite remoto da T017 permanece separado. A instalação local continua na ver
 
 ## MEL-40 · Explicar dúvidas e apoiar a decisão do usuário
 
+A [MEL-44](#mel-44) propõe a próxima etapa a partir dessa entrega.
+
 A [MEL-41](#mel-41) verifica a origem de uma falha que persiste depois da revisão.
 
 **31/12/2026 · P1.** A [ocorrência da T016](historico-de-problemas.md#pergunta-aceite) mostrou que a lista de testes sozinha dificulta decidir. O canal da [MEL-07](#mel-07) mantém a autorização e a resposta única.
@@ -1029,6 +1031,8 @@ A [MEL-41](#mel-41) verifica a origem de uma falha que persiste depois da revis�
 
 ## MEL-41 · Reavaliar a origem da falha após revisar o teste
 
+A [MEL-42](#mel-42) propõe a próxima etapa a partir dessa entrega.
+
 **P1 · 31/12/2026.** A [T016 do Bomber](historico-de-problemas.md#pergunta-aceite) repetiu quatro falhas em 12 tentativas de implementação após a revisão. A correção mantém a base do teste gerado e a candidata separadas. Integra a revisão da [MEL-38](#mel-38) com a decisão da [MEL-40](#mel-40).
 
 **MEL-41.1 · Recuperação no núcleo.** O EvoHarness deve distinguir defeito no teste, defeito na implementação e resultado inconclusivo por meio das evidências da investigação. O aceite exige corrigir um segundo teste defeituoso sem editar a candidata, limitar as revisões e preservar as verificações da base e dos casos anteriores. Consulte o [fluxo e os limites](fluxo-de-execucao.md#quando-o-teste-revisado-continua-falhando).
@@ -1044,3 +1048,38 @@ A [MEL-41](#mel-41) verifica a origem de uma falha que persiste depois da revis�
 | `no_investigator` | Sem investigador e sem canal de dúvidas, a falha persistente ficou pendente. |
 
 A validação não executou a T016 no Bomber nem atualizou a instalação local.
+
+<a id="mel-42"></a>
+
+## MEL-42 · Distinguir mudança de asserção de repetição real
+
+**Proposta P1 · Ordem 1.** A [reprodução na versão 1.26.1](historico-de-problemas.md#mel-42-assert) mostrou que o nome do caso pode esconder progresso. O [comparativo de 40 projetos](comparativo-de-orquestradores.md) orienta as três propostas seguintes.
+
+| Tarefa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-42.1 | MEL-41 | O adaptador fornece um identificador estável da asserção quando possível. Ordem, horários, valores voláteis e duração não devem criar uma falha nova. Preservar multiplicidade e ausência de evidência. |
+| MEL-42.2 | MEL-42.1 | O núcleo distingue um novo impedimento do mesmo caso. O teste `test_new_assertion_in_same_case_after_product_diagnosis` deve passar com a quinta tentativa, sem marcador de falha esperada. Manter o limite para a mesma asserção e impedir que alternâncias reiniciem o orçamento. |
+| MEL-42.3 | MEL-42.2 | Comparar resultados com a matriz do estudo. Manter o bloqueio quando um cenário desaparece, sem conceder aprovação a um critério inconclusivo. |
+
+<a id="mel-43"></a>
+
+## MEL-43 · Controlar tempo ativo por tarefa
+
+**Proposta P1 · Ordem 2.** A T016 acumulou quase duas horas em 12 chamadas após a revisão. O objetivo é oferecer ao operador um limite previsível sem confundir a espera pela decisão com trabalho do agente.
+
+| Tarefa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-43.1 | Diários da MEL-41 | Simular limites por tarefa sem chamar o agente. Reproduzir o total do estudo e excluir espera por resposta. Comparar com tarefas bem-sucedidas antes de propor padrões. |
+| MEL-43.2 | MEL-43.1 e MEL-42 | Oferecer limite opcional na CLI com contrato versionado, revisão e cancelamento. Sem opção, preservar o comportamento anterior. Ao atingir o limite, impedir a próxima chamada e preservar a candidata. |
+| MEL-43.3 | MEL-43.2 | Exibir o saldo e o motivo da pausa na Web. Validar retomada sem repetir etapas aprovadas nem duplicar publicação. |
+
+<a id="mel-44"></a>
+
+## MEL-44 · Justificar cada recomendação de recuperação
+
+**Proposta P2 · Ordem 3.** Os rascunhos da MEL-40 não indicam por que uma opção é adequada àquela execução.
+
+| Tarefa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-44.1 | MEL-40 e MEL-42 | A CLI identifica o critério, a tentativa, o que mudou e a evidência que favorece cada ação. Se a origem for incerta, declarar a incerteza e não recomendar uma causa. |
+| MEL-44.2 | MEL-44.1 e MEL-43.3 | A Web mostra consequência, saldo e alternativas com referências autorizadas. Confirmar edição livre, resposta única e ausência de envio automático. |

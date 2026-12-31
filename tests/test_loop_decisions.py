@@ -633,3 +633,32 @@ def test_review_distinguishes_editable_test_from_cumulative_declaration(tmp_path
     assert isolated.verifier.snapshot_tree() == candidate
     assert '["tests/check.py", "tests/other.py"]' in prompts[0]
     assert "Edit only tests/check.py" in prompts[0]
+
+
+def test_new_assertion_in_same_case_after_product_diagnosis(tmp_path, isolated):
+    """A correção da primeira asserção libera a segunda no mesmo teste."""
+    base = isolated.verifier.snapshot_tree()
+    deliver(tmp_path, "tests/check.py", "import product\nassert product.total > 0\nassert product.total == 2")
+    isolated.config.max_retries = 5
+    isolated.config.planning_agent_cmd = "planner"
+    task = Task("T01", "Total", "Total positivo e igual a dois", acceptance_cmd="check")
+    values = iter([-3, -2, -1, 1, 2])
+    isolated.runner.run = lambda _: deliver(tmp_path, "product.py", f"total = {next(values)}")
+
+    def check(command):
+        total = int((tmp_path / "product.py").read_text().split("=")[1])
+        if total == 2:
+            return CheckResult(True, 0, "ok", 0)
+        error = "assert total > 0" if total <= 0 else "assert total == 2"
+        return CheckResult(False, 1, error, 0, failed_cases=("total",))
+
+    isolated.verifier.run_command = check
+    isolated._investigate_recurring_failure = lambda *args: {"origin": "product"}
+    attempts = []
+    passed = isolated._attempt_round(task, attempts, 0, "", generated_base=base)
+    assert attempts[3].error_output.endswith("assert total == 2")
+    if (not passed and len(attempts) == 4 and attempts[3].failure_occurrence == 4
+            and all(a.error_output.endswith("assert total > 0") for a in attempts[:3])):
+        pytest.xfail("MEL-42: a segunda asserção foi tratada como quarta ocorrência da primeira")
+    assert passed, [(a.phase, a.failure_occurrence, a.error_output) for a in attempts]
+    assert (tmp_path / "product.py").read_text() == "total = 2"
