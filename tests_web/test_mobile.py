@@ -11,17 +11,47 @@ CHROME = Path("C:/Program Files/Google/Chrome/Application/chrome.exe")
 
 @pytest.fixture
 def dashboard():
-    event = dict(task="T014", phase="implementation", attempt=2, limit=3,
-                 result="acceptance", at="2026-12-31T12:00:00Z")
-    run = dict(id="12345678", project="Projeto exemplo", source="spec-kit",
-               task="T014", phase="implementation", status="failed", guidance="acceptance",
-               started=1798718300, ended=1798718400, attempt=2, activity={},
-               events=[dict(event, phase="planning", result="passed"), event])
-    project = dict(id=run["project"], settings={}, available=True, sources={"demo": "task"})
-    state = dict(user="demo", projects=[project], cli={"version": "1.0"}, runs=[run])
+    event = {
+        "task": "T014",
+        "phase": "implementation",
+        "attempt": 2,
+        "limit": 3,
+        "result": "acceptance",
+        "at": "2026-12-31T12:00:00Z",
+    }
+    run = {
+        "id": "12345678",
+        "project": "Projeto exemplo",
+        "source": "spec-kit",
+        "task": "T014",
+        "phase": "implementation",
+        "status": "failed",
+        "guidance": "acceptance",
+        "started": 1798718300,
+        "ended": 1798718400,
+        "attempt": 2,
+        "activity": {},
+        "events": [dict(event, phase="planning", result="passed"), event],
+    }
+    project = {
+        "id": run["project"],
+        "settings": {},
+        "available": True,
+        "sources": {"demo": "task"},
+    }
+    state = {
+        "user": "demo",
+        "projects": [project],
+        "cli": {"version": "1.0"},
+        "runs": [run],
+    }
     with pw.sync_playwright() as driver:
-        browser = driver.chromium.launch(executable_path=str(CHROME) if CHROME.exists() else None)
-        page = browser.new_page(viewport={"width": 360, "height": 800}, has_touch=True, is_mobile=True)
+        browser = driver.chromium.launch(
+            executable_path=str(CHROME) if CHROME.exists() else None
+        )
+        page = browser.new_page(
+            viewport={"width": 360, "height": 800}, has_touch=True, is_mobile=True
+        )
         page.set_default_timeout(3000)
 
         def route(req):
@@ -29,8 +59,16 @@ def dashboard():
             if path == "/v1/state":
                 req.fulfill(json=state)
             elif path == "/v1/preview":
-                req.fulfill(json=dict(source="demo", kind="task", command=["run", "a"*200],
-                                      tasks=["T014"], items=[], advanced=True))
+                req.fulfill(
+                    json={
+                        "source": "demo",
+                        "kind": "task",
+                        "command": ["run", "a" * 200],
+                        "tasks": ["T014"],
+                        "items": [],
+                        "advanced": True,
+                    }
+                )
             elif path in ("/", "/static/web.js", "/static/web.css"):
                 req.fulfill(path=STATIC / (path.split("/")[-1] or "index.html"))
             else:
@@ -56,19 +94,25 @@ def test_status_before_controls(dashboard):
         ("interrupted", "interrupted", "interrupção"),
         ("unverified", "unverified", "resultado"),
     ]:
-        run.update(status=status, guidance=guidance,
-                   ended=None if status in ("running", "stopping") else 1798718400)
+        run.update(
+            status=status,
+            guidance=guidance,
+            ended=None if status in ("running", "stopping") else 1798718400,
+        )
         page.evaluate("refresh()")
         action = page.locator(".next-action").first
         assert phrase in action.inner_text()
         assert action.bounding_box()["y"] + action.bounding_box()["height"] < 800
         assert "Projeto exemplo" in page.inner_text(".run-heading")
         assert "T014" in page.inner_text(".run-summary")
-    page.context.set_offline(True)
-    page.unroute("**/*")
+    page.route("**/v1/state", lambda request: request.abort())
     page.evaluate("refresh()")
     assert "Sem conexão" in page.inner_text(".next-action")
     assert page.locator("#details").evaluate("n => n.inert")
+    page.unroute("**/v1/state")
+    page.evaluate("refresh()")
+    assert not page.locator("#details").evaluate("n => n.inert")
+    assert "Sem conexão" not in page.inner_text(".next-action")
 
 
 def test_event_diagnosis(dashboard):
@@ -100,7 +144,7 @@ def test_mobile_layout(dashboard):
     run.update(status="running", ended=None, guidance="running")
     page.evaluate("refresh()")
     for width in (320, 360, 390):
-        page.set_viewport_size(dict(width=width, height=800))
+        page.set_viewport_size({"width": width, "height": 800})
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
         assert page.evaluate("""Array.from(document.querySelectorAll(
             "button,select,summary,input")).filter(e=>e.getClientRects().length)
@@ -111,14 +155,14 @@ def test_mobile_layout(dashboard):
     run.update(status="passed", ended=1798718400, guidance="passed")
     page.evaluate("refresh()")
     for width in (320, 360, 390):
-        page.set_viewport_size(dict(width=width, height=800))
+        page.set_viewport_size({"width": width, "height": 800})
         page.tap("#details .primary")
         page.tap(".plan summary")
-        page.set_viewport_size(dict(width=width, height=360))
+        page.set_viewport_size({"width": width, "height": 360})
         assert page.locator("#modal").evaluate("e=>e.scrollWidth<=e.clientWidth")
         for selector in ("#accept", "#cancel"):
             box = page.locator(selector).bounding_box()
-            assert box["y"] >= 0 and box["y"]+box["height"] <= 360
+            assert box["y"] >= 0 and box["y"] + box["height"] <= 360
         page.tap("#cancel")
     page.evaluate("""() => {
         data.projects.push({...data.projects[0], id:"beta"}, {...data.projects[0], id:"gamma"});
@@ -130,3 +174,46 @@ def test_mobile_layout(dashboard):
     page.focus("#source")
     page.evaluate("refresh()")
     assert page.evaluate("document.activeElement.id") == "source"
+
+
+def test_mobile_decision_and_desktop_keyboard(dashboard):
+    page, run = dashboard
+    run.update(
+        status="running",
+        ended=None,
+        guidance="waiting",
+        questions=[
+            {
+                "task": "T014",
+                "phase": "implementation",
+                "attempt": 2,
+                "id": "question",
+                "question": "Qual formato?",
+                "context": "Contexto " * 90,
+            }
+        ],
+    )
+    page.evaluate("refresh()")
+    page.tap(".question-alert")
+    page.fill("#decision", "Arquivo único")
+    page.set_viewport_size({"width": 320, "height": 360})
+    page.evaluate("refresh()")
+    assert page.input_value("#decision") == "Arquivo único"
+    assert page.locator("#accept").bounding_box()["y"] < 315
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    page.tap("#cancel")
+    page.set_viewport_size({"width": 1280, "height": 800})
+    page.focus(".event-link")
+    page.keyboard.press("Enter")
+    assert "Evento da tentativa" in page.inner_text("#modal")
+    # A delayed close from the question must not consume the event dialog's focus handler.
+    page.evaluate("document.getElementById('modal').dispatchEvent(new Event('close'))")
+    page.evaluate("refresh()")
+    page.keyboard.press("Escape")
+    page.wait_for_selector(".event-link:focus")
+    page.keyboard.press("Tab")
+    assert page.evaluate("document.activeElement.textContent") == "Parar"
+    page.keyboard.press("Enter")
+    assert "Solicitar parada" in page.inner_text("#modal")
+    page.keyboard.press("Escape")
+    assert page.locator("#modal").is_hidden()

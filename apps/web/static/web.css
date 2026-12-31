@@ -44,8 +44,8 @@ nav button{width:100%;text-align:left;margin:2px 0;overflow-wrap:anywhere}
 .badge{border:1px solid var(--line);padding:4px 9px;border-radius:7px;font:13px Consolas,monospace}
 dialog{margin:auto;width:min(500px,94vw);max-height:90vh;overflow:auto}
 dialog::backdrop{background:#000a}
-#modal{padding:0;max-height:calc(var(--visible-height,100dvh) - 24px);overflow:hidden}
-#sheet{display:flex;flex-direction:column;max-height:calc(var(--visible-height,100dvh) - 28px)}
+#modal{padding:0;max-height:calc(min(100dvh,var(--visible-height,100dvh)) - 24px);overflow:hidden}
+#sheet{display:flex;flex-direction:column;max-height:calc(min(100dvh,var(--visible-height,100dvh)) - 28px)}
 #title,#content,#sheet>.bar{padding:18px 24px;overflow-wrap:anywhere}
 #title{margin:0;font-size:21px;line-height:1.25}
 #content{overflow:auto;overscroll-behavior:contain;padding-top:0}

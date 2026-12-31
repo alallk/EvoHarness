@@ -304,10 +304,14 @@ function showEvent(r,event){
     nodes.push(el("p",t("O evento informa o resultado. Consulte o diário desta execução para confirmar a causa.","Check the journal for this run to confirm the cause.")));
   }
   dialog(t("Evento da tentativa","Attempt event"),nodes);
-  $("modal").addEventListener("close",()=>{
+  function returnToEvent(){
+    // A queued close from the previous dialog can arrive after showModal().
+    if($("modal").open)return;
+    $("modal").removeEventListener("close",returnToEvent);
     const target=Array.from(document.querySelectorAll(".event-link")).find(b=>b.dataset.event===r.id);
     target?.focus({preventScroll:true});
-  },{once:true});
+  }
+  $("modal").addEventListener("close",returnToEvent);
 }
 function runSummary(r){
   const panel=el("section",undefined,"run-summary"),a=r.activity||{},events=r.events||[],last=events.at(-1);

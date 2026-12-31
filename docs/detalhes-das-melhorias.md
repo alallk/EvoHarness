@@ -991,3 +991,15 @@ Manter a autorização de cada operação no backend. Registrar a decisão e a e
 **MEL-39.3 · Implementada.** A orientação usa a origem registrada da falha. O botão **Ver evento da tentativa** abre os dados do evento em uma janela, sem alterar o filtro. O teste `test_event_diagnosis` falhou pela ausência do botão e passou no Chrome com falha de ambiente, atualização automática, retorno por teclado, filtro preservado e ausência de eventos.
 
 **MEL-39.4 · Implementada com validação emulada.** A [nova primeira tela](evidencias/mel-39-depois.png) mostra o estado a 300 pixels do topo. O teste `test_mobile_layout` reproduziu controles abaixo de 44 pixels e passou após a revisão. O Chrome verificou as três larguras, um nome longo, a confirmação de parada, o seletor de projetos, o foco na atualização e a prévia com altura reduzida a 360 pixels. A redução de altura simula o espaço do teclado. A confirmação física integra a MEL-39.5.
+
+**MEL-39.5 · Validação local concluída em 31/12/2026.** A regressão da CLI passou com 1.072 testes. A suíte da Web passou com 45 testes. A revisão corrigiu a altura da janela durante a abertura do teclado e a perda de foco após duas janelas consecutivas. Consulte o [histórico da reprodução](historico-de-problemas.md#web-celular).
+
+| Cenário | Evidência | Resultado |
+| --- | --- | --- |
+| Login, seleção e histórico | Chrome emulado em 320, 360 e 390 pixels com respostas sintéticas | Formulário sem rolagem horizontal e filtro preservado após atualização. |
+| Execução, parada e diagnóstico | `tests_web/test_mobile.py` | Estado e orientação visíveis, confirmação antes de parar e retorno ao evento por teclado. |
+| Decisão em tela reduzida | Chrome em 320 × 360 | Resposta preservada durante a atualização e confirmação acessível. |
+| Autorização, reconexão e execução real em projetos descartáveis | `tests_web/test_browser.py` em Windows com Chrome e Brave | Duas contas separadas, reconexão e execução acompanhada pela Web. |
+| Aparelho físico | Pendente | Repetir o roteiro após atualização autorizada, registrar modelo, navegador, largura e capturas sem dados pessoais. Verificar o teclado virtual e comparar com as capturas de referência. |
+
+O aceite remoto da T017 permanece separado. A instalação local continua na versão `1.21.1` por solicitação do usuário.

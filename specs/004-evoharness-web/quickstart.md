@@ -152,6 +152,6 @@ Se a execução aparecer como **Parcial** com **Teste de aceite insuficiente**, 
 
 Selecione o projeto. Confira o estado da execução atual ou mais recente e leia a orientação antes de abrir o formulário de configuração. Em caso de desconexão, os dados exibidos são da última consulta. Use **Atualizar** e aguarde a reconexão antes de agir. O horário do evento corresponde à tentativa registrada. O horário da conexão indica quando a Web consultou o servidor.
 
-Abra **Ver evento da tentativa** para conferir a última tentativa concluída. Use **Voltar** ou `Esc` para manter o projeto e o filtro selecionados. Em **Eventos**, compare os resultados por etapa. Se faltar evidência da causa, confira o diário correspondente no servidor.
+Abra **Ver evento da tentativa** para conferir a última tentativa concluída. Use **Voltar** ou `Esc` para retornar ao botão do evento e manter o projeto e o filtro selecionados. Em **Eventos**, compare os resultados por etapa. Se faltar evidência da causa, confira o diário correspondente no servidor.
 
 Na tela estreita, toque no nome do projeto ou use o seletor **Projeto** quando houver três ou mais. Na revisão, role o conteúdo entre o título e os botões. Confira o comando em **Detalhes da CLI** antes de confirmar. **Cancelar** fecha a revisão sem iniciar a execução.
