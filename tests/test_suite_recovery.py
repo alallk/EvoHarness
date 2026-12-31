@@ -72,3 +72,21 @@ def test_base_failure_retains_accepted_candidate(tmp_path):
     assert state["attempts"][0]["tree"] == state["checkpoint"]
     assert (Path(state["worktree"]) / "value").read_text() == "new"
     assert not (tmp_path / "project/value").exists()
+
+def test_resume_runs_checks_only_until_service_recovers(tmp_path):
+    import json
+    from harness import main
+
+    repo = tmp_path / "project"
+    _, journal, state, calls, unavailable = exercise(repo)
+    assert state["validation_pending"]
+    args = ["run", "--repo", str(repo), "--resume", journal.stem]
+    assert main(args) == 1
+    pending = json.loads(journal.read_text(encoding="utf8"))
+    assert pending["validation_pending"] and pending["checkpoint"] == state["checkpoint"]
+    assert pending["attempts"][-1]["phase"] == "revalidation"
+    assert not pending["attempts"][-1]["agent_called"]
+    unavailable.unlink()
+    assert main(args) == 0
+    assert calls.read_text().splitlines() == ["call"]
+    assert (repo / "value").read_text() == "new"

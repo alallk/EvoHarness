@@ -1085,3 +1085,5 @@ Na implementação isolada, se os aceites automáticos obrigatórios passarem e 
 | Mesmos casos com falha ou mesma saída não vazia, com o mesmo código de saída na base | `BASELINE_FAILURE` | Preservar e investigar a base e o ambiente. A causa específica permanece em aberto |
 | A base passou | `CANDIDATE_ONLY` | Permitir correção da candidata |
 | A comparação não identificou a mesma falha | `INCONCLUSIVE` | Manter a validação pendente e evitar atribuir uma causa |
+
+Se o diário indicar `validation_pending` após falha na base ou no ambiente, corrija a causa e execute `evoharness run --resume ID` na raiz do projeto com o identificador do diário. O EvoHarness confere a base, o contrato e a árvore preservada. Repete as verificações sem chamar o agente. O diário registra `revalidation` com `agent_called=false`. A mesma falha mantém a validação pendente. A publicação depende de todos os aceites e controles finais.

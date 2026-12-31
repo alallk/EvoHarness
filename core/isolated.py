@@ -22,6 +22,7 @@ from core.candidates import previous_runs, restore_candidate
 from core.decomposition import planned_criteria
 from core.harness_files import write_snapshot
 from adapters.speckit_batch import SpecKitProgress
+from core.suite_recovery import EXTERNAL_FAILURES
 from core.loop import ORIGINAL_CHECKOUT_CHANGED, OriginalCheckoutChanged, OrchestratorLoop
 from core.locale import execution_status, tr
 from core.models import AcceptanceCriterion, AttemptRecord, CriterionEvidence, RunConfig, SourceReference, Task, TaskResult
@@ -318,6 +319,7 @@ class IsolatedLoop(OrchestratorLoop):
         )
         try:
             validation_only = bool(self.recovered and state.get("validation_pending"))
+            suite_pending = validation_only and state.get("result", {}).get("diagnosis") in EXTERNAL_FAILURES
             authorized = worker.verifier.allowed_commands
             if self.review and authorized is not None:
                 requested = {
@@ -397,7 +399,7 @@ class IsolatedLoop(OrchestratorLoop):
             reason = result.diagnosis or "As verificações da tarefa ficaram pendentes."
             if git(worktree, "status", "--porcelain"):
                 result = replace(result, status="PARTIAL", diagnosis=reason)
-                pending = reason == "VALIDATION_TIMEOUT"
+                pending = reason == "VALIDATION_TIMEOUT" or reason in EXTERNAL_FAILURES
                 record("partial", reason=reason, result=asdict(result),
                        checkpoint=worker.verifier.snapshot_tree(), validation_pending=pending)
                 action = tr(f"Repita o aceite com evoharness run --resume {execution_id}.",
@@ -442,7 +444,9 @@ class IsolatedLoop(OrchestratorLoop):
                     f"Failure after Git checkout. Check formatting of {converted}. ",
                 ) + verification.error
             _verify_checkout(worktree, hashes)
-            generated = task.id in worker.reused_acceptance or any(
+            generated = (validation_only and any(
+                a.get("phase") == "test_first" and a.get("passed") for a in state.get("attempts", [])
+            )) or task.id in worker.reused_acceptance or any(
                 a.phase == "test_first" and a.passed and a.task_id == task.id for a in result.attempts
             )
             check_sensitivity(worktree, worker.verifier, worker.command_guard, isolated_task,
@@ -450,6 +454,28 @@ class IsolatedLoop(OrchestratorLoop):
             if verification.failed_stage in {"weak_acceptance", "control_error"}:
                 result = replace(result, criteria_results=verification.criteria)
             unchanged = worker.verifier.snapshot_tree() == expected_tree
+            if unchanged and suite_pending:
+                origin = ""
+                if verification.failed_stage == "verify_suite" and not verification.timed_out:
+                    origin = worker._suite_origin(verification.suite_check, task.id)
+                attempt = AttemptRecord(
+                    attempt=len(state.get("attempts", [])) + 1, phase="revalidation", task_id=task.id,
+                    tree=expected_tree, agent_called=False, passed=verification.passed,
+                    stage_failed=verification.failed_stage, error_output=verification.error,
+                    validation_durations_sec=verification.durations, criteria_results=verification.criteria,
+                    duration_sec=sum(verification.durations.values()), timestamp_utc=datetime.now(timezone.utc).isoformat(),
+                    suite_origin=origin,
+                )
+                record("recording_evidence", attempt=attempt)
+                result = replace(result, attempts=[attempt], criteria_results=verification.criteria)
+                if origin in EXTERNAL_FAILURES:
+                    result = replace(result, status="PARTIAL", diagnosis=origin)
+                    record("partial", reason=origin, result=asdict(result),
+                           checkpoint=expected_tree, validation_pending=True)
+                    publish_status(tr("Parcial", "Partial"), origin,
+                                   tr(f"Após corrigir a causa, execute evoharness run --resume {execution_id}.",
+                                      f"After resolving the cause, run evoharness run --resume {execution_id}."), str(journal))
+                    return result
             if unchanged and verification.timed_out:
                 result = replace(result, status="PARTIAL", diagnosis="VALIDATION_TIMEOUT",
                                  criteria_results=verification.criteria)
