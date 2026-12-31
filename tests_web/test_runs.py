@@ -49,10 +49,10 @@ def test_reconnect_and_stop(app, monkeypatch):
     assert post(c, "stop", project="leo", run=first, confirm=True).status_code == 404
     assert post(b, "stop", project="ana", run=first, confirm=True).status_code == 200
     for i in range(100):
-        if state(b).json["runs"][0]["status"] == "interrupted":
+        if state(b).json["runs"][0]["status"] == "unverified":
             break
         time.sleep(0.02)
-    assert state(b).json["runs"][0]["status"] == "interrupted"
+    assert state(b).json["runs"][0]["status"] == "unverified"
 
 
 def test_stale_preview(app, tmp_path):
@@ -326,3 +326,24 @@ def test_command_access(app, tmp_path, monkeypatch):
     monkeypatch.setattr(log, "read", revoke_during_read)
     assert post(b, "commands", **args, detail=key).status_code == 404
     assert post(b, "commands", **args, detail=key).status_code == 404
+
+
+def test_reconcile_verified_stop(app, tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from apps.web.runs import reconcile
+    from apps.web.server import connect
+    from core import command_log as log
+
+    monkeypatch.setattr(log, "HOME", tmp_path / "journal")
+    root = tmp_path / "ana"
+    with log.session(root) as run, connect(app) as db:
+        db.execute("INSERT INTO runs(id,owner,project,source,status,started) VALUES(?,?,?,?,?,?)",
+                   (run, "ana", "ana", "demo", "running", time.time()))
+        handle = log.begin("cli", "run", root)
+        reconcile(db)
+        assert db.execute("SELECT status FROM runs").fetchone()[0] == "unknown"
+        log.outcomes([SimpleNamespace(task_id="T1", status="PASSED"),
+                      SimpleNamespace(task_id="T2", status="INTERRUPTED")])
+        log.finish(handle, 130)
+        reconcile(db)
+        assert db.execute("SELECT status FROM runs").fetchone()[0] == "interrupted"

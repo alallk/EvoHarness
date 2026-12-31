@@ -165,3 +165,5 @@ Em **Execuções**, abra **Comandos e resultados** para [consultar uma chamada e
 Em **Iniciar execução**, ajuste as [opções desta execução](../../docs/compositor.md). Use **Atualizar prévia** e confira **Detalhes da CLI** antes de confirmar.
 
 Em **Recomendação para esta execução**, confira a justificativa. **Usar sugestão na prévia** recalcula a configuração e ainda exige confirmar o início. **Manter configuração** descarta a proposta.
+
+Após reiniciar o servidor, confira o [resultado da parada](../../docs/compositor.md). A Web mantém a execução bloqueada se faltar um resultado terminal verificável.

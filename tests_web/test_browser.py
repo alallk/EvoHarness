@@ -487,3 +487,32 @@ def test_notification_opens_question_and_survives_reload(tmp_path):
     finally:
         server.shutdown()
         thread.join()
+
+
+def test_resume_authorized_cleanup(app, tmp_path):
+    root = tmp_path / "resume"
+    fixture_project(root, False)
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=root, text=True).strip()
+
+    token = "a" * 32
+    folder = root / ".harness" / "state"
+    folder.mkdir(parents=True, exist_ok=True)
+    journal = folder / (token + ".json")
+    head = git("rev-parse", "HEAD")
+    journal.write_text(json.dumps(dict(schema_version=1, transition="cleaning", base=head,
+                                       candidate=head, publication=None, task={"id":"T01"},
+                                       original_branch=git("branch", "--show-current"))))
+    grant(app, "ana", "resume", root, {"continue": ["resume", token]})
+    c = login(app)
+    plan = post(c, "preview", project="resume", source="continue").json
+    assert not plan["advanced"] and "--resume" in plan["command"]
+    assert post(c, "start", project="resume", preview=plan["preview"], confirm=True).status_code == 200
+    for _ in range(100):
+        run = state(c).json["runs"][0]
+        if run["ended"]:
+            break
+        time.sleep(.1)
+    assert run["status"] == "passed"
+    assert json.loads(journal.read_text())["transition"] == "completed"
+    assert git("rev-parse", "HEAD") == head

@@ -514,6 +514,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
         skip_dependents=args.batch_policy == "skip-dependents",
     )
 
+    from core.command_log import outcomes
+    outcomes(results)
     passed = sum(1 for r in results if r.status == "PASSED")
     failed = sum(1 for r in results if r.status == "FAILED")
     blocked = sum(1 for r in results if r.status == "BLOCKED")

@@ -486,7 +486,7 @@ async function openJournal(run){
     box.append(el("p",t("Sem registros disponíveis para esta execução.","No records available for this run.")));
     return;
   }
-  const kinds={agent:t("Agente","Agent"),validation:t("Validação","Validation"),decision:t("Decisão","Decision"),cli:"CLI",git:"Git"};
+  const kinds={batch:t("Lote","Batch"),agent:t("Agente","Agent"),validation:t("Validação","Validation"),decision:t("Decisão","Decision"),cli:"CLI",git:"Git"};
   const states={ok:"OK",error:t("Erro","Error"),incomplete:t("Sem resultado","Incomplete"),timeout:t("Tempo excedido","Timeout"),
     blocked:t("Bloqueado","Blocked"),cancelled:t("Cancelado","Cancelled"),passed:t("Aprovado","Passed"),rejected:t("Reprovado","Rejected")};
   const groups=new Map();
@@ -500,7 +500,7 @@ async function openJournal(run){
   const [itemLabel,item]=field(t("Registro","Entry"),{});
   const output=el("div");
   box.append(stageLabel,itemLabel,output);
-  const labels={role:t("Papel do agente","Agent role"),command:t("Comando ou decisão","Command or decision"),cwd:t("Diretório","Directory"),started:t("Início","Start"),
+  const labels={tasks:t("Resultados das tarefas","Task outcomes"),role:t("Papel do agente","Agent role"),command:t("Comando ou decisão","Command or decision"),cwd:t("Diretório","Directory"),started:t("Início","Start"),
     seconds:t("Duração (s)","Duration (s)"),timeout:t("Limite (s)","Timeout (s)"),exit:t("Código de saída","Exit code"),
     prompt:t("Instrução","Prompt"),prompt_id:t("Identificador da instrução","Prompt ID"),stdout:t("Saída padrão","Standard output"),
     stderr:t("Saída de erro","Standard error"),criterion:t("Critério","Criterion"),criteria:t("Critérios","Criteria"),

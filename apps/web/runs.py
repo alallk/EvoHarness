@@ -263,7 +263,7 @@ def watch(app, process, root, token, started):
                     (*current, token),
                 )
             if code is not None:
-                status = {0: "passed", 130: "interrupted"}.get(code, "failed")
+                status = terminal(root, token, code) if code == 130 else ("passed" if code == 0 else "failed")
                 db.execute(
                     "UPDATE runs SET status=?,ended=? WHERE id=?",
                     (status, time.time(), token),
@@ -405,3 +405,35 @@ def commands(root, project):
     if before is None:
         abort(404)
     return {"changes": command_log.compare(group, before, after)}
+
+
+def terminal(root, token, code=None):
+    """Só associa resultados finais ao diário da própria rodada."""
+    from core.command_log import read
+
+    fallback = "unknown" if code is None else "unverified"
+    try:
+        rows = read(root, token)
+        cli = next((row for row in rows if row["kind"] == "cli"), {})
+        result = cli.get("exit")
+        if type(result) is not int or (code is not None and result != code):
+            return fallback
+        if result == 130:
+            confirmed = any(r["kind"] == "batch" and r.get("interrupted") is True
+                            and r["status"] == "recorded" for r in rows)
+            return "interrupted" if confirmed else "unverified"
+        return "passed" if result == 0 else "failed"
+    except (OSError, ValueError, KeyError, TypeError):
+        return fallback
+
+
+def reconcile(db):
+    db.execute("UPDATE runs SET status='unknown' WHERE ended IS NULL")
+    for row in db.execute(
+        "SELECT r.id,p.path FROM runs r JOIN projects p ON p.owner=r.owner AND p.id=r.project "
+        "WHERE r.ended IS NULL AND r.status='unknown'"
+    ).fetchall():
+        status = terminal(Path(row["path"]), row["id"])
+        if status != "unknown":
+            db.execute("UPDATE runs SET status=?,ended=? WHERE id=? AND ended IS NULL",
+                       (status, time.time(), row["id"]))

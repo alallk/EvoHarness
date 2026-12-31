@@ -49,3 +49,5 @@ flowchart TD
   F --> G[Exibir texto filtrado]
   G -->|Atualizar, abrir, comparar ou copiar| B
 ```
+
+O evento `batch` registra até 100 pares de tarefa e resultado final da CLI. A indicação de interrupção considera o lote inteiro.

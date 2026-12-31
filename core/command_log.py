@@ -278,3 +278,14 @@ def command(args):
             data = compare(data, *args.compare)
     print(json.dumps(data, ensure_ascii=False, indent=2))
     return 0
+
+
+def outcomes(results):
+    state = current.get()
+    if not state:
+        return
+    stage("", "batch", 0)
+    tasks = [[safe(getattr(item, "task_id", ""), 160), item.status] for item in results]
+    handle = begin("batch", "run", state["root"], tasks=tasks[:100], truncated=len(tasks) > 100,
+                   interrupted=any(status == "INTERRUPTED" for _, status in tasks))
+    finish(handle, None, status="recorded")

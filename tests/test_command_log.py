@@ -137,3 +137,11 @@ def test_redact_structured_agent_output(tmp_path, capsys):
     serialized = capsys.readouterr().out
     assert "secret731" not in serialized
     assert json.loads(serialized)[0]["role"] == "planning"
+
+
+def test_batch_outcomes(tmp_path):
+    from types import SimpleNamespace
+    with log.session(tmp_path) as run:
+        log.outcomes([SimpleNamespace(task_id="T1", status="PASSED"),
+                      SimpleNamespace(task_id="T2", status="INTERRUPTED")])
+    assert log.read(tmp_path, run)[0]["tasks"] == [["T1", "PASSED"], ["T2", "INTERRUPTED"]]

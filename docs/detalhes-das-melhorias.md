@@ -1149,3 +1149,5 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 **MEL-46.3 · Implementada.** A prévia oferece as sete opções permitidas conforme a fonte. Passaram 11 testes da CLI e 16 da Web. O navegador em 390 pixels verificou limite, lote, atualização e cancelamento. O teste de retomada cobre a recusa. A prova positiva segue na MEL-46.5.
 
 **MEL-46.4 · Implementada.** A sugestão inicial cobre tempo excedido em duas execuções comparáveis. Passaram 31 testes de CLI e documentação e 51 da Web. Quatro verificações específicas incluíram o teste adicional de aceitar, recusar e editar em tela móvel.
+
+**MEL-46.5a.** Implementada após MEL-45. 17 testes da CLI e 13 da Web passaram. Houve parada real, simulação de lote, reinício com e sem resultado e retomada real de limpeza autorizada. A exclusão entre bases segue na 5b.

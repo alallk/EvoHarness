@@ -115,7 +115,8 @@ def execute(p, args):
         server.prepare()
         try:
             with connect(app) as db:
-                db.execute("UPDATE runs SET status='unknown' WHERE ended IS NULL")
+                from .runs import reconcile
+                reconcile(db)
                 db.execute("DELETE FROM previews")
             print(
                 "EvoHarness Web",

@@ -26,3 +26,7 @@ flowchart TD
 ```
 
 A recomendação usa somente o histórico autorizado da Web. O backend não consulta modelos nem altera automaticamente o comando.
+
+## Conferir uma parada
+
+A Web exige código 130 e resultado de tarefa `INTERRUPTED` no diário da rodada. Sem essa confirmação, exibe `unverified`. Ao reiniciar, o backend recupera códigos terminais disponíveis. Sem fim da CLI, mantém `unknown` e bloqueia outro início até reconciliação.
