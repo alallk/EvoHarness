@@ -1067,6 +1067,8 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 **MEL-42.1 · Implementada.** O leitor TAP usa o nome do caso e o primeiro quadro da pilha no arquivo do teste com linha e coluna. O leitor Python aceita uma expressão de asserção isolada ou destacada pelo pytest. O executor extrai os identificadores antes de abreviar o relatório. Sem localização ou expressão confiável, devolve uma coleção vazia. Passaram 27 testes selecionados, incluindo Node com CommonJS e módulos ES, variação de ordem, multiplicidade, valores, durações e truncamento.
 
+**MEL-42.2 · Implementada.** A reprodução da versão `1.26.1` passou sem marca de falha esperada. O contador da implementação registrou 1, 2, 3, 1 e 0. Os sete testes selecionados confirmaram a mudança de asserção, o limite na repetição real, a alternância e a perda de evidência sem inferir avanço. O diário mantém os nomes dos casos para a Web e registra os identificadores separadamente.
+
 <a id="mel-43"></a>
 
 ## MEL-43 · Controlar tempo ativo por tarefa

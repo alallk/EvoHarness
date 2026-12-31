@@ -258,7 +258,7 @@ flowchart TD
     MUT -->|"Campo exigido sem controle, controle inconclusivo ou revisão indisponível"| J
     GV -->|"Tentativas esgotadas"| J
     GC -->|"Aceite recorrente com indícios de teste desconectado e saldo do QA"| QARev["Preservar implementação e revisar apenas o teste novo na base original"]
-    GC -->|"Terceira falha igual, teste gerado elegível na rodada ou reutilizado e planejador configurado"| INVQA["Investigar teste e produto sem editar"]
+    GC -->|"Terceira falha equivalente ou alternância, teste gerado elegível e planejador configurado"| INVQA["Investigar teste e produto sem editar"]
     INVQA -->|"Evidências apontam o teste"| QARev
     INVQA -->|"Produto e saldo disponível"| GC
     INVQA -->|"Inconclusiva, escopo violado ou sem saldo"| J
@@ -956,7 +956,11 @@ Na implementação, o EvoHarness compara os nomes dos cenários que falharam por
 
 O agente de implementação continua impedido de editar testes. Quando o teste JavaScript espera que uma função vazia lance uma exceção com `assert.throws` ou `assert.rejects`, o EvoHarness devolve a localização ao agente de testes antes de pedir a implementação.
 
-Na execução isolada, na terceira reprovação dos mesmos casos de aceite, o EvoHarness verifica se há um único teste novo em `tests/`, uma alteração separada no produto e saldo em `test_first`. O agente de implementação continua sem permissão para editar o teste. Se o adaptador reconhecer que o teste usa apenas dados locais, o EvoHarness pede revisão diretamente ao agente de testes. Essa detecção é heurística em JavaScript e Python.
+Na versão `1.27.1`, duas reprovações do mesmo caso podem ter causas diferentes. O EvoHarness compara o critério, os nomes dos casos com suas repetições e os identificadores de asserção em `criteria_results[].failure_sites`. Uma asserção nova recebe contagem própria em `failure_occurrence`. Isso permite usar o saldo da etapa sem reiniciar o orçamento nem aprovar o critério. Uma alternância continua sujeita à investigação.
+
+Em TAP, o adaptador procura o primeiro quadro da pilha de uma asserção no arquivo do teste. Usa linha e coluna para distinguir verificações e ignora duração e valores recebidos. Em Python, pode usar a expressão de asserção isolada ou destacada pelo pytest. A localização é uma pista. Duas condições avaliadas pelo mesmo auxiliar podem compartilhar a mesma localização. Se a primeira falha de um grupo de casos nomeados não informar localização, a comparação continua pelos nomes. Se a informação desaparecer depois, o EvoHarness mantém a última referência desse grupo. Após uma revisão, a nova validação serve de referência.
+
+Na execução isolada, na terceira reprovação equivalente do teste de aceite, o EvoHarness verifica se há um único teste novo em `tests/`, uma alteração separada no produto e saldo em `test_first`. O agente de implementação continua sem permissão para editar o teste. Se o adaptador reconhecer que o teste usa apenas dados locais, o EvoHarness pede revisão diretamente ao agente de testes. Essa detecção é heurística em JavaScript e Python.
 
 Desde `0.42.2`, a mesma regra vale para uma nova execução isolada que recupera um teste gerado. O EvoHarness associa a base Git à árvore do teste em `reused_tests` depois de redescobrir o comando e confirmar a falha funcional. Essa associação vale apenas para a tarefa ou o critério correspondente. O agente de testes recebe a árvore anterior à implementação, mesmo quando a candidata já contém mudanças no produto. A diferença entre a base e essa árvore deve conter somente um teste novo. Testes presentes na base continuam protegidos. Quando a implementação de uma tarefa simples falha e a revalidação após a revisão passa, o relatório registra `PASSED` com diagnóstico `RECOVERED_AFTER_RETRY`.
 

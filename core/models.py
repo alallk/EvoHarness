@@ -38,6 +38,7 @@ class CriterionEvidence:
     output: str = ""
     duration_sec: float = 0.0
     failed_cases: list[str] = field(default_factory=list)
+    failure_sites: list[str] = field(default_factory=list)
 
 
 @dataclass

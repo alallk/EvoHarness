@@ -657,10 +657,8 @@ def test_new_assertion_in_same_case_after_product_diagnosis(tmp_path, isolated):
     attempts = []
     passed = isolated._attempt_round(task, attempts, 0, "", generated_base=base)
     assert attempts[3].error_output.endswith("assert total == 2")
-    if (not passed and len(attempts) == 4 and attempts[3].failure_occurrence == 4
-            and all(a.error_output.endswith("assert total > 0") for a in attempts[:3])):
-        pytest.xfail("MEL-42: a segunda asserção foi tratada como quarta ocorrência da primeira")
     assert passed, [(a.phase, a.failure_occurrence, a.error_output) for a in attempts]
+    assert [a.failure_occurrence for a in attempts] == [1, 2, 3, 1, 0]
     assert (tmp_path / "product.py").read_text() == "total = 2"
 
 
@@ -685,3 +683,30 @@ def test_python_assertion_sites_ignore_values_from_evaluated_output():
     assert not failure_sites("E   assert -1 > 0")
     assert not failure_sites("assert -1 > 0")
     assert not failure_sites("unexpected failure")
+
+
+@pytest.mark.parametrize("sites,counts", [
+    (["first","first","first","first"], [1,2,3,4]),
+    (["first","second","first","second","first"], [1,1,2,2,3]),
+    (["first","first","first",None], [1,2,3,4]),
+    ([None,None,None,"new"], [1,2,3,4]),
+])
+def test_assertion_recurrence_keeps_budget_and_does_not_infer_progress(tmp_path, isolated, sites, counts):
+    base = isolated.verifier.snapshot_tree()
+    deliver(tmp_path, "tests/check.py", "import product\nassert product.total")
+    isolated.config.max_retries = 6
+    isolated.config.planning_agent_cmd = "planner"
+    task = Task("T01", "Total", "Total positivo", acceptance_cmd="check")
+    attempts = []
+    isolated.runner.run = lambda _: deliver(tmp_path, "product.py", f"total = {-len(attempts)}")
+
+    def check(command):
+        site = sites[len(attempts)]
+        return CheckResult(False, 1, f"value {len(attempts)}", 0, failed_cases=("total",),
+                           failure_sites=(site,) if site else ())
+
+    isolated.verifier.run_command = check
+    isolated._investigate_recurring_failure = lambda *args: {"origin": "product"}
+    assert not isolated._attempt_round(task, attempts, 0, "", generated_base=base)
+    assert [a.failure_occurrence for a in attempts] == counts
+    assert attempts[-1].phase_limit == 6 and attempts[-1].stage_failed == "acceptance"

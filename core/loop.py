@@ -26,7 +26,7 @@ from adapters.runner import AgentResult, AgentRunner
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.task_acceptance import (
     execution_failure_key, failing_test_lines,
-    runner_diagnostics, failure_identity, preserves_cases, prefers_reference, select_acceptance, discovery_hint, new_test_has_assertion, sibling_acceptance_paths,
+    runner_diagnostics, failure_identity, failure_sites, preserves_cases, prefers_reference, select_acceptance, discovery_hint, new_test_has_assertion, sibling_acceptance_paths,
 )
 from adapters.verifier import CheckResult, Verifier
 from core.suite_recovery import classify_suite, EXTERNAL_FAILURES
@@ -78,11 +78,23 @@ class _InternalTaskBlocked(Exception):
     """Um pré-requisito interno impediu o prosseguimento."""
 
 
-def _failed_cases(results: list[CriterionEvidence]) -> tuple:
-    return tuple(
-        (c.criterion_id, tuple(c.failed_cases) or failure_identity(c.output) or " ".join(c.output.split()))
-        for c in results if c.status == "FAILED"
-    )
+def _failed_cases(results: list[CriterionEvidence], known_sites: dict) -> tuple:
+    """Uma localização ausente não demonstra avanço em relação ao mesmo caso."""
+    failures = []
+    for item in results:
+        if item.status != "FAILED":
+            continue
+        names = tuple(sorted(item.failed_cases or failure_identity(item.output)))
+        sites = tuple(sorted(item.failure_sites))
+        key = (item.criterion_id, names)
+        if names:
+            # Sem evidência inicial, mantenha a comparação por nome até a próxima revisão.
+            if key not in known_sites or (known_sites[key] and sites):
+                known_sites[key] = sites
+            sites = known_sites[key]
+        fallback = "" if names or sites else " ".join(item.output.split())
+        failures.append((item.criterion_id, names, sites, fallback))
+    return tuple(sorted(failures))
 
 
 def _lost_progress(previous: AttemptRecord, current: AttemptRecord, required: set[str]) -> bool:
@@ -385,6 +397,8 @@ class OrchestratorLoop:
             evidence.append(CriterionEvidence(
                 criterion.id, status, command, check.exit_code, check.output, check.duration_sec,
                 failed_cases=list(check.failed_cases),
+                failure_sites=list(check.failure_sites if check.failure_sites is not None
+                                   else failure_sites(check.output)) if status == "FAILED" else [],
             ))
         validation.criteria = evidence
         required = self._required_automated_criteria(task)
@@ -1315,6 +1329,7 @@ class OrchestratorLoop:
             generated_base, reused_test = self.reused_acceptance[task.id]
         last_test_error = None
         investigated_products = set()
+        known_sites = {}
         recent_failures = []
         stalled_suite = None
         unchanged_count = 0
@@ -1828,7 +1843,7 @@ class OrchestratorLoop:
                 if identity or error_out.strip():
                     signature = (failed_stage, self.config.verify_suite, identity or " ".join(error_out.split()))
             if phase == "implementation" and failed_stage == "acceptance":
-                failed_cases = _failed_cases(criteria_results)
+                failed_cases = _failed_cases(criteria_results, known_sites)
                 if failed_cases:
                     signature = (failed_stage, failed_cases)
             if suite_origin and suite_origin not in EXTERNAL_FAILURES:
@@ -2193,11 +2208,12 @@ class OrchestratorLoop:
                             recent_failures.clear()
                             failures.clear()
                             investigated_products.clear()
+                            known_sites.clear()
                             next_hint = ""
                             if product_finding:
                                 next_hint = json.dumps(product_finding, ensure_ascii=False)
                             if check.failed_stage == "acceptance":
-                                investigated_products.add(("acceptance", _failed_cases(check.criteria)))
+                                investigated_products.add(("acceptance", _failed_cases(check.criteria, known_sites)))
                             previous_error = ("Continue from the preserved implementation. Keep tests unchanged. "
                                               "Declare all paths in the existing diff.\n" + check.error)
                             continue

@@ -47,7 +47,7 @@ class CheckResult:
     environment_failure: bool = False
     contract_evidence: ContractEvidence | None = None
     failed_cases: tuple[str, ...] = ()
-    failure_sites: tuple[str, ...] = ()
+    failure_sites: tuple[str, ...] | None = None
 
     @property
     def functional_failure(self) -> bool:

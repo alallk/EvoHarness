@@ -98,13 +98,13 @@ Verifiquei duas partes separadamente. Em um teste real do Node com o nome `total
 | 4 | 1 | A primeira asserção passou. A falha mudou para `total == 2`. | O contador chegou a 4 e a etapa terminou. |
 | 5 | 2 | Próximo valor programado no agente de teste | A chamada não ocorreu. |
 
-Na raiz do EvoHarness, execute o caso abaixo para mostrar a falha conhecida sem o marcador de falha esperada do pytest.
+Na raiz do EvoHarness, execute o caso abaixo. No commit `11d0a4a`, a opção `--runxfail` expõe a falha. Com a MEL-42.2, o mesmo teste deve passar na quinta tentativa e o marcador foi removido.
 
 ```powershell
 python -m pytest tests/test_loop_decisions.py -k new_assertion_in_same_case --runxfail -q
 ```
 
-A reprodução não demonstra que a T016 sofreu esse segundo problema. A proposta [MEL-42](detalhes-das-melhorias.md#mel-42) mantém a correção da MEL-41 e acrescenta evidência para a comparação.
+A reprodução não demonstra que a T016 sofreu esse segundo problema. A [MEL-42](detalhes-das-melhorias.md#mel-42) mantém a correção da MEL-41 e acrescenta evidência para a comparação.
 
 ## Como testar as propostas sem depender do modelo
 
