@@ -519,7 +519,7 @@ O usuário relatou dificuldade para identificar quais opções entram no comando
 
 <a id="web-celular"></a>
 
-**31/12/2026 · Nova ocorrência, em aberto.** O usuário relatou que a Web apresenta informações pouco claras e é difícil de usar no celular. Isso dificulta acompanhar a execução e decidir quando intervir. O teste anterior em tela estreita cobriu a revisão do comando. Ainda falta reproduzir a dificuldade em um aparelho real. A disposição dos elementos e o destaque dado às informações são hipóteses. A [MEL-39](detalhes-das-melhorias.md#mel-39) prevê essa verificação.
+**31/12/2026 · Nova ocorrência, em aberto.** O usuário relatou que a Web apresenta informações pouco claras e é difícil de usar no celular. Isso dificulta acompanhar a execução e decidir quando intervir. O teste anterior em tela estreita cobriu a revisão do comando. Ainda falta reproduzir a dificuldade em um aparelho real. Na reprodução com dados sintéticos em 360 × 800, o formulário e sete ações empurraram o resultado para 934 pixels do topo. O botão de idioma mediu 43,3 × 40,5 pixels. A causa de outras dificuldades no aparelho do usuário permanece em investigação. A [MEL-39](detalhes-das-melhorias.md#mel-39) prevê essa verificação.
 
 **Atualização de 30/12/2026.** A exigência de escolher uma VPN impedia iniciar em vários endereços. O teste da opção direta `--port` também reproduziu a recusa do parser. A Web `0.4.0` inicia em `0.0.0.0:7443`, aceita `--bind` e `--port` com ou sem `serve` e valida a origem de cada pedido. Os testes cobrem a escuta padrão, o endereço restrito, a troca de porta e a rejeição de origens divergentes. O modo de proxy permanece em loopback.
 

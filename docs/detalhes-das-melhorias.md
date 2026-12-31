@@ -972,7 +972,7 @@ Na execução `6d9f233b`, a primeira revisão não detectou a ausência de dois 
 
 ## MEL-39 · Tornar a Web clara e fácil de usar no celular
 
-**31/12/2026 · Proposta · P1.** Ao abrir uma execução, o usuário deve identificar o que o EvoHarness está fazendo, se precisa intervir e qual ação pode tomar. O [relato de uso no celular](historico-de-problemas.md#web-celular) motivou a revisão. Reutilizar o painel da [MEL-03](#mel-03), os eventos da [MEL-34](#mel-34) e o resumo da [MEL-37](#mel-37). A revisão pode começar antes do aceite remoto da T017.
+**31/12/2026 · Parcial · P1.** Ao abrir uma execução, o usuário deve identificar o que o EvoHarness está fazendo, se precisa intervir e qual ação pode tomar. O [relato de uso no celular](historico-de-problemas.md#web-celular) motivou a revisão. Reutilizar o painel da [MEL-03](#mel-03), os eventos da [MEL-34](#mel-34) e o resumo da [MEL-37](#mel-37). A revisão pode começar antes do aceite remoto da T017.
 
 | Ordem | Depende de | Resultado esperado | Critério de aceite |
 | --- | --- | --- | --- |
@@ -983,3 +983,5 @@ Na execução `6d9f233b`, a primeira revisão não detectou a ausência de dois 
 | MEL-39.5 | MEL-39.4 | Validar a experiência no celular e no computador. | Executar a regressão da CLI e depois os aceites em `tests_web/`. Repetir o roteiro em celular real e no computador com teclado. Comparar capturas, verificar reconexão, confirmação de parada e isolamento entre contas. Registrar resultados por cenário. |
 
 Manter a autorização de cada operação no backend. Registrar a decisão e a evidência de cada tarefa antes de avançar. A validação visual só conta para a T017 nos critérios remotos efetivamente exercitados.
+
+**MEL-39.1 · Diagnóstico parcial em 31/12/2026.** No Chrome emulado com um projeto e uma execução encerrada, a [primeira tela de 360 × 800](evidencias/mel-39-antes.png) exibia o formulário e sete ações de projeto antes do resultado. O estado começava a 934 pixels do topo em 320 e 360 pixels de largura e a 823 em 390. Priorizar a execução mais recente e separar as ações do histórico. Falta repetir o roteiro em aparelho físico.
