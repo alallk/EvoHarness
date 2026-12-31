@@ -1,6 +1,8 @@
 # Backlog de melhorias do EvoHarness
 
-Das **44 melhorias principais**, [29 estão implementadas](#implementadas), [7 estão parciais](#parciais), [7 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **45 melhorias principais**, [29 estão implementadas](#implementadas), [7 estão parciais](#parciais), [8 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+
+**Próxima prioridade · [MEL-45](#mel-45)** — Histórico de comandos e resultados na CLI e na Web.
 
 Clique no identificador para consultar critérios, dependências e evidências. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
 
@@ -55,6 +57,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-45"></a>[`MEL-45`](detalhes-das-melhorias.md#mel-45) | **Proposta** | P0 · Comparar cada comando enviado pelo EvoHarness com o resultado | A MEL-34 mostra a prévia e os eventos. | Criar diário de comandos e resultados, com comparação por tentativa na CLI e na Web. |
 | <a id="mel-42"></a>[`MEL-42`](detalhes-das-melhorias.md#mel-42) | **Proposta** | P1 · Distinguir mudança de asserção de repetição real | A MEL-41 reavalia a origem. Um novo teste demonstra interrupção prematura. | Comparar evidência estável por caso e validar os limites. |
 | <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Proposta** | P1 · Controlar tempo ativo por tarefa | O diário registra a duração das chamadas. | Simular limites, orientar na CLI e permitir pausa recuperável. |
 | <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P2 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |

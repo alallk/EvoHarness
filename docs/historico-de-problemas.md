@@ -584,3 +584,7 @@ O adaptador temporário solicitou o JSON do arquivo enquanto o prompt da CLI exi
 O EvoHarness pode encerrar a implementação mesmo após corrigir a primeira asserção de um teste. Em um caso TAP real, duas falhas diferentes retornaram o mesmo nome `total`. Na reprodução independente do núcleo, a quarta tentativa satisfez `total > 0` e revelou a falha `total == 2`. Após diagnóstico simulado de produto, o contador marcou a quarta ocorrência da falha anterior e impediu a quinta tentativa disponível.
 
 A causa confirmada é que `_failed_cases` prefere o nome do caso quando disponível. O leitor TAP já ordena os nomes. A hipótese de variação de ordem nesse leitor foi descartada. A reprodução não atribui a falha histórica da T016 a essa causa. Estado em aberto na [MEL-42](detalhes-das-melhorias.md#mel-42). Consulte o [experimento e o comando de reprodução](comparativo-de-orquestradores.md#problema-reproduzido-na-versão-1261).
+
+## 31/12/2026 · Dificuldade para comparar comandos e resultados
+
+O usuário relatou dificuldade em comparar o que o EvoHarness enviou e recebeu. A prévia da MEL-34 e os registros de critérios, duração e código de saída existem, mas não fornecem uma consulta unificada por invocação, instrução e resultado. Isso obriga o operador a correlacionar eventos manualmente. Não há evidência de que o comando executado esteja errado. Estado em aberto, com prioridade P0 na [MEL-45](detalhes-das-melhorias.md#mel-45).

@@ -912,6 +912,8 @@ Consulte os [limiares e a telemetria](fluxo-de-execucao.md#atividade-durante-a-c
 
 ## MEL-34 · Entender comandos, logs e recuperação na Web
 
+A [MEL-45](#mel-45) propõe vincular cada comando executado ao resultado e permitir comparação entre tentativas.
+
 A [MEL-39](#mel-39) prevê melhorar a apresentação desses recursos no celular.
 
 **P1 · Implementada em 30/12/2026.** O usuário relatou dificuldade para entender o comando montado pela Web, o andamento e a correção esperada. A entrega depende da prévia da MEL-08, dos registros da CLI e do diagnóstico da MEL-15.
@@ -952,6 +954,8 @@ P1 após a MEL-34. A T015 repetiu 22 vezes uma falha da suíte independente da a
 <a id="mel-37"></a>
 
 ## MEL-37 · Acompanhar a execução na Web
+
+A [MEL-45](#mel-45) propõe vincular cada comando executado ao resultado e permitir comparação entre tentativas.
 
 A [MEL-39](#mel-39) prevê melhorar a apresentação desses recursos no celular.
 
@@ -1083,3 +1087,19 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 | --- | --- | --- |
 | MEL-44.1 | MEL-40 e MEL-42 | A CLI identifica o critério, a tentativa, o que mudou e a evidência que favorece cada ação. Se a origem for incerta, declarar a incerteza e não recomendar uma causa. |
 | MEL-44.2 | MEL-44.1 e MEL-43.3 | A Web mostra consequência, saldo e alternativas com referências autorizadas. Confirmar edição livre, resposta única e ausência de envio automático. |
+
+<a id="mel-45"></a>
+
+## MEL-45 · Comparar cada comando enviado pelo EvoHarness com o resultado
+
+**P0 · Proposta de 31/12/2026. Próxima entrega após a MEL-42 em andamento, antes das MEL-43 e MEL-44.** O operador precisa responder o que o EvoHarness executou, qual instrução enviou, o que recebeu e por que continuou ou parou. A [MEL-34](#mel-34) mostra a prévia e a [MEL-37](#mel-37) resume as tentativas. Falta uma sequência própria de comandos e resultados consultável sem reconstruir o fluxo manualmente.
+
+| Ordem | Depende de | Entrega e critério de aceite |
+| --- | --- | --- |
+| MEL-45.1 | Diário de execução | Criar fluxo local versionado, separado dos logs de atividade. Associar início e fim pelo mesmo identificador com execução, projeto, tarefa, etapa, tentativa, horário com fuso e duração. Após uma interrupção, mostrar início sem resultado como incompleto. |
+| MEL-45.2 | MEL-45.1 | Registrar no ponto de execução o programa, argumentos efetivos, diretório relativo e papel do agente. Separar a chamada da CLI, a invocação do agente, o prompt enviado e os comandos de validação e Git. Exibir versão sanitizada e identificador de conteúdo do prompt mesmo com `{prompt_file}`. Distinguir prévia, comando bloqueado e comando iniciado. Ações internas do agente só aparecem quando o adaptador as informa. |
+| MEL-45.3 | MEL-45.2 | Associar resposta do agente, saídas padrão e de erro, código de saída, limite de tempo, cancelamento, critérios, arquivos afetados e decisão do EvoHarness. Distinguir processo bem-sucedido de aceite reprovado. Sinalizar dados indisponíveis ou truncados. Testar sucesso, falha, código 124, recusa e resultado ausente. |
+| MEL-45.4 | MEL-45.3 | Permitir filtrar e comparar duas tentativas na CLI. Mostrar lado a lado ou em sequência apenas o que mudou em argumentos, instruções, resultado e próxima ação. Verificar que a troca do nome de arquivo temporário não simula alteração do prompt. |
+| MEL-45.5 | MEL-45.4, MEL-34 e MEL-37 | Disponibilizar a visão **Comandos e resultados** na Web com resumo por etapa, detalhes sob demanda, copiar conteúdo sanitizado e comparar com a tentativa anterior. Em celular, empilhar as diferenças sem rolagem horizontal da página. Validar reconexão, conta sem acesso e revogação durante leitura. |
+
+Aplique proteção de dados desde a coleta. Oculte credenciais, tokens, caminhos privados e dados sensíveis antes de gravar ou transmitir. Limite volume e retenção. Não registre o ambiente inteiro nem raciocínio privado. A Web deve autorizar cada consulta e atualização, tratar a saída como texto e impedir execução arbitrária. Se houver configuração, oferecer primeiro a orientação da CLI e o contrato versionado. Validar com dois agentes e dois executores de tecnologias diferentes. O aceite exige que segredos sintéticos não apareçam no diário, na CLI, na API, na Web ou no conteúdo copiado.
