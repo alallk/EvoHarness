@@ -234,3 +234,17 @@ Com edição por ferramenta, o formato compacto reduziu o consumo total de 3.182
 | Ferramenta | Compacto | 3/3 | 2.884 | 133 | 1.005,7 | 31,92 s | 0 |
 
 Cada linha soma três chamadas reais. O teste de contrato do prompt confirmou a preservação dos critérios e restrições. A validação separada da decomposição e os testes de memória passaram na seleção de 75 testes da CLI. Consulte os [registros individuais com o piloto separado](evidencias/mel-11-2026-12-31.json).
+
+
+### MEL-19 · Recuperação progressiva
+
+Mantenha `--progressive-recovery` como opção. O Qwen recuperou todas as tarefas nos dois modos. A orientação progressiva consumiu 2,3% mais tokens por recuperação com o resumo e 1,9% mais com a ferramenta. A amostra não permite concluir se a opção ajuda em falhas espontâneas mais difíceis.
+
+| Integração | Modo | Recuperadas | Tokens de entrada | Tokens de saída | Tokens por recuperação | Tempo total |
+| --- | --- | --- | --- | --- | --- | --- |
+| Resumo | Padrão | 3/3 | 3.080 | 348 | 1.142,7 | 52,43 s |
+| Resumo | Progressivo | 3/3 | 3.150 | 356 | 1.168,7 | 54,24 s |
+| Ferramenta | Padrão | 3/3 | 3.682 | 118 | 1.266,7 | 44,91 s |
+| Ferramenta | Progressivo | 3/3 | 3.754 | 118 | 1.290,7 | 46,12 s |
+
+Cada linha soma seis falhas injetadas e três chamadas reais ao modelo. Consulte os [registros individuais](evidencias/mel-19-2026-12-31.json). O piloto fica fora da comparação.
