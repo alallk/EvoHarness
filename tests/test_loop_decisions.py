@@ -746,3 +746,18 @@ require("node:test")("total", () => {
     assert [c.failed_cases for c in evidence] == [["total"]] * 4 + [[]]
     assert evidence[0].failure_sites == evidence[2].failure_sites != evidence[3].failure_sites
     assert evidence[-1].status == "PASSED" and not evidence[-1].failure_sites
+
+
+def test_review_records_validation_task(tmp_path, isolated, monkeypatch):
+    from core import command_log
+    monkeypatch.setattr(command_log, "HOME", tmp_path / "private")
+    task = Task("T01", "Item", "Item.id", acceptance_cmd="check")
+
+    def stop_at_snapshot():
+        raise RuntimeError("snapshot")
+
+    monkeypatch.setattr(isolated.verifier, "snapshot_tree", stop_at_snapshot)
+    with command_log.session(tmp_path):
+        with pytest.raises(RuntimeError, match="snapshot"):
+            isolated._validate_review(task, [], 0, None, [], None, [])
+        assert command_log.current.get()["stage"] == dict(task="T01", phase="revalidation", attempt=1)

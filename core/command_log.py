@@ -20,6 +20,9 @@ current = ContextVar("command_journal", default=None)
 def safe(value, limit=6000):
     text = re.sub(r"(?is)<(think|thinking|analysis|reasoning)\b[^>]*>.*?(?:</\1>|$)", "[omitido]", str(value))
     text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
+    # Omit structured reasoning events, including nested provider envelopes.
+    if re.search(r'(?i)"(?:reasoning(?:_content)?|analysis|thinking)"\s*:|"(?:type|kind)"\s*:\s*"(?:analysis|thinking|reasoning[^"]*)"', text):
+        return "[omitido]"
     text = re.sub(r"(?i)\b(?:https?|ssh)://[^\s'\"<>]+", "[url]", text)
     text = re.sub(r"(?i)(?:--?|\b)(?:[\w.-]*?(?:password|passwd|token|secret|api[-_]?key|credential|senha|authorization)|--question-hook)\b['\"]?[\s:=]+(?:['\"][^\r\n]*?['\"]|[^\s,;]+)", "[redigido]", redact(text))
     text = re.sub(r"(?i)\b(?:sk-|gh[pousr]_|github_pat_|AKIA)[\w.-]{8,}", "[redigido]", text)
@@ -176,7 +179,7 @@ def invoke(command, cwd, timeout, execute):
             value = str(arg).replace(filename, "{prompt_file}")
             return value.replace(inline, "{prompt}") if inline else value
         command = normalize(command) if isinstance(command, str) else [normalize(arg) for arg in command]
-        details.update(prompt=safe(prompt), prompt_id=digest(safe(prompt, len(prompt)+1000)))
+        details.update(role=current.get()["stage"]["phase"], prompt=safe(prompt), prompt_id=digest(safe(prompt, len(prompt)+1000)))
     else:
         details["criterion"] = safe(validation_context.get(), 160)
     handle = begin(kind, command, cwd, **details)

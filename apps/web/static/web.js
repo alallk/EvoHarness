@@ -402,6 +402,107 @@ function runSummary(r){
   }else panel.append(el("p",live?t("A primeira tentativa ainda não tem resultado registrado.","No completed attempt recorded yet."):t("Sem eventos detalhados disponíveis para esta execução.","Detailed events unavailable for this run.")));
   return panel;
 }
+let journal;
+const journalTitle=()=>t("Comandos e resultados","Commands and results");
+function clearJournal(){
+  if(journal && journal.box.isConnected)$("content").replaceChildren();
+  journal=null;
+}
+$("modal").addEventListener("close",()=>{if(!$("modal").open)clearJournal()});
+
+async function openJournal(run){
+  const box=el("div",undefined,"journal");
+  const view=journal={id:run.id,project:run.project,box};
+  const active=()=>journal===view && box.isConnected && $("modal").open;
+  const query=async options=>{
+    try{return await api("commands",{project:run.project,run:run.id,...options})}
+    catch(error){
+      if(active()){$("modal").close();clearJournal()}
+      throw error;
+    }
+  };
+  dialog(journalTitle(),[box]);
+  box.append(el("p",t("Lendo diário…","Reading journal…")));
+  const {entries}=await query({});
+  if(!active())return;
+  box.replaceChildren(btn(t("Atualizar","Refresh"),()=>openJournal(run)));
+  if(!entries.length){
+    box.append(el("p",t("Sem registros disponíveis para esta execução.","No records available for this run.")));
+    return;
+  }
+  const kinds={agent:t("Agente","Agent"),validation:t("Validação","Validation"),decision:t("Decisão","Decision"),cli:"CLI",git:"Git"};
+  const states={ok:"OK",error:t("Erro","Error"),incomplete:t("Sem resultado","Incomplete"),timeout:t("Tempo excedido","Timeout"),
+    blocked:t("Bloqueado","Blocked"),cancelled:t("Cancelado","Cancelled"),passed:t("Aprovado","Passed"),rejected:t("Reprovado","Rejected")};
+  const groups=new Map();
+  for(const row of entries){
+    const key=[row.task,phaseName(row.phase)||row.phase,"#"+row.attempt].filter(Boolean).join(" · ");
+    if(!groups.has(key))groups.set(key,[]);
+    groups.get(key).push(row);
+  }
+  const keys=[...groups.keys()].reverse();
+  const [stageLabel,stage]=field(t("Tarefa · etapa · tentativa","Task · phase · attempt"),Object.fromEntries(keys.map(k=>[k,k])));
+  const [itemLabel,item]=field(t("Registro","Entry"),{});
+  const output=el("div");
+  box.append(stageLabel,itemLabel,output);
+  const labels={role:t("Papel do agente","Agent role"),command:t("Comando ou decisão","Command or decision"),cwd:t("Diretório","Directory"),started:t("Início","Start"),
+    seconds:t("Duração (s)","Duration (s)"),timeout:t("Limite (s)","Timeout (s)"),exit:t("Código de saída","Exit code"),
+    prompt:t("Instrução","Prompt"),prompt_id:t("Identificador da instrução","Prompt ID"),stdout:t("Saída padrão","Standard output"),
+    stderr:t("Saída de erro","Standard error"),criterion:t("Critério","Criterion"),criteria:t("Critérios","Criteria"),
+    files:t("Arquivos","Files"),origin:t("Origem","Origin"),restored:t("Restaurado","Restored"),next:t("Próxima ação observada","Next action"),
+    status:t("Resultado","Result")};
+  const format=value=>value==null?t("Indisponível","Unavailable"):typeof value==="string"?value:JSON.stringify(value,null,2);
+  let sequence=0;
+  async function show(compare=false,copy=false){
+    const turn=++sequence;
+    const entry=groups.get(stage.value).find(e=>e.id===item.value);
+    const result=await query(compare?{compare:entry.id}:{detail:entry.id});
+    if(!active()||turn!==sequence)return;
+    if(copy){
+      const text=JSON.stringify(result,null,2);
+      try{await navigator.clipboard.writeText(text);message(t("Copiado","Copied"))}
+      catch{
+        if(!active())return;
+        const area=el("textarea");area.readOnly=true;area.value=text;
+        output.prepend(area);area.select();message(t("Copie o texto selecionado.","Copy the selected text."));
+      }
+      return;
+    }
+    output.replaceChildren(btn(t("Copiar dados filtrados","Copy filtered data"),()=>show(compare,true)));
+    if(entry.previous!=null)output.append(btn(compare?t("Ver detalhes","View details"):
+      t("Comparar com a tentativa ","Compare with attempt ")+entry.previous,()=>show(!compare)));
+    if(entry.limited||result.truncated)output.append(el("p",t("Registro limitado","Record truncated")));
+    if(compare){
+      if(!result.changes.length)output.append(el("p",t("Sem diferenças","No differences")));
+      for(const change of result.changes){
+        output.append(el("h3",kinds[change.kind]+" · "+change.position));
+        for(const [key,values] of Object.entries(change.changes)){
+          const pair=el("div",undefined,"pair");
+          output.append(el("strong",labels[key]||key),pair);
+          values.forEach((v,i)=>{
+            const part=el("div");
+            part.append(el("small","#"+(i?entry.attempt:entry.previous)),el("pre",format(v)));
+            pair.append(part);
+          });
+        }
+      }
+    }else{
+      for(const [key,label] of Object.entries(labels)){
+        if(key in result)output.append(el("strong",label),el("pre",format(result[key])));
+      }
+    }
+  }
+  function populate(){
+    const rows=groups.get(stage.value);
+    item.replaceChildren(...rows.map((r,i)=>new Option([i+1,kinds[r.kind],states[r.status]||r.status,
+      r.seconds==null?"":r.seconds+" s"].filter(Boolean).join(" · "),r.id)));
+    item.value=(rows.find(r=>r.kind==="agent")||rows.find(r=>r.kind!=="git")||rows[0]).id;
+    return show();
+  }
+  stage.onchange=()=>act(populate);
+  item.onchange=()=>act(()=>show());
+  await populate();
+}
+
 function timeline(r){
   const panel=el("details"),list=el("ol");
   list.dataset.run=r.id;
@@ -492,11 +593,15 @@ function showRuns(p){
     if(r.ended&&!r.seen&&p.settings.notifications!==false)line.append(btn(t("Marcar como lida","Mark read"),async()=>{
       await api("seen",{project:p.id,run:r.id});await refresh();
     },"quiet"));
-    line.append(timeline(r));(prominent?current:history).append(line);
+    line.append(timeline(r),btn(journalTitle(),()=>openJournal(r)));(prominent?current:history).append(line);
   }
   return [current,history];
 }
 function render(){
+  if(journal && (!connected || !data.runs.some(r=>r.id===journal.id && r.project===journal.project))){
+    $("modal").close();
+    clearJournal();
+  }
   const projects=data.projects,active=data.runs.find(r=>!r.ended);
   const p=projects.find(x=>x.id===selected)||projects.find(x=>x.id===active?.project)||projects[0];
   const prior=$("source")?.value;

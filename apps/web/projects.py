@@ -215,6 +215,9 @@ def project_action(app, action, row):
     key = row["id"]
     root = Path(row["path"])
     args = (g.actor, key)
+    if action == "commands":
+        from .runs import commands
+        return commands(root, key)
     if action == "answer":
         confirmed()
         if (

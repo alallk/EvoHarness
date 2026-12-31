@@ -287,3 +287,42 @@ def test_partial_weak_acceptance_is_recovered_without_raw_output(app, tmp_path):
     assert run["activity"]["preserved"] and run["events"][-1]["suite_passed"]
     assert "SECRET" not in str(run) and "model.ts" not in str(run)
     assert state(login(app, "leo")).json["runs"] == []
+
+
+def test_command_access(app, tmp_path, monkeypatch):
+    from apps.web import runs
+    from apps.web.server import revoke
+    from core import command_log as log
+
+    monkeypatch.setattr(log, "HOME", tmp_path / "commands")
+    process = Process()
+    process.finished.set()
+    monkeypatch.setattr(runs, "spawn", lambda *args: process)
+    a = login(app)
+    run = post(a, "preview", project="ana", source="demo").json["preview"]
+    root = tmp_path / "ana"
+    assert post(a, "start", project="ana", preview=run, confirm=True).status_code == 200
+    with log.session(root, run):
+        for n in (1, 2):
+            log.stage("T1", "test", n)
+            log.finish(log.begin("agent", "tool", root), 0, f"result{n} --password private")
+    b = login(app)
+    args = dict(project="ana", run=run)
+    summary = post(b, "commands", **args)
+    assert summary.status_code == 200 and b"result2" not in summary.data
+    key = summary.json["entries"][-1]["id"]
+    detail = post(b, "commands", **args, detail=key)
+    assert "result2" in detail.json["stdout"] and b"private" not in detail.data
+    delta = post(b, "commands", **args, compare=key)
+    assert b"result1" in delta.data and b"result2" in delta.data
+    assert post(login(app,"leo"), "commands", project="leo", run=run).status_code == 404
+    read = log.read
+
+    def revoke_during_read(*args):
+        rows = read(*args)
+        revoke(app, "ana", "ana")
+        return rows
+
+    monkeypatch.setattr(log, "read", revoke_during_read)
+    assert post(b, "commands", **args, detail=key).status_code == 404
+    assert post(b, "commands", **args, detail=key).status_code == 404

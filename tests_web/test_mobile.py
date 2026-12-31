@@ -283,3 +283,32 @@ def test_review_drafts_require_explicit_send(dashboard):
     assert len(sent) == 1
     assert sent[0]["answer"] == "Permitir equivalentes com total 1"
     assert sent[0]["question"] == "q1" and sent[0]["confirm"]
+
+
+def test_journal_mobile(dashboard):
+    page, run = dashboard
+    page.set_viewport_size({"width": 360, "height": 760})
+    row = dict(id="key", task="T1", phase="test", kind="agent", attempt=2, status="ok", previous=1)
+
+    def commands(route):
+        body = route.request.post_data_json
+        if "compare" in body:
+            route.fulfill(json={"changes":[{"kind":"agent","position":1,"changes":{"stdout":["old","new"*300]}}]})
+        elif "detail" in body:
+            route.fulfill(json=dict(row, stdout="answer"*200))
+        else:
+            route.fulfill(json={"entries":[row]})
+
+    page.route("**/v1/commands", commands)
+    page.get_by_text("Comandos e resultados", exact=True).first.click()
+    page.locator("#content pre").filter(has_text="answer").first.wait_for(timeout=4000)
+    page.evaluate("window.copied='';Object.defineProperty(navigator,'clipboard',{value:{writeText:async text=>window.copied=text}})")
+    page.get_by_text("Copiar dados filtrados", exact=True).click()
+    page.wait_for_function("window.copied.includes('answer') && !window.copied.includes('secret731')", timeout=4000)
+    page.get_by_text("Comparar com a tentativa 1", exact=True).click()
+    page.locator("#content pre").filter(has_text="new").wait_for(timeout=4000)
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth && document.querySelector('#content').scrollWidth <= document.querySelector('#content').clientWidth")
+    run["id"] = "another"
+    page.evaluate("refresh()")
+    page.locator("#modal").wait_for(state="hidden", timeout=5000)
+    assert not page.locator("#content pre").count()

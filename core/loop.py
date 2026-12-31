@@ -1238,7 +1238,7 @@ class OrchestratorLoop:
 
     def _validate_review(self, validation_task, attempts, restart, candidate, candidate_paths,
                          first_failure, criteria_results, *, internal=False, ending_pair=None):
-        command_log.stage(task.id, "revalidation", len(attempts)+1)
+        command_log.stage(validation_task.id, "revalidation", len(attempts)+1)
         preserved_implementation = self.verifier.snapshot_tree()
         check = self._run_validation_stages(validation_task, internal=internal)
         if ending_pair:

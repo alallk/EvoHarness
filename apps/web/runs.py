@@ -19,14 +19,20 @@ from .server import ID, authorize_path, connect
 
 # Um canal privado solicita o mesmo SIGINT tratado pela CLI, inclusive no Windows.
 WORKER = """
-import os, sys, threading, _thread, harness, time
+import os, sys, threading, _thread, time
+from pathlib import Path
+sys.path.insert(0, sys.argv.pop(1))
+import harness
+from core.command_log import session
+run=sys.argv.pop(1)
 request=sys.argv.pop(1)
 def control():
     while not os.path.isfile(request):
         time.sleep(.2)
     _thread.interrupt_main()
 threading.Thread(target=control,daemon=True).start()
-sys.exit(harness.main(sys.argv[1:]))
+with session(Path.cwd(), run):
+    sys.exit(harness.main(sys.argv[1:]))
 """
 
 
@@ -34,7 +40,8 @@ def spawn(root, args):
     folder = tempfile.TemporaryDirectory(prefix="evo-control-")
     signal = Path(folder.name) / "stop"
     child = subprocess.Popen(
-        [sys.executable, "-I", "-c", WORKER, str(signal), *args],
+        [sys.executable, "-I", "-c", WORKER, str(Path(__file__).resolve().parents[2]),
+         g.data["preview"], str(signal), *args],
         cwd=root,
         stdin=subprocess.DEVNULL,
         stdout=subprocess.DEVNULL,
@@ -353,3 +360,48 @@ def guidance(run):
         if last in ("agent_timeout", "validation_timeout", "acceptance"):
             return last
     return "failed"
+
+
+def commands(root, project):
+    from core import command_log
+
+    token = g.data.get("run")
+    options = set(g.data) - {"project", "run"}
+    if options not in (set(), {"detail"}, {"compare"}) or not isinstance(token, str):
+        abort(400)
+    if not g.db.execute(
+        "SELECT 1 FROM runs WHERE owner=? AND project=? AND id=?", (g.actor, project, token)
+    ).fetchone():
+        abort(404)
+    authorize_path(root, ".")
+    rows = command_log.read(root, token)
+    # A conta pode perder a sessão ou o projeto enquanto o arquivo é lido.
+    if not g.db.execute(
+        "SELECT 1 FROM projects p JOIN sessions s ON p.owner=s.owner "
+        "WHERE p.owner=? AND p.id=? AND p.path=? AND s.token=? AND s.expires>?",
+        (g.actor, project, str(root), g.token, time.time()),
+    ).fetchone():
+        abort(404)
+    if not options:
+        keys = ("id", "task", "phase", "attempt", "kind", "status", "seconds", "exit", "limited")
+        groups = {}
+        for row in rows:
+            groups.setdefault((row["task"], row["phase"]), set()).add(row["attempt"])
+        entries = []
+        for row in rows:
+            numbers = groups[row["task"], row["phase"]]
+            previous = max((n for n in numbers if n < row["attempt"]), default=None)
+            entries.append(dict({k: row.get(k) for k in keys}, previous=previous))
+        return {"version": 1, "entries": entries}
+    option = options.pop()
+    entry = next((r for r in rows if r["id"] == g.data[option]), None)
+    if not entry:
+        abort(404)
+    if option == "detail":
+        return entry
+    group = [r for r in rows if r["task"] == entry["task"] and r["phase"] == entry["phase"]]
+    after = entry["attempt"]
+    before = max((r["attempt"] for r in group if r["attempt"] < after), default=None)
+    if before is None:
+        abort(404)
+    return {"changes": command_log.compare(group, before, after)}

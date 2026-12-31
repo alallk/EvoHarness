@@ -159,3 +159,5 @@ Selecione o projeto. Confira o estado da execução atual ou mais recente e leia
 Abra **Ver evento da tentativa** para conferir a última tentativa concluída. Use **Voltar** ou `Esc` para retornar ao botão do evento e manter o projeto e o filtro selecionados. Em **Eventos**, compare os resultados por etapa. Se faltar evidência da causa, confira o diário correspondente no servidor.
 
 Na tela estreita, toque no nome do projeto ou use o seletor **Projeto** quando houver três ou mais. Na revisão, role o conteúdo entre o título e os botões. Confira o comando em **Detalhes da CLI** antes de confirmar. **Cancelar** fecha a revisão sem iniciar a execução.
+
+Em **Execuções**, abra **Comandos e resultados** para [consultar uma chamada e comparar tentativas](../../docs/diario-de-comandos.md).

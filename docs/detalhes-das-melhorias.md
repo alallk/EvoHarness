@@ -912,7 +912,7 @@ Consulte os [limiares e a telemetria](fluxo-de-execucao.md#atividade-durante-a-c
 
 ## MEL-34 · Entender comandos, logs e recuperação na Web
 
-A [MEL-45](#mel-45) propõe vincular cada comando executado ao resultado e permitir comparação entre tentativas.
+A [MEL-45](#mel-45) vincula cada comando registrado ao resultado e permite comparação entre tentativas.
 
 A [MEL-39](#mel-39) prevê melhorar a apresentação desses recursos no celular.
 
@@ -955,7 +955,7 @@ P1 após a MEL-34. A T015 repetiu 22 vezes uma falha da suíte independente da a
 
 ## MEL-37 · Acompanhar a execução na Web
 
-A [MEL-45](#mel-45) propõe vincular cada comando executado ao resultado e permitir comparação entre tentativas.
+A [MEL-45](#mel-45) vincula cada comando registrado ao resultado e permite comparação entre tentativas.
 
 A [MEL-39](#mel-39) prevê melhorar a apresentação desses recursos no celular.
 
@@ -1098,7 +1098,7 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-45 · Comparar cada comando enviado pelo EvoHarness com o resultado
 
-**P0 · Proposta de 31/12/2026. Próxima entrega após a MEL-42 em andamento, antes das MEL-43 e MEL-44.** O operador precisa responder o que o EvoHarness executou, qual instrução enviou, o que recebeu e por que continuou ou parou. A [MEL-34](#mel-34) mostra a prévia e a [MEL-37](#mel-37) resume as tentativas. Falta uma sequência própria de comandos e resultados consultável sem reconstruir o fluxo manualmente.
+**P0 · Implementada em 31/12/2026.** O operador precisa responder o que o EvoHarness executou, qual instrução enviou, o que recebeu e por que continuou ou parou. A [MEL-34](#mel-34) mostra a prévia e a [MEL-37](#mel-37) resume as tentativas. O [diário de comandos](diario-de-comandos.md) reúne as chamadas e as decisões.
 
 | Ordem | Depende de | Entrega e critério de aceite |
 | --- | --- | --- |
@@ -1117,3 +1117,7 @@ Aplique proteção de dados desde a coleta. Oculte credenciais, tokens, caminhos
 **MEL-45.3 · Implementada.** A coleta associa os dois canais de saída, tempos e decisões. O teste de regressão confirmou código zero seguido de recusa do aceite, tempo excedido, cancelamento, critérios e arquivos.
 
 **MEL-45.4 · Implementada.** Seis testes do diário passaram, incluindo filtros, comparação de instruções e estabilidade do identificador com arquivo temporário.
+
+**MEL-45.5 · Implementada.** O backend vincula o diário à execução da Web. Os testes verificaram execução real interrompida, reconexão, isolamento entre contas, revogação durante a leitura e comparação com cópia em navegador de 360 pixels. Dois agentes de teste e duas validações em Python e Node confirmaram a coleta independente da tecnologia.
+
+Validação da entrega em 31/12/2026 com 188 testes selecionados da CLI e 48 da Web aprovados. A verificação adicional cobriu a filtragem de saída estruturada e repetiu os testes de revogação, interrupção e celular. A instalação temporária respondeu a `evoharness commands --help` na versão `1.32.0`.

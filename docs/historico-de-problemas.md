@@ -590,3 +590,9 @@ A causa confirmada é que `_failed_cases` prefere o nome do caso quando disponí
 O usuário relatou dificuldade em comparar o que o EvoHarness enviou e recebeu. A prévia da MEL-34 e os registros de critérios, duração e código de saída existem, mas não fornecem uma consulta unificada por invocação, instrução e resultado. Isso obriga o operador a correlacionar eventos manualmente. Não há evidência de que o comando executado esteja errado. Estado em aberto, com prioridade P0 na [MEL-45](detalhes-das-melhorias.md#mel-45).
 
 **31/12/2026 · MEL-45.3.** A separação das saídas mudou o formato da fila mesmo sem diário ativo. O teste `test_shell_drains_multiple_batches` falhou ao ler bytes como par de canal e conteúdo. A fila mantém o formato anterior fora da coleta. A regressão de processos voltou a passar.
+
+**31/12/2026 · MEL-45.5.** A regressão de revisão do aceite parou com `NameError` porque a coleta usava `task` fora do escopo. A coleta agora usa `validation_task`. O novo teste `test_review_records_validation_task` reproduziu a falha e passou após o ajuste.
+
+A saída sintética de raciocínio em JSON aparecia no diário. `test_redact_structured_agent_output` confirmou a exposição e a omissão após a correção. Na Web, revogar o projeto durante a leitura ainda devolvia HTTP 200. O backend passou a conferir novamente o projeto e a sessão após a leitura. `test_command_access` confirmou HTTP 404 na mesma condição.
+
+**Estado em 31/12/2026 · Resolvido.** O [diário](diario-de-comandos.md) associa comandos e resultados nas novas execuções. A instalação temporária da versão `1.32.0` emitiu um aviso do setuptools sobre `apps.web.static`. A inspeção confirmou a inclusão de `index.html`, `web.css` e `web.js` como dados do pacote. Não houve perda de recursos na instalação testada.

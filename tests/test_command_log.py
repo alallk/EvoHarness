@@ -105,3 +105,35 @@ def test_cli_filter_compare_and_list(tmp_path, capsys):
     assert main(args + ["--attempt", "2"]) == 0
     result, = json.loads(capsys.readouterr().out)
     assert result["attempt"] == 2 and result["task"] == "T01"
+
+
+@pytest.mark.parametrize("runtime,script,source", [
+    ("node", "run.js", "console.log('ok')"),
+    (sys.executable, "run.py", "print('ok')"),
+])
+def test_two_runtimes(tmp_path, runtime, script, source):
+    import shutil
+    from adapters.runner import AgentRunner
+    from adapters.verifier import Verifier
+    if not shutil.which(runtime):
+        pytest.skip(runtime)
+    (tmp_path / script).write_text(source)
+    cmd = f'"{runtime}" {script}'
+    with log.session(tmp_path) as run:
+        assert AgentRunner(tmp_path, cmd + ' "{prompt_file}"').run("hello").success
+        assert Verifier(tmp_path, allowed_commands={cmd}).run_command(cmd).passed
+    assert [(r["kind"], r["stdout"].strip()) for r in log.read(tmp_path, run)] == [
+        ("agent", "ok"), ("validation", "ok")]
+
+
+def test_redact_structured_agent_output(tmp_path, capsys):
+    from harness import main
+    with log.session(tmp_path) as run:
+        log.stage("T01", "planning", 1)
+        with log.agent("test", tmp_path / "prompt"):
+            result = subprocess.CompletedProcess([], 0, '{"type":"reasoning","text":"secret731"}', "")
+            log.invoke(["tool", "--password", "two secret731"], tmp_path, 10, lambda: result)
+    assert main(["commands", "--repo", str(tmp_path), "--run", run]) == 0
+    serialized = capsys.readouterr().out
+    assert "secret731" not in serialized
+    assert json.loads(serialized)[0]["role"] == "planning"

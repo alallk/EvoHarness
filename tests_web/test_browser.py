@@ -215,6 +215,8 @@ def test_real_stop(app, tmp_path):
             break
         time.sleep(0.1)
     assert run["status"] == "interrupted", run
+    entries = post(c, "commands", project="slow", run=token).json["entries"]
+    assert entries[0]["kind"] == "cli"
     assert (root / "result.txt").read_text() == "old"
 
 

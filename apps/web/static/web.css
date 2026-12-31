@@ -158,3 +158,12 @@ summary{padding-block:10px}
 .suggestion button{color:var(--accent);width:100%}
 
 .criterion li span{display:block;color:var(--muted);font-size:14px}
+
+dialog:has(.journal){width:min(880px,94vw)}
+.journal,.journal *{min-width:0;overflow-wrap:anywhere}
+.journal label,.journal strong{display:block;margin-top:1rem}
+.journal button{margin:8px 6px 8px 0}
+.journal pre{white-space:pre-wrap;word-break:break-word;background:#0e161b;padding:12px;border-radius:8px;margin:6px 0 14px}
+.journal textarea{width:100%}
+.journal .pair{display:grid;gap:12px;grid-template-columns:1fr 1fr}
+@media(max-width:740px){.journal .pair{grid-template-columns:1fr}}

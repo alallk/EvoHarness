@@ -29,3 +29,23 @@ evoharness commands --run ID --task T001 --compare 1 2
 ```
 
 Use `--repo` para indicar outra raiz. A comparação alinha as chamadas por tarefa, etapa, tipo e ordem dentro do tipo. Cada campo alterado mostra o valor anterior e o posterior. Uma chamada inserida pode deslocar as seguintes do mesmo tipo. A decisão indica em `next` a próxima operação observada na tarefa, quando há registro.
+
+## Consultar na Web
+
+Abra **Comandos e resultados** na execução. Escolha a tarefa, a etapa e a tentativa. O seletor de registros mostra a sequência, o resultado e a duração. Abra um registro para ler a instrução e os canais de saída. Use **Atualizar** para consultar uma execução em andamento. Após reconectar, reabra a mesma execução.
+
+**Comparar com a tentativa** usa a tentativa anterior disponível da mesma tarefa e etapa. As colunas ficam empilhadas no celular. **Copiar dados filtrados** consulta novamente o servidor. Se o navegador restringir a área de transferência, copie a seleção manualmente.
+
+A Web associa o diário ao identificador de cada nova execução iniciada pelo backend. A rota `POST /v1/commands` recebe `project` e `run`. Para ler um registro ou comparar sua etapa, envie o identificador do registro em `detail` ou `compare`. A consulta exige sessão válida e autorização para o projeto e a execução. A Web não importa execuções antigas nem permite executar novamente o texto exibido.
+
+```mermaid
+flowchart TD
+  A[Selecionar execução] --> B{Sessão, projeto e execução autorizados?}
+  B -->|Não| C[Recusar consulta]
+  B -->|Sim| D[Ler diário local]
+  D --> E{Sessão e projeto continuam autorizados?}
+  E -->|Não| C
+  E -->|Sim| F[Responder com resumo, detalhe ou diferenças]
+  F --> G[Exibir texto filtrado]
+  G -->|Atualizar, abrir, comparar ou copiar| B
+```

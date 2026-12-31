@@ -396,6 +396,7 @@ def create_app(database, origin, *, bind=None):
     @app.post("/v1/<action>")
     def operation(action):
         if action not in (
+            "commands",
             "answer",
             "recovery",
             "preview",
