@@ -11,3 +11,9 @@ O EvoHarness mascara padrões conhecidos de segredo e caminhos absolutos, limita
 A execução de `evoharness run` registra a entrada da CLI, as chamadas do agente, as validações e as operações Git do verificador e do isolamento. A prévia da Web continua separada e não inicializa uma execução. A lista de comandos autorizados continua valendo. A recusa aparece como `blocked`, sem código de saída.
 
 A chamada registra o comando após a montagem, com caminhos mascarados e marcadores `{prompt}` ou `{prompt_file}`. O texto sanitizado da instrução aparece separadamente. O identificador compara o conteúdo sanitizado sem depender do caminho do arquivo temporário. A etapa distingue planejamento, escrita de testes, investigação e implementação. Comandos internos de ferramentas do agente não são inferidos. Saídas Git extensas como conteúdo de arquivos e diferenças são omitidas.
+
+## Interpretar o resultado
+
+O código de saída pertence ao processo. O evento `decision` informa se a etapa passou ou foi recusada, os critérios, a origem da falha da suíte quando conhecida e os arquivos da candidata quando disponíveis. Um processo com código zero pode produzir uma alteração que falha no teste de aceite. Compare a etapa e a tentativa. Um registro `passed` de planejamento não aprova a tarefa.
+
+A saída padrão e a saída de erro são coletadas separadamente. A resposta do agente aparece na saída padrão. O texto é limitado a 6.000 caracteres por campo e as listas a 100 itens. Um valor nulo indica dado indisponível. O código 124 identifica limite de tempo. `cancelled` indica cancelamento observado. Um encerramento abrupto pode deixar o registro incompleto.

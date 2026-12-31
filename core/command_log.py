@@ -178,10 +178,10 @@ def invoke(command, cwd, timeout, execute):
     except BaseException as exc:
         import subprocess
         timed = isinstance(exc, subprocess.TimeoutExpired)
-        finish(handle, 124 if timed else None, getattr(exc, "output", None),
+        finish(handle, 124 if timed else None, *getattr(exc, "journal_streams", (getattr(exc,"output",None), None)),
                status="timeout" if timed else "cancelled" if isinstance(exc, KeyboardInterrupt) else "error")
         raise
-    finish(handle, result.returncode, result.stdout, result.stderr)
+    finish(handle, result.returncode, *getattr(result, "journal_streams", (result.stdout, result.stderr)))
     return result
 
 
@@ -209,3 +209,17 @@ def cli(root, args, execute):
             raise
         finish(handle, code)
         return code
+
+
+def decision(attempt, files=()):
+    state = current.get()
+    if not state:
+        return
+    stage(attempt.task_id, attempt.phase, attempt.attempt)
+    criteria = [[safe(c.criterion_id, 100), c.status] for c in attempt.criteria_results]
+    names = sorted(files or ())
+    handle = begin("decision", attempt.stage_failed or ("passed" if attempt.passed else "unverified"),
+                   state["root"], criteria=criteria[:100], files=[safe(name, 240) for name in names[:100]],
+                   truncated=len(names)>100 or len(criteria)>100, origin=safe(attempt.suite_origin or ""),
+                   restored=bool(attempt.restored_tree))
+    finish(handle, None, status="passed" if attempt.passed else "rejected")

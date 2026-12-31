@@ -63,3 +63,25 @@ def test_git_and_inline_agent(tmp_path):
     rows = log.read(tmp_path, run)
     assert result.success and [r["kind"] for r in rows] == ["git", "agent"]
     assert "{prompt}" in rows[1]["command"] and rows[1]["prompt"] == "hello"
+
+
+def test_streams_timeout_and_decision(tmp_path):
+    from adapters.process import run_shell
+    from core.models import AttemptRecord, CriterionEvidence
+    with log.session(tmp_path) as run:
+        log.stage("T01", "implementation", 1)
+        cmd = [sys.executable, "-c", "import sys;print(123);print(456,file=sys.stderr)"]
+        result = run_shell(cmd, tmp_path, 10)
+        assert "456" in result.stdout
+        log.decision(AttemptRecord(1, False, "acceptance", "error", 1,
+                     task_id="T01", phase="implementation",
+                     criteria_results=[CriterionEvidence("A", "FAILED")]), {"src/a"})
+        with pytest.raises(subprocess.TimeoutExpired):
+            run_shell([sys.executable, "-c", "import time;time.sleep(3)"], tmp_path, .1)
+        with pytest.raises(KeyboardInterrupt):
+            log.invoke("cancel", tmp_path, 5, lambda: (_ for _ in ()).throw(KeyboardInterrupt()))
+    first, decision, timeout, stopped = log.read(tmp_path, run)
+    assert first["stdout"].strip() == "123" and first["stderr"].strip() == "456"
+    assert first["exit"] == 0 and decision["status"] == "rejected"
+    assert decision["files"] == ["src/a"] and decision["criteria"] == [["A","FAILED"]]
+    assert timeout["exit"] == 124 and stopped["status"] == "cancelled"

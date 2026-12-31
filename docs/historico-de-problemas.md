@@ -588,3 +588,5 @@ A causa confirmada é que `_failed_cases` prefere o nome do caso quando disponí
 ## 31/12/2026 · Dificuldade para comparar comandos e resultados
 
 O usuário relatou dificuldade em comparar o que o EvoHarness enviou e recebeu. A prévia da MEL-34 e os registros de critérios, duração e código de saída existem, mas não fornecem uma consulta unificada por invocação, instrução e resultado. Isso obriga o operador a correlacionar eventos manualmente. Não há evidência de que o comando executado esteja errado. Estado em aberto, com prioridade P0 na [MEL-45](detalhes-das-melhorias.md#mel-45).
+
+**31/12/2026 · MEL-45.3.** A separação das saídas mudou o formato da fila mesmo sem diário ativo. O teste `test_shell_drains_multiple_batches` falhou ao ler bytes como par de canal e conteúdo. A fila mantém o formato anterior fora da coleta. A regressão de processos voltou a passar.

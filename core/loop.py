@@ -454,6 +454,7 @@ class OrchestratorLoop:
 
     def _retry_suite_validation(self, task, attempts, candidate, paths, generated):
         """One independent retry, never a second implementation call."""
+        command_log.stage(task.id, "revalidation", len(attempts)+1)
         self._report(tr("Revalidando a mesma candidata sem chamar o agente.",
                         "Revalidating the same candidate without calling the agent."))
         previous = attempts[-1]
@@ -479,6 +480,7 @@ class OrchestratorLoop:
             duration_sec=round(time.perf_counter() - started, 3), timestamp_utc=datetime.now(timezone.utc).isoformat(),
         )
         attempts.append(evidence)
+        command_log.decision(evidence)
         if self.on_state:
             self.on_state("recording_evidence", attempt=evidence)
         return evidence.passed
@@ -615,6 +617,7 @@ class OrchestratorLoop:
         if memory is not None:
             memory.record(attempt)
         attempts.append(attempt)
+        command_log.decision(attempt)
         if self.on_state:
             self.on_state("recording_evidence", attempt=attempt)
         return attempt
@@ -685,6 +688,7 @@ class OrchestratorLoop:
             )
             memory.record(attempt)
             attempts.append(attempt)
+            command_log.decision(attempt)
             if self.on_state:
                 self.on_state("recording_evidence", attempt=attempt)
             if not stage:
@@ -931,6 +935,7 @@ class OrchestratorLoop:
                             if validation.failed_stage == "verify_suite" and not validation.timed_out:
                                 evidence.suite_origin = self._suite_origin(validation.suite_check, step.id)
                             attempts.append(evidence)
+                            command_log.decision(evidence)
                             if self.on_state:
                                 self.on_state("recording_evidence", attempt=evidence)
                             if evidence.suite_origin in EXTERNAL_FAILURES:
@@ -1261,6 +1266,7 @@ class OrchestratorLoop:
             tree=preserved_implementation, restart=restart, acceptance_review=True, weak_controls=check.weak_controls,
         )
         attempts.append(evidence)
+        command_log.decision(evidence)
         if self.on_state:
             self.on_state("recording_evidence", attempt=evidence)
         return check, evidence
@@ -1525,6 +1531,7 @@ class OrchestratorLoop:
                         timestamp_utc=datetime.now(timezone.utc).isoformat(),
                     )
                     attempts.append(attempt)
+                    command_log.decision(attempt)
                     if self.on_state:
                         self.on_state("recording_evidence", attempt=attempt)
                 raise
@@ -1898,6 +1905,7 @@ class OrchestratorLoop:
             if (best and tree and phase == "implementation" and failed_stage == "acceptance"
                     and _lost_progress(best, current, required_ids)):
                 current.restored_tree = best.tree
+            command_log.decision(current, candidate_paths)
             memory.record(current, agent_res.output, candidate_paths)
             if self.on_state:
                 self.on_state("recording_evidence", attempt=attempts[-1])
@@ -2340,6 +2348,7 @@ class OrchestratorLoop:
             criteria_results=result.criteria_results or result.preflight_criteria_results, agent_called=False,
         )
         attempts.append(evidence)
+        command_log.decision(evidence)
         if self.on_state:
             self.on_state("recording_evidence", attempt=evidence)
         if not passed:

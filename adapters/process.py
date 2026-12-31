@@ -52,30 +52,39 @@ def _run_shell(
     check_scope: Callable[[], tuple[str, ...]] | None = None,
 ) -> subprocess.CompletedProcess[str]:
     """Lê a saída em memória e mantém o timeout independente de pipes herdados."""
+    split = command_log.current.get() is not None
     process = subprocess.Popen(
         command, cwd=cwd, shell=isinstance(command, str), stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT, start_new_session=os.name != "nt", env=env,
+        stderr=subprocess.PIPE if split else subprocess.STDOUT, start_new_session=os.name != "nt", env=env,
         creationflags=subprocess.CREATE_NEW_PROCESS_GROUP if os.name == "nt" else 0,
     )
     output = SimpleQueue()
-    decoder = codecs.getincrementaldecoder("utf-8")(errors="replace")
+    decoders = [codecs.getincrementaldecoder("utf-8")(errors="replace") for _ in range(2)]
+    streams = [[], []]
     chunks: list[str] = []
     pending = ""
 
-    def read_pipe() -> None:
-        with process.stdout as pipe:
+    def read_pipe(pipe, channel) -> None:
+        with pipe:
             while chunk := pipe.read1(65536):
-                output.put(chunk)
+                output.put((channel, chunk) if split else chunk)
 
     def collect(final: bool = False) -> None:
         nonlocal pending
         data = []
         for _ in range(1024):
             try:
-                data.append(output.get_nowait())
+                channel, raw = output.get_nowait() if split else (0, output.get_nowait())
+                text = decoders[channel].decode(raw)
+                data.append(text)
+                if split:
+                    streams[channel].append(text)
             except Empty:
                 break
-        chunk = decoder.decode(b"".join(data), final=final)
+        if final:
+            for decoder in decoders:
+                data.append(decoder.decode(b"", final=True))
+        chunk = "".join(data)
         chunks.append(chunk)
         if on_line is not None:
             *lines, pending = (pending + chunk).split("\n")
@@ -84,14 +93,16 @@ def _run_shell(
             if final and pending:
                 on_line(pending.rstrip("\r"))
 
-    reader = Thread(target=read_pipe, daemon=True)
+    readers = [Thread(target=read_pipe, args=(pipe, i), daemon=True)
+               for i, pipe in enumerate([process.stdout, process.stderr] if split else [process.stdout])]
     deadline = time.monotonic() + timeout
     next_scope_check = time.monotonic() + 1
     job = process_job(process) if os.name == "nt" else nullcontext()
     expired = None
     with job as terminate:
         try:
-            reader.start()
+            for reader in readers:
+                reader.start()
             while process.poll() is None:
                 remaining = deadline - time.monotonic()
                 if remaining <= 0:
@@ -118,10 +129,14 @@ def _run_shell(
         else:
             if os.name != "nt":
                 _terminate_tree(process)
-    reader.join(timeout=0.5)
+    for reader in readers:
+        reader.join(timeout=0.5)
     collect(final=True)
     result = "".join(chunks)
+    completed = subprocess.CompletedProcess(command, process.returncode, result, "")
+    if split:
+        (expired or completed).journal_streams = tuple("".join(parts) for parts in streams)
     if expired:
         expired.output = result
         raise expired
-    return subprocess.CompletedProcess(command, process.returncode, result, "")
+    return completed

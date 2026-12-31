@@ -1113,3 +1113,5 @@ Aplique proteção de dados desde a coleta. Oculte credenciais, tokens, caminhos
 **MEL-45.1 · Implementada.** O [diário de comandos](diario-de-comandos.md) guarda pares de eventos com horário UTC e retenção limitada. Dois testes verificaram isolamento por projeto, interrupção, mascaramento e truncamento.
 
 **MEL-45.2 · Implementada.** A coleta ocorre no envio ao processo. Testes cobrem Git, instrução em arquivo e em argumento, identificação estável e recusa anterior ao processo. A prévia não chama o executor.
+
+**MEL-45.3 · Implementada.** A coleta associa os dois canais de saída, tempos e decisões. O teste de regressão confirmou código zero seguido de recusa do aceite, tempo excedido, cancelamento, critérios e arquivos.
