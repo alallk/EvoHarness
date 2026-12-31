@@ -1057,7 +1057,8 @@ flowchart TD
     B -->|Sim| C["Persistir pergunta e notificar"]
     C --> D["Aguardar fora do tempo do agente"]
     D -->|Parada| E["Interromper com segurança"]
-    D -->|Resposta única| F["Montar novo prompt de implementação"]
+    D -->|Editar rascunho na Web| D
+    D -->|Resposta única enviada| F["Montar novo prompt de implementação"]
     R["Teste revisado e aceite ainda reprovado"] -->|"Canal ativo e tentativa disponível"| H["Separar critérios, hipótese anterior e sugestões"]
     H --> C
     F --> A

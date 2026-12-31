@@ -511,7 +511,7 @@ A CLI `1.2.0` persiste a pergunta e lê a decisão antes da próxima chamada. A 
 
 <a id="pergunta-aceite"></a>
 
-**31/12/2026 · Bomber T016, tentativa 13.** Após a revisão, a pergunta exibiu quatro nomes de testes sobre `FriendEntry.ultimaPresenca`. O código da candidata declarava os campos em um tipo referenciado. O teste procurava os campos no bloco de `FriendEntry`. A investigação anterior mencionava o marcador de campo opcional. Ela não comprovava a causa de todas as falhas atuais. O operador recebeu uma lista sem o objetivo, essa distinção ou alternativas. A reprodução independente com um total numérico falhou com `KeyError: decision`. A [MEL-40](detalhes-das-melhorias.md#mel-40) acrescentou evidências à CLI. A pergunta original segue inalterada.
+**31/12/2026 · Bomber T016, tentativa 13.** Após a revisão, a pergunta exibiu quatro nomes de testes sobre `FriendEntry.ultimaPresenca`. O código da candidata declarava os campos em um tipo referenciado. O teste procurava os campos no bloco de `FriendEntry`. A investigação anterior mencionava o marcador de campo opcional. Ela não comprovava a causa de todas as falhas atuais. O operador recebeu uma lista sem o objetivo, essa distinção ou alternativas. A reprodução independente com um total numérico falhou com `KeyError: decision`. A [MEL-40](detalhes-das-melhorias.md#mel-40) acrescentou evidências à CLI. A Web passou a mostrar essas evidências e rascunhos editáveis. O teste de envio explícito e a suíte de 46 casos da Web passaram. Estado corrigido no repositório. A pergunta original segue inalterada.
 
 ## 30/12/2026 · Acesso privado pela VPN
 

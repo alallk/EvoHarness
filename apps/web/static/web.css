@@ -149,3 +149,12 @@ summary{padding-block:10px}
   #title{font-size:17px;max-height:22dvh;overflow:auto;padding-block:8px}
   #sheet>.bar{padding-block:8px}
 }
+
+#content h4{margin:18px 0 6px}
+.criterion,.suggestion{border-radius:12px;padding:14px;margin:8px 0 12px;background:var(--bg)}
+.criterion ul{padding-left:18px;margin:8px 0 0}
+.criterion li+li{margin-top:6px}
+.criterion p{margin:6px 0 0}
+.suggestion button{color:var(--accent);width:100%}
+
+.criterion li span{display:block;color:var(--muted);font-size:14px}

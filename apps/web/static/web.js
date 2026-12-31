@@ -236,6 +236,59 @@ async function preview(p,source,options={}){
     await refresh();
   },resume?t("Retomar","Resume"):t("Iniciar execução","Start run"));
 }
+function questionDetails(q,input){
+  const detail=q.decision||{},nodes=[],buttons=[];
+  if(detail.objective)nodes.push(el("h4",t("Objetivo da tarefa","Task objective")),el("p",detail.objective));
+  if(detail.criteria?.length){
+    nodes.push(el("h4",t("Resultado após a revisão","Result after review")));
+    const statuses={FAILED:t("Falhou","Failed"),PASSED:t("Passou","Passed"),INCONCLUSIVE:t("Inconclusivo","Inconclusive")};
+    for(const criterion of detail.criteria){
+      const box=el("section",undefined,"criterion");
+      const state=statuses[criterion.status]||statuses.INCONCLUSIVE;
+      box.append(el("strong",criterion.id+" · "+state,criterion.status==="PASSED"?"good":"run-warning"));
+      if(criterion.description&&criterion.description!==detail.objective)box.append(el("p",criterion.description));
+      if(criterion.cases.length){
+        const list=el("ul");
+        criterion.cases.forEach((name,index)=>{
+          const item=el("li",name);
+          const repeated=criterion.repeated?.[index];
+          if(repeated!=null)item.append(el("span",repeated?
+            t("Já falhava antes da revisão","Already failing before review"):
+            t("Nome ausente da lista de falhas anterior","Name absent from previous failure list")));
+          list.append(item);
+        });
+        box.append(list);
+      }else if(criterion.status==="FAILED")box.append(el("p",t("O teste não identificou o caso que falhou.","The test did not identify the failing case.")));
+      if(criterion.omitted)box.append(el("p",t("E mais ","And ")+criterion.omitted+t(" casos no diário."," more cases in the journal.")));
+      nodes.push(box);
+    }
+    if(detail.previous_hypothesis)nodes.push(el("h4",t("Hipótese antes da revisão","Hypothesis before review")),
+      el("p",detail.previous_hypothesis));
+    nodes.push(el("p",t("A causa da falha atual ainda precisa ser confirmada.","The current cause still needs confirmation.")));
+  }else if(q.context)nodes.push(el("h4",t("Contexto informado","Reported context")),el("p",q.context));
+  if(detail.suggestions?.length){
+    nodes.push(el("h4",t("Como orientar o agente","How to guide the agent")),
+      el("p",t("Escolha um rascunho ou escreva sua resposta. O teste de aceite continua obrigatório.",
+        "Choose a draft or write your own answer. The acceptance test is still required.")));
+    for(const text of detail.suggestions){
+      const box=el("section",undefined,"suggestion");
+      const use=btn("",()=>{
+        input.value=text;
+        input.dispatchEvent(new Event("input"));
+        input.focus();
+      });
+      buttons.push(use);
+      box.append(el("p",text),use);
+      nodes.push(box);
+    }
+  }
+  input.oninput=()=>{
+    $("accept").disabled=!input.value.trim();
+    for(const button of buttons)button.textContent=input.value?
+      t("Substituir rascunho","Replace draft"):t("Usar como rascunho","Use as draft");
+  };
+  return nodes;
+}
 function openQuestion(run,q){
   const active=data?.runs.find(r=>r.id===run.id&&r.project===run.project);
   if(!connected||!active?.questions?.some(item=>item.id===q.id))return;
@@ -248,8 +301,8 @@ function openQuestion(run,q){
   const error=el("p",undefined,"bad");
   error.setAttribute("role","alert");
   dialog(run.project+" · "+q.task,[
-    el("small",q.phase+" · "+t("Tentativa ","Attempt ")+q.attempt+" · "+run.id.slice(0,8)),
-    el("h3",q.question),el("p",q.context),label,
+    el("small",phaseName(q.phase)+" · "+t("Tentativa ","Attempt ")+q.attempt+" · "+run.id.slice(0,8)),
+    el("h3",q.question),...questionDetails(q,input),label,
     el("p",t("Envie uma única resposta, sem senhas ou tokens. A próxima chamada do agente receberá sua decisão.",
              "Send one answer without passwords or tokens. The next agent call will receive your decision.")),error
   ],async()=>{
@@ -262,7 +315,10 @@ function openQuestion(run,q){
                           "Check your answer or refresh. Another session may have answered.");
     }
   },t("Enviar decisão","Send decision"));
-  input.focus();
+  input.oninput();
+  $("content").tabIndex=-1;
+  $("content").focus();
+  $("content").scrollTop=0;
 }
 const filters=new Map();
 function phaseName(key){

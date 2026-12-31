@@ -217,3 +217,69 @@ def test_mobile_decision_and_desktop_keyboard(dashboard):
     assert "Solicitar parada" in page.inner_text("#modal")
     page.keyboard.press("Escape")
     assert page.locator("#modal").is_hidden()
+
+
+def test_review_drafts_require_explicit_send(dashboard):
+    page, run = dashboard
+    question = {
+        "id": "q1",
+        "task": "T014",
+        "phase": "implementation",
+        "attempt": 3,
+        "question": "Qual é o resultado esperado?",
+        "context": "total",
+        "decision": {
+            "objective": "Publicar o total",
+            "previous_hypothesis": "O cálculo pode descartar o valor",
+            "criteria": [
+                {
+                    "id": "A",
+                    "description": "Total igual a 1",
+                    "status": "FAILED",
+                    "cases": ["<b>total</b>"],
+                    "repeated": [True],
+                    "omitted": 2,
+                },
+                {"id": "B", "description": "Unidade", "status": "PASSED", "cases": []},
+            ],
+            "suggestions": ["Permitir equivalentes", "Corrigir o produto"],
+        },
+    }
+    run.update(status="running", ended=None, guidance="waiting", questions=[question])
+    sent = []
+
+    def capture(route):
+        sent.append(route.request.post_data_json)
+        run.update(questions=[], guidance="running")
+        route.fulfill(json={"ok": True})
+
+    page.route("**/v1/answer", capture)
+    page.evaluate("refresh()")
+    page.tap(".question-alert")
+    body = page.inner_text("#content")
+    for item in (
+        "Implementação",
+        "Publicar o total",
+        "Total igual a 1",
+        "Unidade",
+        "O cálculo pode descartar",
+        "<b>total</b>",
+        "mais 2",
+        "Já falhava",
+    ):
+        assert item in body
+    assert page.locator("#content b").count() == 0
+    assert page.input_value("#decision") == ""
+    assert page.locator("#accept").is_disabled()
+    page.tap(".suggestion button")
+    assert page.input_value("#decision") == "Permitir equivalentes"
+    page.fill("#decision", "Permitir equivalentes com total 1")
+    page.evaluate("refresh()")
+    assert not sent
+    assert page.input_value("#decision") == "Permitir equivalentes com total 1"
+    assert page.locator("#modal").evaluate("e => e.scrollWidth <= e.clientWidth")
+    page.tap("#accept")
+    page.wait_for_selector("#modal", state="hidden")
+    assert len(sent) == 1
+    assert sent[0]["answer"] == "Permitir equivalentes com total 1"
+    assert sent[0]["question"] == "q1" and sent[0]["confirm"]

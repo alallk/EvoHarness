@@ -1016,3 +1016,7 @@ O aceite remoto da T017 permanece separado. A instalação local continua na ver
 2. **MEL-40.2 · Web.** Depende da MEL-40.1. Permitir usar uma sugestão como rascunho ou escrever livremente. Validar envio explícito, edição, retorno e perguntas antigas.
 
 **MEL-40.1 · Implementada.** A seleção de 45 testes da CLI passou com o caso de decisão da revisão, o canal de dúvidas, os comandos da Web e as referências. Os testes verificaram a comparação por nome, a ocultação de dados sensíveis, a ausência de resposta automática e a validação após a orientação. Consulte o [contrato do evento](fluxo-de-execucao.md#dúvidas-de-implementação).
+
+**MEL-40.2 · Evidência visual.** O exemplo sintético em 360 × 800 mostra a [pergunta com evidências](evidencias/mel-40-question.png) e os [rascunhos editáveis](evidencias/mel-40-options.png). A Web abre no topo para permitir a leitura antes de digitar. As sugestões após revisão são orientações gerais. O usuário decide se alguma delas faz sentido para o contrato da tarefa. A resposta segue para o agente de implementação e não concede permissão para alterar testes protegidos.
+
+**MEL-40.2 · Implementada.** Os 46 testes da Web passaram, inclusive o cenário de edição, atualização e envio único de `test_review_drafts_require_explicit_send`. O teste falhava no painel anterior pela ausência das evidências. O cenário de pergunta sem `decision` continuou funcionando. A seleção ampliada da CLI passou em 77 casos e a seleção de 45 confirmou a comparação final por nome. A instalação em uso permaneceu na versão `1.21.1`.

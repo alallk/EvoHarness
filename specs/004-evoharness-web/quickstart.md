@@ -107,6 +107,10 @@ Consulte as [tarefas](tasks.md) e o [contrato](contracts/v1.md) para avaliar o q
 
 ## Responder a uma dúvida
 
+Abra o aviso de decisão e leia a pergunta. Quando o teste de aceite continua falhando após revisão, compare o objetivo e os critérios. **Já falhava antes da revisão** indica que o caso tinha o mesmo nome na lista de falhas do mesmo critério. A hipótese anterior pode estar superada.
+
+Selecione **Usar como rascunho** para copiar uma sugestão. Edite o texto ou escreva sua própria orientação. **Substituir rascunho** troca o texto atual. Só **Enviar decisão** encaminha a resposta. O agente recebe a orientação na próxima tentativa e o EvoHarness mantém a validação. Perguntas antigas podem exibir apenas o contexto registrado na origem.
+
 Com a CLI `1.2.0` e a Web `0.2.0`, a execução pode aguardar uma decisão durante a implementação. Se a revisão automática do teste ainda deixar o aceite reprovado, a CLI também pode solicitar orientação para a próxima tentativa. O aviso **Aguardando decisão** fica no painel mesmo se as notificações do navegador estiverem desativadas.
 
 1. Abra o aviso. Confira o projeto, a tarefa, a etapa e a tentativa.
