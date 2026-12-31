@@ -950,3 +950,16 @@ P1 após a MEL-34. A T015 repetiu 22 vezes uma falha da suíte independente da a
 ## MEL-37 · Acompanhar a execução na Web
 
 **P1 · Implementada após a MEL-36 em 31/12/2026.** A instalação anterior mostrava pouca informação durante a execução. O painel mostra a atividade atual, a última tentativa concluída e o resultado dos aceites separado da regressão. O histórico antigo exige um único diário compatível. A consulta de leitura recuperou as 28 tentativas da T015. A suíte Web passou em 39 testes, incluindo resumo em tela estreita, isolamento de contas e recusa de diários ambíguos. Consulte o [guia do painel](../specs/004-evoharness-web/quickstart.md#acompanhar-a-execução).
+
+<a id="mel-38"></a>
+
+## MEL-38 · Recuperar testes de aceite insuficientes
+
+Na execução `6d9f233b`, a primeira revisão não detectou a ausência de dois campos. O EvoHarness encerrou a tarefa com saldo para revisar o teste.
+
+| Ordem | Dependência | Resultado e aceite |
+|---|---|---|
+| MEL-38.1 | MEL-36 | P0 · **Implementada.** O caso `second_review` falhou antes da correção e passou ao revisar o teste pela segunda vez sem nova implementação. Três testes passaram incluindo o limite de tentativas. |
+| MEL-38.2 | MEL-38.1 | P0 · Usar os controles que ainda falham para orientar cada revisão e limitar chamadas. |
+| MEL-38.3 | MEL-38.2 | P1 · Mostrar o diagnóstico parcial e os controles na Web sem enviar a saída bruta. |
+| MEL-38.4 | MEL-38.3 | P1 · Revalidar a candidata da T015 em cópia sem publicar no Bomber. |

@@ -10,7 +10,7 @@ from harness import main
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node indisponível")
-@pytest.mark.parametrize("mode", ["alias", "weak", "repair", "sidecars", "product_tmp", "strong", "wrong_key"])
+@pytest.mark.parametrize("mode", ["alias", "weak", "second_review", "repair", "sidecars", "product_tmp", "strong", "wrong_key"])
 def test_isolated_control_and_scope(tmp_path, mode):
     def git(*args):
         subprocess.run(["git", *args], cwd=tmp_path, check=True)
@@ -36,6 +36,8 @@ if sys.argv[1] == "qa":
         assert not Path("item.ts").exists()
         assert "Item.código" in prompt
     field = "código:" if mode == "strong" or (review and mode == "repair") else "código"
+    if mode == "second_review" and review and "// first review" in Path(name).read_text(encoding="utf8"):
+        field = "código:"
     if mode == "wrong_key":
         field = "codigo"
     if mode == "alias":
@@ -48,6 +50,8 @@ test('T001: field', () => {
     assert.ok(readFileSync("item.ts","utf8").includes("%s"));
 });
 """ % field
+    if review and mode == "second_review" and field == "código":
+        files[name] += "// first review"
     if review and mode == "weak":
         files[name] += "// still weak"
     if mode == "sidecars":
@@ -74,10 +78,16 @@ agent_cmd: '"{sys.executable}" agent.py dev "{{prompt_file}}"'
     git("add", ".")
     git("commit", "-qm", "base")
     code = main(["run", "--repo", str(tmp_path), "--isolated", "--non-interactive",
-                 "--no-decompose", "--speckit", "tasks.md", "--max-retries", "2"])
+                 "--no-decompose", "--speckit", "tasks.md", "--max-retries", "3" if mode == "second_review" else "2"])
     journal = next((tmp_path / ".harness/state").glob("*.json"))
     attempts = json.loads(journal.read_text(encoding="utf8"))["attempts"]
-    success = mode in {"repair", "strong", "alias"}
+    success = mode in {"repair", "strong", "alias", "second_review"}
+    if mode == "second_review":
+        assert [a["phase"] for a in attempts] == [
+            "test_first","implementation","test_first","revalidation","test_first","revalidation"
+        ]
+        assert attempts[3]["stage_failed"] == "weak_acceptance"
+        assert not attempts[5]["agent_called"] and attempts[5]["passed"]
     assert code == int(not success)
     assert ("[x]" in (tmp_path / "tasks.md").read_text(encoding="utf8")) == success
     assert (tmp_path / "item.ts").exists() == success

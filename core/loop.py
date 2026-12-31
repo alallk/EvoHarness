@@ -2081,18 +2081,26 @@ class OrchestratorLoop:
                         else:
                             needs_review = False
                         if needs_review:
-                            reviewed = self._review_generated_test(
-                                task, attempts, restart, generated_base, test_tree, candidate, paths_to_review, feedback,
-                            )
-                            if not reviewed:
-                                return False
+                            for review_index in range(3):
+                                reviewed = self._review_generated_test(
+                                    task, attempts, restart, generated_base, test_tree, candidate,
+                                    paths_to_review, feedback, retry=review_index > 0,
+                                )
+                                if not reviewed:
+                                    return False
+                                repair_checkpoint = reviewed
+                                check, evidence = self._validate_review(
+                                    validation_task, attempts, restart, candidate, candidate_paths, first_failure,
+                                    criteria_results, internal=internal, ending_pair=ending_pair,
+                                )
+                                preserved_implementation = evidence.tree
+                                if check.failed_stage != "weak_acceptance" or check.timed_out:
+                                    break
+                                if sum(a.phase == "test_first" and a.task_id == task.id for a in attempts) >= max_attempts:
+                                    return False
+                                test_tree, candidate = reviewed, evidence.tree
+                                feedback = check.error
                             generated_base = ""
-                            repair_checkpoint = reviewed
-                            check, evidence = self._validate_review(
-                                validation_task, attempts, restart, candidate, candidate_paths, first_failure,
-                                criteria_results, internal=internal, ending_pair=ending_pair,
-                            )
-                            preserved_implementation = evidence.tree
                             if check.passed or check.timed_out or check.failed_stage not in {"acceptance", "verify_suite"}:
                                 return check.passed
                             if channel and attempt_num < max_attempts and check.failed_stage == "acceptance":

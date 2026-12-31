@@ -269,6 +269,7 @@ flowchart TD
     QARestore -->|"Retomada com diário compatível e saldo para a revisão"| QARev
     QARestore -->|"Sem saldo ou registro incompatível"| J
     QAVal -->|"Controle reprovado ou revisão falhou em LF ou CRLF"| J
+    QAVal -->|"Aceite ainda insuficiente, saldo de testes e menos de três revisões"| QARev
     QAVal -->|"Aceite, regressão e controles aprovados"| NEXT
     QAVal -->|"Aceite falhou e há saldo de implementação"| GC
     QAVal -->|"Sem saldo ou falha impeditiva"| J
