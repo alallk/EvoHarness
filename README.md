@@ -578,3 +578,5 @@ Se o controle detectar `WEAK_ACCEPTANCE` em um teste novo elegível no modo isol
 Use `evoharness commands` na raiz do projeto para [consultar comandos, resultados e diferenças entre tentativas](docs/diario-de-comandos.md).
 
 Consulte o [compositor de opções](docs/compositor.md) com `evoharness capabilities --json --run-options`.
+
+Para conferir valores antes de executar, use `capabilities --json --preview-options` conforme o [guia](docs/compositor.md).

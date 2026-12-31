@@ -1143,3 +1143,5 @@ Validação da entrega em 31/12/2026 com 188 testes selecionados da CLI e 48 da 
 A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementação abaixo continuam propostas. A Web deve manter os limites de autorização da entrega 004, inclusive a proibição de comando livre e a concessão local de diretórios.
 
 **MEL-46.1 · Implementada.** Dois testes confirmaram correspondência com o parser e preservação da consulta original.
+
+**MEL-46.2 · Implementada.** 11 testes da CLI e 21 da Web passaram. O teste adicional de perfil verificou reativação do lote apenas na confirmação. Lote é a única opção de execução persistida pelo perfil atual.

@@ -677,6 +677,9 @@ def build_parser() -> argparse.ArgumentParser:
     capabilities_parser = subparsers.add_parser(
         "capabilities", help="Informa a identidade e as capacidades da CLI sem alterar o projeto."
     )
+    capabilities_parser.add_argument("--preview-options", choices=("task", "tasks-file", "speckit", "resume"),
+                                     help="Lê opções JSON da entrada padrão e explica a prévia sem executar.")
+    capabilities_parser.add_argument("--repo", type=Path, default=Path.cwd())
     capabilities_parser.add_argument("--run-options", action="store_true",
                                      help="Inclui o catálogo de opções de execução.")
     capabilities_parser.add_argument("--json", action="store_true", required=True)
@@ -875,9 +878,14 @@ def main(argv: list[str] | None = None) -> int:
             from core.release import cli_capabilities
 
             result = cli_capabilities()
-            if args.run_options:
+            if args.run_options or args.preview_options:
                 from core.run_options import catalog
                 result["run_options"] = catalog(parser)
+            if args.preview_options:
+                from core.run_options import resolve
+                flags, rows = resolve(result.pop("run_options"), args.preview_options,
+                                      _load_repo_config(args.repo), {}, json.load(sys.stdin))
+                result["preview"] = {"version": 1, "flags": flags, "options": rows}
             print(json.dumps(result))
             return 0
         if args.command == "reset":

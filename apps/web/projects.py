@@ -55,25 +55,26 @@ def source_plan(app, row, source, options=None, token=""):
     if not isinstance(source, str) or source not in catalog:
         abort(400)
     kind, value = catalog[source]
-    version = re.match(r"^(\d+)\.(\d+)", str(app.capabilities.get("version", "")))
-    advanced = bool(
-        version and tuple(map(int, version.groups())) >= (1, 6) and kind != "resume"
-    )
-    allowed = {"progressive", "related", "compact"} if advanced else set()
-    if kind == "speckit":
-        allowed.add("batch")
-    if (
-        not isinstance(options, dict)
-        or set(options) - allowed
-        or any(
-            (type(v) != int or not 1 <= v <= 20) if k == "batch" else type(v) != bool
-            for k, v in options.items()
-        )
-    ):
-        abort(400)
+    from core.run_options import resolve
+    from harness import _load_repo_config
+    import yaml
+
     root = Path(row["path"])
     settings = json.loads(row["settings"])
     default_batch = settings.get("batch", 1)
+    authorize_path(root, ".harness/config.yaml")
+    inactive = [item[0] for item in g.db.execute(
+        "SELECT name FROM inactive_options WHERE owner=? AND project=?", (g.actor, row["id"]))]
+    try:
+        project = _load_repo_config(root)
+    except (ValueError, yaml.YAMLError):
+        abort(409)
+    try:
+        flags, rows = resolve(app.run_options, kind, project, settings, options, inactive)
+    except ValueError:
+        abort(400)
+    if kind == "speckit" and "--batch-size" not in flags:
+        abort(409)
     settings.update(options)
     if settings.get("mode") == "skill":
         abort(409)
@@ -104,7 +105,8 @@ def source_plan(app, row, source, options=None, token=""):
         evidence.append(file.read_bytes().hex())
         if kind == "speckit":
             batch = str(settings.get("batch", 1))
-            args.extend(["--batch-size", batch])
+            args.extend(flags[:2])
+            flags = flags[2:]
             try:
                 planned = plan_speckit_batch(file, int(batch), strict=True)
             except ValueError as exc:
@@ -167,12 +169,7 @@ def source_plan(app, row, source, options=None, token=""):
         tasks = [value]
     else:
         tasks = ["T01"]
-    if options.get("progressive"):
-        args.append("--progressive-recovery")
-    if options.get("related"):
-        args.append("--related-context")
-    if options.get("compact"):
-        args.extend(["--prompt-format", "compact"])
+    args.extend(flags)
     if "questions:1" in app.capabilities.get("capabilities", []):
         args.extend(["--questions", app.config["QUESTIONS"], "--question-run", token])
         if app.config.get("QUESTION_HOOK"):
@@ -193,7 +190,8 @@ def source_plan(app, row, source, options=None, token=""):
         stamp,
         {
             "command": command,
-            "advanced": advanced,
+            "options": rows,
+            "advanced": any(not r["inactive"] for r in rows),
             "default_batch": default_batch,
             "batch": settings.get("batch", 1) if kind == "speckit" else None,
             "kind": kind,
@@ -259,7 +257,7 @@ def project_action(app, action, row):
             "DELETE FROM timelines WHERE run IN (SELECT id FROM runs WHERE owner=? AND project=?)",
             args,
         )
-        for table in ("runs", "previews", "backups", "personal"):
+        for table in ("runs", "previews", "backups", "personal", "inactive_options"):
             g.db.execute(f"DELETE FROM {table} WHERE owner=? AND project=?", args)
         g.db.execute("DELETE FROM projects WHERE owner=? AND id=?", args)
         return {"ok": True}
@@ -392,6 +390,8 @@ def profile(row):
         abort(400)
     after = private if active else default
     if g.data.get("confirm") is True:
+        if scope in ("global", "local") and "batch" in updates:
+            g.db.execute("DELETE FROM inactive_options WHERE owner=? AND project=? AND name='batch'", args)
         g.db.execute("INSERT INTO backups VALUES (?,?,?)", (*args, json.dumps(prior)))
         g.db.execute(
             """DELETE FROM backups WHERE owner=? AND project=? AND rowid NOT IN

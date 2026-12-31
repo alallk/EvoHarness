@@ -19,3 +19,32 @@ def test_catalog_matches_parser(capsys):
     assert opts["--batch-size"]["sources"] == ["speckit"]
     assert "resume" not in opts["--related-context"]["sources"]
     assert opts["--isolated"]["policy"] == "fixed"
+
+
+def test_resolve_sources_and_inactive():
+    from core.run_options import catalog, resolve
+    contract = catalog(harness.build_parser())
+    args, rows = resolve(contract, "task", {"timeout_sec": 300, "extend_timeout_sec": 90},
+                         {"batch": 4}, {"extend": 0})
+    assert args == ["--extend-timeout", "0"]
+    by_key = {r["key"]: r for r in rows}
+    assert by_key["timeout"]["origin"] == "project"
+    assert by_key["validation"]["value"] == 300
+    assert by_key["extend"]["origin"] == "explicit"
+    assert by_key["batch"]["inactive"] and not by_key["batch"]["sent"]
+    for invalid in ({"batch": 1}, {"timeout": False}, {"extend": -1}, {"validation": 0}, {"cmd": "x"}):
+        with pytest.raises(ValueError):
+            resolve(contract, "task", {}, {}, invalid)
+    with pytest.raises(ValueError):
+        resolve(contract, "resume", {}, {}, {"compact": True})
+    del contract["options"]["--timeout"]
+    with pytest.raises(ValueError):
+        resolve(contract, "task", {}, {}, {"timeout": 3})
+
+
+def test_cli_preview(tmp_path, monkeypatch, capsys):
+    import io
+    monkeypatch.setattr("sys.stdin", io.StringIO('{"timeout":30,"extend":0}'))
+    assert harness.main(["capabilities", "--json", "--preview-options", "task", "--repo", str(tmp_path)]) == 0
+    assert json.loads(capsys.readouterr().out)["preview"]["flags"] == ["--timeout","30","--extend-timeout","0"]
+    assert not list(tmp_path.iterdir())

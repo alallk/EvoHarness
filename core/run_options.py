@@ -43,3 +43,54 @@ def catalog(parser):
             conflicts=["--" + s for s in SOURCES if s != flag[2:]] if flag[2:] in SOURCES else [],
         )
     return {"version": 1, "options": options}
+
+
+def resolve(contract, source, project, profile, choices, inactive=()):
+    """Resolve a prévia sem executar a tarefa ou escrever no projeto."""
+    if contract.get("version") != 1 or source not in SOURCES or not isinstance(choices, dict):
+        raise ValueError("Contrato, fonte ou opções inválidas.")
+    options = contract["options"]
+    required = {"--repo", "--isolated", "--non-interactive", "--" + source}
+    if source == "speckit":
+        required.update(("--batch-size", "--plan-only"))
+    if not required <= options.keys():
+        raise ValueError("A CLI não oferece as opções obrigatórias.")
+    rows, args = [], []
+    unknown = set(choices)
+    for flag, (key, default, minimum, maximum, config) in EDITABLE.items():
+        spec = options.get(flag, {})
+        supported = spec.get("policy") == "editable" and source in spec["sources"]
+        if not supported or key in inactive:
+            if key in profile:
+                rows.append(dict(flag=flag, key=key, value=profile[key], origin="profile",
+                                 inactive=True, sent=False, supported=supported))
+            continue
+        unknown.discard(key)
+        if key == "compact":
+            default = False
+        value, origin = default, "default"
+        if config and project.get(config) is not None:
+            value, origin = project[config], "project"
+        if key in profile:
+            value, origin = profile[key], "profile"
+        if key in choices:
+            value, origin = choices[key], "explicit"
+        if key == "validation" and origin == "default":
+            value = sum(r["value"] for r in rows if r["key"] in ("timeout", "extend"))
+            value = value or None
+        if minimum is None:
+            if type(value) is not bool:
+                raise ValueError(flag)
+            extra = ([flag, "compact"] if key == "compact" else [flag]) if value else []
+        else:
+            if value is None and origin == "default":
+                continue
+            if type(value) is not int or value < minimum or (maximum is not None and value > maximum):
+                raise ValueError(flag)
+            extra = [flag, str(value)] if key == "batch" or origin in ("explicit", "profile") else []
+        args.extend(extra)
+        rows.append(dict(flag=flag, key=key, value=value, origin=origin, sent=bool(extra),
+                         inactive=False, minimum=minimum, maximum=maximum, effect=spec["effect"]))
+    if unknown:
+        raise ValueError("Opção incompatível com a fonte ou a CLI.")
+    return args, rows

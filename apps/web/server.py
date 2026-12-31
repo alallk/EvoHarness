@@ -24,6 +24,7 @@ SCHEMA = """
 CREATE TABLE IF NOT EXISTS timelines(run TEXT PRIMARY KEY, events TEXT);
 CREATE TABLE IF NOT EXISTS users(name TEXT PRIMARY KEY, password TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS profiles(owner TEXT PRIMARY KEY, value TEXT);
+CREATE TABLE IF NOT EXISTS inactive_options(owner TEXT,project TEXT,name TEXT,PRIMARY KEY(owner,project,name));
 CREATE TABLE IF NOT EXISTS personal(owner TEXT,project TEXT,value TEXT,active INTEGER,PRIMARY KEY(owner,project));
 CREATE TABLE IF NOT EXISTS backups(owner TEXT,project TEXT,prior TEXT);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, owner TEXT, expires REAL);
@@ -177,6 +178,13 @@ def create_app(database, origin, *, bind=None):
     app.capabilities = json.loads(cli.stdout)
     if app.capabilities.get("contract_version") != 1:
         raise ValueError("CLI incompatível com a API v1.")
+    # O worker isolado importa o mesmo pacote que o backend.
+    from harness import build_parser
+    from core.run_options import catalog
+    app.run_options = catalog(build_parser())
+    if "--batch-size" not in app.run_options["options"]:
+        with connect(app) as db:
+            db.execute("INSERT OR IGNORE INTO inactive_options SELECT owner,id,'batch' FROM projects")
     fallback = generate_password_hash(secrets.token_hex())
 
     @app.before_request
