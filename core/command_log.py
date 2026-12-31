@@ -1,0 +1,134 @@
+"""Diário local de invocações. Nunca armazena ambiente nem comandos para reexecução."""
+from contextlib import contextmanager
+from contextvars import ContextVar
+from datetime import datetime, timezone
+from hashlib import sha256
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import time
+
+from core.redaction import redact
+
+HOME = Path.home() / ".evoharness" / "commands"
+LIMIT = 8 * 1024 * 1024
+current = ContextVar("command_journal", default=None)
+
+
+def safe(value, limit=6000):
+    text = re.sub(r"(?is)<(think|thinking|analysis|reasoning)\b[^>]*>.*?(?:</\1>|$)", "[omitido]", str(value))
+    text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
+    text = re.sub(r"(?i)\b(?:https?|ssh)://[^\s'\"<>]+", "[url]", text)
+    text = re.sub(r"(?i)(?:--?|\b)(?:[\w.-]*?(?:password|passwd|token|secret|api[-_]?key|credential|senha|authorization)|--question-hook)\b['\"]?[\s:=]+(?:['\"][^\r\n]*?['\"]|[^\s,;]+)", "[redigido]", redact(text))
+    text = re.sub(r"(?i)\b(?:sk-|gh[pousr]_|github_pat_|AKIA)[\w.-]{8,}", "[redigido]", text)
+    text = re.sub(r"""(['"])(?:[a-zA-Z]:[\\/]|/|\\\\)[^'"\n]*\1""", "[caminho]", text)
+    text = re.sub(r"""(?<![\w.])(?:[a-zA-Z]:[\\/]|/|\\\\)[^\s'"<>]+""", "[caminho]", text)
+    return text if len(text) <= limit else text[:limit] + "…[truncado]"
+
+
+def digest(value):
+    return sha256(value.encode()).hexdigest()
+
+
+def path(root, run):
+    if not re.fullmatch("[0-9a-f]{32}", run):
+        raise ValueError("Identificador de execução inválido.")
+    return HOME / digest(str(Path(root).resolve())) / (run + ".jsonl")
+
+
+def now():
+    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+
+
+def stage(task, phase, attempt):
+    if state := current.get():
+        state["stage"] = dict(task=safe(task, 160), phase=phase, attempt=attempt)
+
+
+@contextmanager
+def session(root, run=None):
+    if current.get():
+        yield current.get()["run"]
+        return
+    run = run or secrets.token_hex(16)
+    file = path(root, run)
+    state = dict(run=run, file=file, root=Path(root).resolve(), stage=dict(task="", phase="cli", attempt=0))
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        with open(os.open(file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w"):
+            pass
+        for old in sorted(file.parent.glob("*.jsonl"), key=lambda f: f.stat().st_mtime, reverse=True)[20:]:
+            if re.fullmatch("[a-f0-9]{32}", old.stem) and old != file:
+                old.unlink(missing_ok=True)
+    except OSError:
+        state = None
+    token = current.set(state)
+    try:
+        yield run
+    finally:
+        current.reset(token)
+
+
+def write(state, event):
+    if not state or state.get("full"):
+        return
+    try:
+        file = state["file"]
+        if file.stat().st_size >= LIMIT:
+            event = {"event": "limit"}
+            state["full"] = True
+        with file.open("a", encoding="utf8") as stream:
+            stream.write(json.dumps(dict(version=1, run=state["run"], **event), ensure_ascii=False) + "\n")
+    except (OSError, UnicodeError):
+        state["full"] = True
+
+
+def begin(kind, command, cwd, **fields):
+    state = current.get()
+    if not state:
+        return None
+    key = secrets.token_hex(12)
+    try:
+        directory = Path(cwd).resolve().relative_to(state["root"]).as_posix()
+    except (OSError, ValueError):
+        directory = "[externo]"
+    text = command if isinstance(command, str) else " ".join(map(str, command))
+    write(state, dict(event="start", id=key, started=now(), kind=kind, command=safe(text, 1600),
+                      cwd=safe(directory, 240), **state["stage"], **fields))
+    return state, key, time.monotonic()
+
+
+def finish(handle, code, stdout=None, stderr=None, status=None):
+    if handle:
+        state, key, start = handle
+        status = status or {0:"ok",124:"timeout",130:"cancelled"}.get(code,"error")
+        write(state, dict(event="end", id=key, ended=now(), seconds=round(time.monotonic()-start,3),
+                          exit=code, status=status, stdout=None if stdout is None else safe(stdout),
+                          stderr=None if stderr is None else safe(stderr)))
+
+
+def read(root, run):
+    file = path(root, run)
+    if not file.is_file() or file.is_symlink():
+        return []
+    rows = {}
+    with file.open(encoding="utf8") as stream:
+        for line in stream:
+            try:
+                event = json.loads(line)
+            except ValueError:
+                break
+            if event.get("run") != run or event.get("version") != 1:
+                continue
+            key = event.get("id")
+            if event["event"] == "start":
+                rows[key] = dict(event, status="incomplete")
+            elif event["event"] == "end" and key in rows:
+                rows[key].update(event)
+            elif event["event"] == "limit" and rows:
+                rows[next(reversed(rows))]["limited"] = True
+    for row in rows.values():
+        row.pop("event")
+    return list(rows.values())
