@@ -549,6 +549,6 @@ Durante a atualização da MEL-08, o Windows devolveu `WinError 32` porque o ser
 
 Na primeira rodada do teste por IP, a preparação do banco passou o IP como origem explícita e recebeu `ValueError` antes de abrir o navegador. A configuração corrigida segue a CLI, com origem local e interface separada por `--bind`. As duas contas executaram as tarefas por IP local com sucesso.
 
-## 31/12/2026 · Servidor local indisponível durante a conferência
+## 31/12/2026 · Encerramento normal da Web pelo usuário
 
-Às 10h11, o processo 88120 escutava na porta 8080. Às 10h13, a conexão local foi recusada e o processo já não constava na lista. A causa é desconhecida. A instalação principal permaneceu na versão `1.17.0`. A MEL-38 foi validada em instalação separada. O serviço original não foi reiniciado.
+O usuário confirmou que encerrou normalmente a Web na porta `8080`. Isso explica a recusa de conexão às 10h13. Registro esclarecido, sem falha do serviço ou investigação pendente. A instalação principal permaneceu na versão `1.17.0`. A MEL-38 foi validada em instalação separada. O serviço original não foi reiniciado.
