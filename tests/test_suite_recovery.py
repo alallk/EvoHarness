@@ -21,3 +21,54 @@ def test_control_distinguishes_base_regression_and_environment():
     assert classify_suite(failure, CheckResult(False, 1, "other", .1)) == "INCONCLUSIVE"
     assert classify_suite(failure, CheckResult(False, 124, "failure", .1)) == "INCONCLUSIVE"
     assert classify_suite(CheckResult(False, 1, "", .1), CheckResult(False, 1, "", .1)) == "INCONCLUSIVE"
+
+def exercise(repo, mode="persistent"):
+    import json
+    import subprocess
+    import sys
+    from harness import main
+
+    calls = repo.parent / "calls"
+    unavailable = repo.parent / "unavailable"
+    unavailable.touch()
+    repo.mkdir()
+    (repo / ".gitignore").write_text(".harness/\n")
+    (repo / "accept.py").write_text("from pathlib import Path\nassert Path('value').exists()\n")
+    (repo / "suite.py").write_text(
+        "from pathlib import Path\n"
+        f"flag = Path({str(unavailable)!r})\n"
+        f"mode = {mode!r}\n"
+        "if mode == 'regression' and not Path('value').exists(): exit(0)\n"
+        "if flag.exists():\n"
+        "    if mode == 'transient' and not Path('value').exists(): flag.unlink()\n"
+        "    print('TAP version 13\\nnot ok 1 - existing service')\n"
+        "    exit(1)\n"
+    )
+    (repo / "agent.py").write_text(
+        "from pathlib import Path\nimport json\n"
+        f"with Path({str(calls)!r}).open('a') as f: f.write('call\\n')\n"
+        "Path('value').write_text('new')\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=['value'], "
+        "resumo_alteracao='ok', hipotese_ou_duvida=None)))\n"
+    )
+    for args in (["init", "-q"], ["config", "user.name", "Test"], ["config", "user.email", "test@example.org"],
+                 ["add", "."], ["commit", "-qm", "base"]):
+        subprocess.run(["git", *args], cwd=repo, check=True)
+    cmd = f'"{sys.executable}" '
+    code = main(["run", "--repo", str(repo), "--task", "Create value", "--isolated", "--non-interactive",
+                 "--agent-cmd", cmd+'agent.py "{prompt_file}"', "--verify", cmd+"accept.py",
+                 "--verify-suite", cmd+"suite.py", "--max-retries", "4"])
+    journal = next((repo / ".harness/state").glob("*.json"))
+    return code, journal, json.loads(journal.read_text(encoding="utf8")), calls, unavailable
+
+
+def test_base_failure_retains_accepted_candidate(tmp_path):
+    from pathlib import Path
+    code, _, state, calls, _ = exercise(tmp_path / "project")
+    assert code == 1 and state["transition"] == "partial"
+    assert calls.read_text().splitlines() == ["call"]
+    assert state["result"]["diagnosis"] == "BASELINE_FAILURE"
+    assert state["attempts"][0]["criteria_results"][0]["status"] == "PASSED"
+    assert state["attempts"][0]["tree"] == state["checkpoint"]
+    assert (Path(state["worktree"]) / "value").read_text() == "new"
+    assert not (tmp_path / "project/value").exists()

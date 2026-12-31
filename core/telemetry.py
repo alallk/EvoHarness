@@ -38,6 +38,8 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
 
     failed_attempts = [a for a in attempts if not a.passed]
     last_fail = failed_attempts[-1]
+    if last_fail.suite_origin:
+        return last_fail.suite_origin
     err = last_fail.error_output.lower()
 
     if last_fail.stage_failed == "context_limit":

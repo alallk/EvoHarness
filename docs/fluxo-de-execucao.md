@@ -1074,3 +1074,14 @@ Use `evoharness run --prompt-format compact` com a fonte escolhida para reduzir 
 ## Comparação de rodadas
 
 Use `evoharness audit --history` no projeto para comparar variantes de recuperação, formato e pistas por contrato, fase, modelo e perfil. O relatório indica rodadas, aprovações, bloqueios, tempo sem timeouts, caracteres e chamadas ou tokens por aprovação incluindo o esforço das falhas. Com três rodadas distintas com a mesma falha, sugere uma hipótese sem aplicá-la. `test_history_compares_equivalent_attempts_and_preserves_missing_values` verificou separação, referências e dados ausentes.
+
+## Diagnóstico da suíte
+
+Na implementação isolada, se os aceites automáticos obrigatórios passarem e `verify_suite` falhar, o EvoHarness compara o resultado com o mesmo comando autorizado em uma cópia temporária da base Git. A cópia contém os arquivos versionados. Dependências locais ignoradas podem faltar. O comando precisa tolerar nova execução.
+
+| Evidência | Campo `suite_origin` | Decisão |
+|---|---|---|
+| O runner informou falha de ambiente na candidata | `ENVIRONMENT_FAILURE` | Preservar a candidata |
+| Mesmos casos com falha ou mesma saída não vazia, com o mesmo código de saída na base | `BASELINE_FAILURE` | Preservar e investigar a base e o ambiente. A causa específica permanece em aberto |
+| A base passou | `CANDIDATE_ONLY` | Permitir correção da candidata |
+| A comparação não identificou a mesma falha | `INCONCLUSIVE` | Manter a validação pendente e evitar atribuir uma causa |

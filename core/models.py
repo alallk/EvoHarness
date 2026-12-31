@@ -175,6 +175,7 @@ class AttemptRecord:
     phase_attempt: int = 0
     phase_limit: int = 0
     failure_occurrence: int = 0
+    suite_origin: str = ''
     acceptance_review: bool = False
     permission_denials: int = 0
     tool_activity: dict = field(default_factory=dict)

@@ -19,3 +19,6 @@ def classify_suite(candidate: CheckResult, base: CheckResult | None) -> str:
     if identity(candidate) and identity(candidate) == identity(base):
         return "BASELINE_FAILURE"
     return "INCONCLUSIVE"
+
+
+EXTERNAL_FAILURES = frozenset({"ENVIRONMENT_FAILURE", "BASELINE_FAILURE"})

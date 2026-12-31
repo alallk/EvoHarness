@@ -525,4 +525,4 @@ A T015 foi interrompida às 23h16 na chamada 29 do EvoHarness 1.9.0. O relatóri
 
 **Corrigido no Bomber em 30/12/2026, commit `d1dadb5`.** A Web pode continuar em 8080. O teste T006 aguarda a confirmação do próprio processo e usa `BG_PORTA=0` quando a porta padrão está ocupada. Antes da correção, o jogo ignorava essa variável. A suíte passou com 232 testes na base e 246 em uma cópia temporária da T015 com a porta 8080 ocupada. A árvore isolada original permanece na base antiga. A validação em cópia não integra nem aprova a tarefa no EvoHarness.
 
-Na T015, as durações variavam entre tentativas. O adaptador não extraía a identidade do resumo de falhas do Node.js. A MEL-36.1 passou a reconhecer o mesmo cenário. A política de retentativas segue em implementação.
+Na T015, as durações variavam entre tentativas. O adaptador não extraía a identidade do resumo de falhas do Node.js. A MEL-36.1 passou a reconhecer o mesmo cenário. O teste isolado da MEL-36.3 reproduziu quatro chamadas após o aceite. A comparação com a base reduziu o total a uma e preservou a candidata.

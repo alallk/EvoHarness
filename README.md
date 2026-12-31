@@ -558,3 +558,5 @@ Use `evoharness run --prompt-format compact` com a fonte escolhida para reduzir 
 Use `evoharness audit --history` no projeto para comparar variantes de recuperação, formato e pistas por contrato, fase, modelo e perfil. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).
 
 Na Web, abra **Detalhes da CLI** antes de iniciar. Revise as opções por execução no [guia da Web](specs/004-evoharness-web/quickstart.md).
+
+Em `--isolated`, se a suíte falhar após o aceite, consulte o [diagnóstico da suíte](docs/fluxo-de-execucao.md#diagnóstico-da-suíte) antes de pedir outra alteração ao agente.

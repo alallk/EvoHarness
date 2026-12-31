@@ -29,6 +29,7 @@ from adapters.task_acceptance import (
     runner_diagnostics, failure_identity, preserves_cases, prefers_reference, select_acceptance, discovery_hint, new_test_has_assertion, sibling_acceptance_paths,
 )
 from adapters.verifier import CheckResult, Verifier
+from core.suite_recovery import classify_suite, EXTERNAL_FAILURES
 from core.candidate_controls import check_line_endings, check_sensitivity, unexpected_artifacts
 from core.tool_activity import recovery_hint
 from core.questions import current as current_questions
@@ -174,6 +175,7 @@ class _Validation:
     error: str = ""
     durations: dict[str, float] = field(default_factory=dict)
     criteria: list[CriterionEvidence] = field(default_factory=list)
+    suite_check: CheckResult | None = None
     missing_required_evidence: bool = False
     missing_test_target: bool = False
     timed_out: bool = False
@@ -397,6 +399,8 @@ class OrchestratorLoop:
         for stage, command in remaining:
             if command:
                 check = check_command(stage, command)
+                if stage == 'verify_suite':
+                    validation.suite_check = check
                 if not check.passed:
                     validation.failed_stage, validation.error = stage, check.output
                     validation.timed_out = check.exit_code == 124
@@ -409,6 +413,18 @@ class OrchestratorLoop:
             validation.failed_stage = "human_review"
             validation.error = "A tarefa exige revisão humana da árvore candidata."
         return validation
+
+    def _suite_origin(self, check: CheckResult, task_id: str) -> str:
+        if check.environment_failure:
+            return classify_suite(check, None)
+        self._report(self._activity(task_id, tr(
+            "Comparando a suíte com a base Git em cópia temporária",
+            "Comparing suite against Git base in a temporary checkout",
+        )))
+        with self.command_guard():
+            base = self.verifier.git_output("rev-parse", "HEAD^{tree}").strip()
+            control = self.verifier.run_command_in_tree(self.config.verify_suite.strip(), base)
+        return classify_suite(check, control)
 
     def _required_automated_criteria(self, task: Task) -> set[str]:
         return {
@@ -1061,9 +1077,9 @@ class OrchestratorLoop:
                 )
 
             last = attempts[-1]
-            if last.stage_failed == "validation_timeout":
+            if last.suite_origin in EXTERNAL_FAILURES or last.stage_failed == "validation_timeout":
                 return TaskResult(
-                    task.id, task.title, "BLOCKED", attempts, "VALIDATION_TIMEOUT",
+                    task.id, task.title, "BLOCKED", attempts, last.suite_origin or "VALIDATION_TIMEOUT",
                     restarts=restart, acceptance_cmd=task.acceptance_cmd, contract=task,
                     preflight_criteria_results=preflight.criteria, criteria_results=last.criteria_results,
                 )
@@ -1720,6 +1736,11 @@ class OrchestratorLoop:
                 if test_first:
                     task.acceptance_cmd = ""
 
+            suite_origin = ""
+            if (tree and self.config.isolated and phase == "implementation" and failed_stage == "verify_suite"
+                    and required_ids and required_ids <= {c.criterion_id for c in criteria_results if c.status == "PASSED"}
+                    and validation.suite_check is not None):
+                suite_origin = self._suite_origin(validation.suite_check, task.id)
             ending_pair = None
             if tree and passed and phase == "implementation" and self.config.isolated:
                 if generated_base:
@@ -1751,6 +1772,7 @@ class OrchestratorLoop:
             attempts.append(
                 AttemptRecord(
                     phase_attempt=attempt_num, phase_limit=max_attempts, reconciled_paths=reconciled,
+                    suite_origin=suite_origin,
                     failure_occurrence=0 if passed else failures[signature], acceptance_review=bool(review_paths),
                     attempt=len(attempts) + 1,
                     restart=restart,
@@ -1783,6 +1805,12 @@ class OrchestratorLoop:
             memory.record(current, agent_res.output, candidate_paths)
             if self.on_state:
                 self.on_state("recording_evidence", attempt=attempts[-1])
+            if suite_origin in EXTERNAL_FAILURES:
+                self._report(tr(
+                    f"{suite_origin}: aceite aprovado. Candidata preservada. Confira a suíte e o ambiente.",
+                    f"{suite_origin}: acceptance passed. Candidate preserved. Check the suite and environment.",
+                ))
+                return False
             if current.restored_tree:
                 if self.on_state:
                     self.on_state("restoring_step", checkpoint=best.tree)
