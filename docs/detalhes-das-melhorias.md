@@ -1035,7 +1035,7 @@ A [MEL-41](#mel-41) verifica a origem de uma falha que persiste depois da revis�
 
 ## MEL-41 · Reavaliar a origem da falha após revisar o teste
 
-A [MEL-42](#mel-42) propõe a próxima etapa a partir dessa entrega.
+A [MEL-42](#mel-42) distingue asserções diferentes no mesmo caso após a investigação.
 
 **P1 · 31/12/2026.** A [T016 do Bomber](historico-de-problemas.md#pergunta-aceite) repetiu quatro falhas em 12 tentativas de implementação após a revisão. A correção mantém a base do teste gerado e a candidata separadas. Integra a revisão da [MEL-38](#mel-38) com a decisão da [MEL-40](#mel-40).
 
@@ -1057,7 +1057,7 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-42 · Distinguir mudança de asserção de repetição real
 
-**Parcial P1 · Ordem 1.** A [reprodução na versão 1.26.1](historico-de-problemas.md#mel-42-assert) mostrou que o nome do caso pode esconder progresso. O [comparativo de 40 projetos](comparativo-de-orquestradores.md) orienta as três propostas seguintes.
+**Implementada · P1 · Ordem 1.** A [reprodução na versão 1.26.1](historico-de-problemas.md#mel-42-assert) mostrou que o nome do caso pode esconder progresso. O [comparativo de 40 projetos](comparativo-de-orquestradores.md) orienta as três propostas seguintes.
 
 | Tarefa | Depende de | Resultado e aceite |
 | --- | --- | --- |
@@ -1068,6 +1068,8 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 **MEL-42.1 · Implementada.** O leitor TAP usa o nome do caso e o primeiro quadro da pilha no arquivo do teste com linha e coluna. O leitor Python aceita uma expressão de asserção isolada ou destacada pelo pytest. O executor extrai os identificadores antes de abreviar o relatório. Sem localização ou expressão confiável, devolve uma coleção vazia. Passaram 27 testes selecionados, incluindo Node com CommonJS e módulos ES, variação de ordem, multiplicidade, valores, durações e truncamento.
 
 **MEL-42.2 · Implementada.** A reprodução da versão `1.26.1` passou sem marca de falha esperada. O contador da implementação registrou 1, 2, 3, 1 e 0. Os sete testes selecionados confirmaram a mudança de asserção, o limite na repetição real, a alternância e a perda de evidência sem inferir avanço. O diário mantém os nomes dos casos para a Web e registra os identificadores separadamente.
+
+**MEL-42.3 · Validada em 31/12/2026.** A seleção de 24 casos passou. Em `test_real_tap_progress_after_diagnosis`, o agente determinístico e o diagnóstico simulado exercitaram o núcleo com Git e Node reais. A quarta tentativa revelou outra asserção. A quinta passou pelo executor sem ampliar o orçamento. A seleção também verificou alternância, perda de cenários, recuperação após revisão, falha ambiental e obrigações independentes. Na leitura dos relatórios arquivados da T016 de `1.21.1`, as tentativas 13 a 24 mantiveram o mesmo conjunto de quatro identificadores. A leitura não reexecutou o projeto. A rodada ampliada não produziu resultado recuperável e não integra a contagem.
 
 <a id="mel-43"></a>
 

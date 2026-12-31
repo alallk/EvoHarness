@@ -710,3 +710,39 @@ def test_assertion_recurrence_keeps_budget_and_does_not_infer_progress(tmp_path,
     assert not isolated._attempt_round(task, attempts, 0, "", generated_base=base)
     assert [a.failure_occurrence for a in attempts] == counts
     assert attempts[-1].phase_limit == 6 and attempts[-1].stage_failed == "acceptance"
+
+
+def test_real_tap_progress_after_diagnosis(tmp_path, isolated):
+    import shutil
+    if not shutil.which("node"):
+        pytest.skip("Node.js indisponível")
+    base = isolated.verifier.snapshot_tree()
+    deliver(tmp_path, "tests/total.cjs", """
+const assert = require("node:assert/strict");
+const total = require("../product.cjs");
+require("node:test")("total", () => {
+  assert.ok(total > 0);
+  assert.equal(total, 2);
+});
+""")
+    cmd = isolated.verifier.permit_discovered_command("node --test --test-reporter=tap tests/total.cjs")
+    task = Task("T01", "Total", "Total positivo e igual a dois", acceptance_cmd=cmd)
+    isolated.config.max_retries = 5
+    isolated.config.planning_agent_cmd = "planner"
+    values = iter([-3, -2, -1, 1, 2])
+    isolated.runner.run = lambda _: deliver(tmp_path, "product.cjs", f"module.exports = {next(values)};")
+    diagnoses = []
+
+    def investigate(*args):
+        diagnoses.append(args[-1])
+        return {"origin": "product"}
+
+    isolated._investigate_recurring_failure = investigate
+    attempts = []
+    assert isolated._attempt_round(task, attempts, 0, "", generated_base=base)
+    assert len(diagnoses) == 1
+    assert [a.failure_occurrence for a in attempts] == [1, 2, 3, 1, 0]
+    evidence = [a.criteria_results[0] for a in attempts]
+    assert [c.failed_cases for c in evidence] == [["total"]] * 4 + [[]]
+    assert evidence[0].failure_sites == evidence[2].failure_sites != evidence[3].failure_sites
+    assert evidence[-1].status == "PASSED" and not evidence[-1].failure_sites

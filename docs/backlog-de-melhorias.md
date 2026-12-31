@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **45 melhorias principais**, [29 estão implementadas](#implementadas), [8 estão parciais](#parciais), [7 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **45 melhorias principais**, [30 estão implementadas](#implementadas), [7 estão parciais](#parciais), [7 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **Próxima prioridade · [MEL-45](#mel-45)** — Histórico de comandos e resultados na CLI e na Web.
 
@@ -13,6 +13,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 | <a id="mel-043"></a>[`MEL-04.3`](detalhes-das-melhorias.md#mel-043) | **Implementada** | P1 · Memória estruturada entre tentativas da mesma etapa | O agente recebe um resumo das tentativas da etapa. | — |
 | <a id="mel-11"></a><a id="mel-11--decompor-tarefas-e-avaliar-um-protocolo-compacto-para-modelos-pequenos"></a>[`MEL-11`](detalhes-das-melhorias.md#mel-11) | **Implementada** | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Decomposição e comparação com Qwen validadas. Com ferramenta de edição, os dois formatos aprovaram 3/3 e o compacto usou 5,2% menos tokens. [Evidência](evidencias/mel-11-2026-12-31.json). | — |
 | <a id="mel-19"></a>[`MEL-19`](detalhes-das-melhorias.md#mel-19) | **Implementada** | Avaliar recuperação progressiva de falhas repetidas | O Qwen recuperou 3/3 tarefas por modalidade em cada integração. A opção consumiu de 1,9% a 2,3% mais tokens. [Evidência](evidencias/mel-19-2026-12-31.json). | — |
+| <a id="mel-42"></a>[`MEL-42`](detalhes-das-melhorias.md#mel-42) | **Implementada** | P1 · Distinguir mudança de asserção de repetição real | O teste com Node e Git passou na quinta tentativa. 24 cenários da matriz passaram. | — |
 | <a id="mel-41"></a>[`MEL-41`](detalhes-das-melhorias.md#mel-41) | **Implementada** | P1 · Reavaliar a origem da falha após revisar o teste | Nova investigação, revisão limitada e revalidação sobre a candidata preservada. 201 testes selecionados da CLI passaram. | — |
 | <a id="mel-40"></a>[`MEL-40`](detalhes-das-melhorias.md#mel-40) | **Implementada** | P1 · Explicar dúvidas e apoiar a decisão do usuário | Objetivo, critérios, hipótese anterior e rascunhos editáveis. 77 testes selecionados da CLI e 46 da Web passaram. | — |
 | <a id="mel-38"></a>[`MEL-38`](detalhes-das-melhorias.md#mel-38) | **Implementada** | P0 · Recuperar testes de aceite insuficientes | Revisão limitada, diagnóstico parcial na Web e revalidação em cópia da T015 com agente determinístico. 41 testes da Web passaram. | — |
@@ -45,7 +46,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-42"></a>[`MEL-42`](detalhes-das-melhorias.md#mel-42) | **Parcial** | P1 · Distinguir mudança de asserção de repetição real | O núcleo distingue asserções e preserva o orçamento. O cenário da quinta tentativa passou. | Validar a matriz completa de recuperação. |
 | <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Avaliar ganhos em uso real e concluir MEL-04.1 e MEL-04.2. |
 | <a id="mel-06"></a>[`MEL-06`](detalhes-das-melhorias.md#mel-06) | **Parcial** | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | O leitor reconhece legendas como `[P]` e `[Story]`. | Ignorar checkboxes auxiliares sem ocultar erros nas tarefas. |
 | <a id="mel-14"></a>[`MEL-14`](detalhes-das-melhorias.md#mel-14) | **Parcial** | Avaliar e adaptar mecanismos portáveis do ECC | O EvoHarness limita o escopo e protege testes de aceite por critério. | Validar o ciclo completo com Qwen local e avaliar os demais mecanismos. |
