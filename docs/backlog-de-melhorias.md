@@ -1,29 +1,14 @@
 # Backlog de melhorias do EvoHarness
 
-Das **44 melhorias principais**, **29 estão implementadas** e **15 ainda têm trabalho em aberto**. Dessas 15, sete têm entrega parcial, sete são propostas e uma aguarda avaliação.
+Das **44 melhorias principais**, [29 estão implementadas](#implementadas), [7 estão parciais](#parciais), [7 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
-A tabela mostra primeiro o que falta. Clique no identificador para consultar critérios, dependências e evidências. As linhas com número decimal detalham a melhoria principal e ficam fora da contagem. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
+Clique no identificador para consultar critérios, dependências e evidências. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
+
+## Implementadas
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-42"></a>[`MEL-42`](detalhes-das-melhorias.md#mel-42) | **Proposta** | P1 · Distinguir mudança de asserção de repetição real | A MEL-41 reavalia a origem. Um novo teste demonstra interrupção prematura. | Comparar evidência estável por caso e validar os limites. |
-| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Proposta** | P1 · Controlar tempo ativo por tarefa | O diário registra a duração das chamadas. | Simular limites, orientar na CLI e permitir pausa recuperável. |
-| <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P2 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |
-| <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Avaliar ganhos em uso real e concluir MEL-04.1 e MEL-04.2. |
-| <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
-| <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
 | <a id="mel-043"></a>[`MEL-04.3`](detalhes-das-melhorias.md#mel-043) | **Implementada** | P1 · Memória estruturada entre tentativas da mesma etapa | O agente recebe um resumo das tentativas da etapa. | — |
-| <a id="mel-06"></a>[`MEL-06`](detalhes-das-melhorias.md#mel-06) | **Parcial** | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | O leitor reconhece legendas como `[P]` e `[Story]`. | Ignorar checkboxes auxiliares sem ocultar erros nas tarefas. |
-| <a id="mel-14"></a>[`MEL-14`](detalhes-das-melhorias.md#mel-14) | **Parcial** | Avaliar e adaptar mecanismos portáveis do ECC | O EvoHarness limita o escopo e protege testes de aceite por critério. | Validar o ciclo completo com Qwen local e avaliar os demais mecanismos. |
-| <a id="mel-18"></a>[`MEL-18`](detalhes-das-melhorias.md#mel-18) | **Parcial** | Avaliar validação por tipo de tarefa | Controles para configuração e documentação em texto. | Cobrir integrações e formatos estruturados e medir decisões incorretas. |
-| <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
-| <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Parcial** | Transformar o histórico em sugestões verificáveis | `test_history_compares_equivalent_attempts_and_preserves_missing_values` verificou separação, referências e dados ausentes. | Validar ganhos em amostras reais e implementar a calibração da MEL-02.1. |
-| <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Proposta** | Configurar pausa entre tarefas em lote | — | Permitir definir o intervalo entre tarefas. |
-| <a id="mel-10"></a>[`MEL-10`](detalhes-das-melhorias.md#mel-10) | **Proposta** | Verificar segurança durante implementação e aceite | — | Integrar verificações de segurança ao fluxo de aceite. |
-| <a id="mel-12"></a>[`MEL-12`](detalhes-das-melhorias.md#mel-12) | **Proposta** | Exibir as alterações feitas na migração da configuração | Migração do YAML. | Mostrar as diferenças. |
-| <a id="mel-17"></a>[`MEL-17`](detalhes-das-melhorias.md#mel-17) | **A avaliar** | Avaliar decomposição semântica pelo agente | — | Comparar com o fluxo atual. |
-| <a id="mel-03"></a>[`MEL-03`](detalhes-das-melhorias.md#mel-03) | **Parcial** | Operar o EvoHarness Web com acesso remoto autenticado | Backend único, painel, contas e execução local. 41 testes Web aprovados, incluindo Chrome e Brave. Login via Tailscale confirmado. | Concluir operações remotas do [aceite T017](../specs/004-evoharness-web/tasks.md). |
-| <a id="mel-39"></a>[`MEL-39`](detalhes-das-melhorias.md#mel-39) | **Parcial** | P1 · Tornar a Web clara e fácil de usar no celular | Estado e próxima ação no topo, evento da tentativa e controles de toque em 320, 360 e 390 pixels. 45 testes da Web passaram. | Confirmar os fluxos em celular real, incluindo o teclado virtual. |
 | <a id="mel-11"></a><a id="mel-11--decompor-tarefas-e-avaliar-um-protocolo-compacto-para-modelos-pequenos"></a>[`MEL-11`](detalhes-das-melhorias.md#mel-11) | **Implementada** | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Decomposição e comparação com Qwen validadas. Com ferramenta de edição, os dois formatos aprovaram 3/3 e o compacto usou 5,2% menos tokens. [Evidência](evidencias/mel-11-2026-12-31.json). | — |
 | <a id="mel-19"></a>[`MEL-19`](detalhes-das-melhorias.md#mel-19) | **Implementada** | Avaliar recuperação progressiva de falhas repetidas | O Qwen recuperou 3/3 tarefas por modalidade em cada integração. A opção consumiu de 1,9% a 2,3% mais tokens. [Evidência](evidencias/mel-19-2026-12-31.json). | — |
 | <a id="mel-41"></a>[`MEL-41`](detalhes-das-melhorias.md#mel-41) | **Implementada** | P1 · Reavaliar a origem da falha após revisar o teste | Nova investigação, revisão limitada e revalidação sobre a candidata preservada. 201 testes selecionados da CLI passaram. | — |
@@ -54,6 +39,36 @@ A tabela mostra primeiro o que falta. Clique no identificador para consultar cri
 | <a id="mel-30"></a>[`MEL-30`](detalhes-das-melhorias.md#mel-30) | **Implementada** | P1 · Limitar as ferramentas do OpenCode por perfil | O servidor privado filtra o catálogo dos perfis gerenciados compatíveis. | — |
 | <a id="mel-29"></a>[`MEL-29`](detalhes-das-melhorias.md#mel-29) | **Implementada** | P1 · Separar idiomas de interação e trabalho | `configure --languages` separa comunicação, trabalho, documentação e novos identificadores. | — |
 
+## Parciais
+
+| Melhoria | Estado | Objetivo | O que já funciona | O que falta |
+| --- | --- | --- | --- | --- |
+| <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Avaliar ganhos em uso real e concluir MEL-04.1 e MEL-04.2. |
+| <a id="mel-06"></a>[`MEL-06`](detalhes-das-melhorias.md#mel-06) | **Parcial** | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | O leitor reconhece legendas como `[P]` e `[Story]`. | Ignorar checkboxes auxiliares sem ocultar erros nas tarefas. |
+| <a id="mel-14"></a>[`MEL-14`](detalhes-das-melhorias.md#mel-14) | **Parcial** | Avaliar e adaptar mecanismos portáveis do ECC | O EvoHarness limita o escopo e protege testes de aceite por critério. | Validar o ciclo completo com Qwen local e avaliar os demais mecanismos. |
+| <a id="mel-18"></a>[`MEL-18`](detalhes-das-melhorias.md#mel-18) | **Parcial** | Avaliar validação por tipo de tarefa | Controles para configuração e documentação em texto. | Cobrir integrações e formatos estruturados e medir decisões incorretas. |
+| <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Parcial** | Transformar o histórico em sugestões verificáveis | `test_history_compares_equivalent_attempts_and_preserves_missing_values` verificou separação, referências e dados ausentes. | Validar ganhos em amostras reais e implementar a calibração da MEL-02.1. |
+| <a id="mel-03"></a>[`MEL-03`](detalhes-das-melhorias.md#mel-03) | **Parcial** | Operar o EvoHarness Web com acesso remoto autenticado | Backend único, painel, contas e execução local. 41 testes Web aprovados, incluindo Chrome e Brave. Login via Tailscale confirmado. | Concluir operações remotas do [aceite T017](../specs/004-evoharness-web/tasks.md). |
+| <a id="mel-39"></a>[`MEL-39`](detalhes-das-melhorias.md#mel-39) | **Parcial** | P1 · Tornar a Web clara e fácil de usar no celular | Estado e próxima ação no topo, evento da tentativa e controles de toque em 320, 360 e 390 pixels. 45 testes da Web passaram. | Confirmar os fluxos em celular real, incluindo o teclado virtual. |
+
+## Propostas
+
+| Melhoria | Estado | Objetivo | O que já funciona | O que falta |
+| --- | --- | --- | --- | --- |
+| <a id="mel-42"></a>[`MEL-42`](detalhes-das-melhorias.md#mel-42) | **Proposta** | P1 · Distinguir mudança de asserção de repetição real | A MEL-41 reavalia a origem. Um novo teste demonstra interrupção prematura. | Comparar evidência estável por caso e validar os limites. |
+| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Proposta** | P1 · Controlar tempo ativo por tarefa | O diário registra a duração das chamadas. | Simular limites, orientar na CLI e permitir pausa recuperável. |
+| <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P2 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |
+| <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
+| <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
+| <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
+| <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Proposta** | Configurar pausa entre tarefas em lote | — | Permitir definir o intervalo entre tarefas. |
+| <a id="mel-10"></a>[`MEL-10`](detalhes-das-melhorias.md#mel-10) | **Proposta** | Verificar segurança durante implementação e aceite | — | Integrar verificações de segurança ao fluxo de aceite. |
+| <a id="mel-12"></a>[`MEL-12`](detalhes-das-melhorias.md#mel-12) | **Proposta** | Exibir as alterações feitas na migração da configuração | Migração do YAML. | Mostrar as diferenças. |
+
+## A avaliar
+
+<a id="mel-17"></a>[`MEL-17`](detalhes-das-melhorias.md#mel-17) · **Avaliar decomposição semântica pelo agente**. Comparar com o fluxo atual.
+
 ## Escopo e atualização
 
 Desde 27/12/2026, o [plano de estabilização da 1.0](estabilizacao-1.0.md) orienta a triagem. O escopo funcional fica congelado na versão `0.42.0`. Registrar uma ocorrência não cria automaticamente uma entrega. A [matriz da primeira rodada](matriz-estabilizacao.md) concentra a evidência de regressão, a MEL-13 e a análise de retomada da MEL-23.
@@ -64,4 +79,4 @@ A 1.0 é exclusiva da CLI, do núcleo e dos adaptadores. A entrega Web tem valid
 
 Ao criar ou alterar um MEL, revise também os itens relacionados. Atualize nos dois sentidos as dependências, os dados compartilhados e os critérios de conclusão que a mudança afetar. Identifique o que é pré-requisito e o que é integração posterior.
 
-Quando todos os critérios de conclusão de uma melhoria forem atendidos e validados, atualize seu estado na tabela para **Implementada** no mesmo conjunto de alterações. Registre a evidência de validação na descrição do item. Para entregas parciais, indique o que foi implementado e o que ainda falta.
+Quando todos os critérios de conclusão de uma melhoria forem atendidos e validados, mova a linha para [Implementadas](#implementadas) e atualize o estado para **Implementada** no mesmo conjunto de alterações. Registre a evidência de validação na descrição do item. Para entregas parciais, indique o que foi implementado e o que ainda falta.
