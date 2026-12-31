@@ -48,3 +48,16 @@ def test_cli_preview(tmp_path, monkeypatch, capsys):
     assert harness.main(["capabilities", "--json", "--preview-options", "task", "--repo", str(tmp_path)]) == 0
     assert json.loads(capsys.readouterr().out)["preview"]["flags"] == ["--timeout","30","--extend-timeout","0"]
     assert not list(tmp_path.iterdir())
+
+
+def test_advice_requires_consistent_evidence():
+    from core.run_options import recommend
+    event = dict(task="T01", phase="implementation", kind="agent", status="timeout", timeout=180)
+    ok = dict(event, status="ok")
+    assert recommend([], "T01", 180)["reason"] == "insufficient"
+    assert recommend([[event, event]], "T01", 180)["reason"] == "insufficient"
+    assert recommend([[event], [ok]], "T01", 180)["reason"] == "mixed"
+    assert recommend([[event], [event]], "T02", 180)["reason"] == "insufficient"
+    assert recommend([[event], [event]], "T01", 200)["reason"] == "insufficient"
+    advice = recommend([[event], [event]], "T01", 180)
+    assert advice["extra"] == 45 and advice["phase"] == "implementation"

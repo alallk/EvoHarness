@@ -312,3 +312,33 @@ def test_journal_mobile(dashboard):
     page.evaluate("refresh()")
     page.locator("#modal").wait_for(state="hidden", timeout=5000)
     assert not page.locator("#content pre").count()
+
+
+def test_suggestion_requires_new_preview(dashboard):
+    page, run = dashboard
+    calls = []
+
+    def route(req):
+        options = req.request.post_data_json["options"]
+        calls.append(options)
+        plan = dict(tasks=["T014"], kind="task", source="demo", command=["run"], items=[],
+                    options=[dict(flag="--extend-timeout", key="extend", value=options.get("extend", 0),
+                                  minimum=0, sent=bool(options), origin="explicit" if options else "default")])
+        if not options:
+            plan["advice"] = dict(reason="timeout", task="T014", extra=45, limit=180,
+                                  runs=["abc", "def"], inherited=True, value=45)
+        req.fulfill(json=plan)
+
+    page.route("**/v1/preview", route)
+    page.tap("#details .primary")
+    page.get_by_text("Manter configuração", exact=True).click()
+    assert calls == [{}] and page.locator("[name=extend]").input_value() == "0"
+    page.tap("#cancel")
+    page.tap("#details .primary")
+    page.get_by_text("Usar sugestão na prévia", exact=True).click()
+    page.get_by_text("Desfazer escolha", exact=True).wait_for()
+    assert calls[-1] == {"extend": 45}
+    assert page.locator("#modal").is_visible()
+    page.fill("[name=extend]", "17")
+    assert page.is_disabled("#accept")
+    page.tap("#cancel")

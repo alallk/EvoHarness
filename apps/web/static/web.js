@@ -254,6 +254,29 @@ async function preview(p,source,options={}){
     }));
     panel.append(group);
   }
+  if(plan.advice){
+    const a=plan.advice;
+    const proposal=el("section",undefined,"proposal");
+    proposal.append(el("strong",t("Recomendação para esta execução","Recommendation for this run")));
+    if(a.reason==="timeout"){
+      proposal.append(el("p",t("Na implementação de ","During implementation of ")+a.task+
+        t(", as duas últimas execuções atingiram o limite de ",", the last two runs reached the limit of ")+a.limit+" s ("+a.runs.join(", ")+")."),
+        el("p","--extend-timeout "+a.value+t(" aumenta o limite em "," increases the limit by ")+a.extra+
+          t(" s (25% arredondados para cima). O agente poderá levar até "," s (25% rounded up). The agent may take up to ")+(a.limit+a.extra)+" s."+
+          (a.inherited?t(" A validação herdará esse limite."," Validation inherits this limit."):"")),
+        el("small",t("Manter o limite evita ampliar a espera em caso de travamento.","Keep the limit to avoid longer waits if the agent stalls.")),
+        btn(t("Usar sugestão na prévia","Preview suggestion"),()=>preview(p,source,{...changes,extend:a.value})),
+        btn(t("Manter configuração","Keep settings"),()=>proposal.remove()));
+    }else{
+      const reasons={mixed:t("As evidências divergem.","Evidence is inconsistent."),
+        insufficient:t("Faltam duas execuções comparáveis.","Two comparable runs are required."),
+        no_timeout:t("Não houve tempo excedido nas chamadas comparáveis.","Comparable calls did not time out.")};
+      proposal.append(el("p",reasons[a.reason]+t(" Mantenha os valores atuais. Confira a origem de cada opção abaixo."," Keep current settings. Check the source of each option below.")));
+    }
+    panel.addEventListener("input",()=>proposal.remove());
+    panel.addEventListener("change",()=>proposal.remove());
+    card.append(proposal);
+  }
   if(panel.childElementCount)card.append(el("h3",t("Opções desta execução","Run options")),panel);
   card.append(warning,revise);
   $("accept").disabled=false;

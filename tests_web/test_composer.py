@@ -28,3 +28,26 @@ def test_reactivate_saved_batch(app):
     post(client, "profile", **values, confirm=True)
     with connect(app) as db:
         assert not db.execute("SELECT name FROM inactive_options").fetchone()
+
+
+def test_advice_is_optional(app, tmp_path, monkeypatch):
+    from apps.web.server import connect
+    from core import command_log as log
+    monkeypatch.setattr(log, "HOME", tmp_path / "private")
+    client = login(app)
+    root = tmp_path / "ana"
+    def preview(**options):
+        return post(client, "preview", project="ana", source="demo", options=options).json
+    assert preview()["advice"]["reason"] == "insufficient"
+    for i in range(2):
+        with log.session(root) as run, connect(app) as db:
+            db.execute("INSERT INTO runs(id,owner,project,source,started,ended,status) VALUES(?,?,?,?,?,?,?)",
+                       (run, "ana", "ana", "demo", i, i+1, "failed"))
+            log.stage("T01", "implementation", 1)
+            log.finish(log.begin("agent", "private", root, timeout=180), 124)
+    plan = preview()
+    assert plan["advice"]["value"] == 45 and "--extend-timeout" not in plan["command"]
+    assert "private" not in str(plan)
+    assert "--extend-timeout" in preview(extend=45)["command"]
+    assert "advice" not in preview(extend=0)
+    assert "--extend-timeout" not in preview()["command"]

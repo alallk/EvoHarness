@@ -163,3 +163,5 @@ Na tela estreita, toque no nome do projeto ou use o seletor **Projeto** quando h
 Em **Execuções**, abra **Comandos e resultados** para [consultar uma chamada e comparar tentativas](../../docs/diario-de-comandos.md).
 
 Em **Iniciar execução**, ajuste as [opções desta execução](../../docs/compositor.md). Use **Atualizar prévia** e confira **Detalhes da CLI** antes de confirmar.
+
+Em **Recomendação para esta execução**, confira a justificativa. **Usar sugestão na prévia** recalcula a configuração e ainda exige confirmar o início. **Manter configuração** descarta a proposta.

@@ -5,3 +5,24 @@ Execute `evoharness capabilities --json --run-options` em qualquer pasta para co
 No PowerShell, na raiz do projeto, execute `'{"timeout":300,"extend":0}' | evoharness capabilities --json --preview-options task`. A CLI mostra os argumentos opcionais e valores sem gravar. A escolha explícita prevalece sobre perfil Web, projeto e padrão. O lote do perfil só vale para Spec Kit. Se a CLI do backend perder suporte ao lote, o valor é preservado e exige confirmação no perfil após o suporte voltar. A retomada conserva o estado original. A validação herda o tempo do agente mais a extensão se não tiver limite próprio.
 
 Na Web, confira **Opções desta execução** antes de iniciar. Cada campo mostra valor, efeito, origem e se será enviado. Ajustar um campo bloqueia a confirmação até **Atualizar prévia**. Use **Desfazer escolha** para recuperar o valor herdado. Cancelar descarta a revisão. Os dados do perfil não mudam. O comando filtrado aparece em **Detalhes da CLI**.
+
+## Como o EvoHarness recomenda o tempo
+
+Na prévia Web, o backend compara as duas últimas execuções encerradas da mesma conta, projeto e fonte. Considera a primeira tarefa selecionada, a fase de implementação e o mesmo limite efetivo. Uma troca de modelo ou revisão do projeto pode alterar o tempo necessário. Confira as execuções indicadas antes de decidir.
+
+Se todas as chamadas comparáveis nas duas execuções atingiram o limite, a Web sugere somar à extensão 25% do limite atual, arredondando para cima. Essa margem é uma heurística inicial. Ela aumenta a espera possível e pode ampliar o limite herdado da validação. O operador pode manter o valor atual, revisar a proposta ou editar os segundos. Nenhuma escolha é gravada no perfil.
+
+Sem dados suficientes, com resultados divergentes ou sem tempo excedido, a orientação é manter a configuração. Uma extensão explícita, inclusive zero, prevalece. A retomada não oferece ajuste.
+
+```mermaid
+flowchart TD
+  A[Selecionar fonte] --> B[Resolver opções e validar]
+  B --> C[Exibir prévia e evidência disponível]
+  C -->|Editar ou aceitar sugestão| B
+  C -->|Confirmar| D{Prévia ainda válida?}
+  D -->|Sim| E[Iniciar execução]
+  D -->|Não| A
+  C -->|Cancelar| F[Descartar sem executar]
+```
+
+A recomendação usa somente o histórico autorizado da Web. O backend não consulta modelos nem altera automaticamente o comando.

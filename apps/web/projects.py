@@ -276,6 +276,7 @@ def project_action(app, action, row):
         if not isinstance(choices, dict):
             abort(400)
         _, stamp, plan = source_plan(app, row, source, choices, token)
+        suggest(row, plan, choices)
         g.db.execute("DELETE FROM previews WHERE expires<?", (time.time(),))
         g.db.execute(
             "INSERT INTO previews VALUES(?,?,?,?,?,?)",
@@ -452,3 +453,28 @@ def learning(root):
             if k in evidence or model.is_approved(k)
         ]
     }
+
+
+def suggest(row, plan, choices):
+    from core.command_log import read
+    from core.run_options import recommend
+
+    controls = {r["key"]: r for r in plan["options"] if not r["inactive"]}
+    if "extend" in choices or not {"timeout", "extend"} <= controls.keys():
+        return
+    extra = controls["extend"]["value"]
+    limit = controls["timeout"]["value"] + extra
+    recent = g.db.execute(
+        "SELECT id FROM runs WHERE owner=? AND project=? AND source=? AND ended IS NOT NULL "
+        "ORDER BY started DESC LIMIT 2", (g.actor, row["id"], plan["source"])
+    ).fetchall()
+    task = plan["tasks"][0]
+    try:
+        histories = [read(Path(row["path"]), r["id"]) for r in recent]
+        advice = recommend(histories, task, limit)
+    except (OSError, ValueError, KeyError, TypeError):
+        advice = {"reason": "insufficient"}
+    if advice["reason"] == "timeout":
+        advice.update(value=extra + advice["extra"], task=task, limit=limit,
+                      runs=[r["id"][:8] for r in recent], inherited=controls.get("validation", {}).get("origin") == "default")
+    plan["advice"] = advice

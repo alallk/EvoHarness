@@ -94,3 +94,19 @@ def resolve(contract, source, project, profile, choices, inactive=()):
     if unknown:
         raise ValueError("Opção incompatível com a fonte ou a CLI.")
     return args, rows
+
+
+def recommend(histories, task, limit):
+    """Sugere margem de 25% somente com dois resultados comparáveis independentes."""
+    samples = []
+    for history in histories:
+        calls = [r for r in history if r["kind"] == "agent" and r["task"] == task
+                 and r.get("timeout") == limit and r["phase"] == "implementation"]
+        if not calls:
+            return {"reason": "insufficient"}
+        samples.append({r["status"] for r in calls})
+    if len(samples) != 2:
+        return {"reason": "insufficient"}
+    if all(result == {"timeout"} for result in samples):
+        return dict(reason="timeout", phase="implementation", extra=(limit + 3) // 4)
+    return {"reason": "mixed" if any("timeout" in result for result in samples) else "no_timeout"}
