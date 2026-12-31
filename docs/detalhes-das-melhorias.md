@@ -488,15 +488,15 @@ A MEL-11 estende esse fluxo para tarefas cujos critérios ainda exigem mais de u
 
 ## MEL-11 · Decompor tarefas e avaliar um protocolo compacto para modelos pequenos
 
-**30/12/2026 · Parcial.** Use `evoharness run --prompt-format compact` com a fonte escolhida para reduzir o texto fixo das etapas de execução. O padrão `standard` preserva o formato anterior. Templates personalizados permanecem intactos. `test_compact_preserves_contract_and_custom_template` conferiu os critérios e uma medição local da mesma tarefa passou de 2.004 para 1.662 caracteres.
+**31/12/2026 · Implementada.** Use `evoharness run --prompt-format compact` com a fonte escolhida para reduzir o texto fixo das etapas de execução. O padrão `standard` preserva o formato anterior. Templates personalizados permanecem intactos. `test_compact_preserves_contract_and_custom_template` conferiu os critérios e uma medição local da mesma tarefa passou de 2.004 para 1.662 caracteres.
 
-**Dependências e referências.** Planejamento no TDD isolado e retomada cobertos por `tests/test_decomposition.py` e `test_planned_units_preserve_source_and_require_all_acceptances`. Faltam comparar formatos, custo e resultados com modelos locais. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto.
+**Dependências e referências.** Planejamento no TDD isolado e retomada cobertos por `tests/test_decomposition.py` e `test_planned_units_preserve_source_and_require_all_acceptances`. A [comparação local](plano-de-validacao-modelos-locais.md#mel-11--formatos-de-prompt) mediu tokens, tempo, erros e aprovação. O ganho depende da integração. MEL-01 e MEL-02 apoiam a medição e a comparação; MEL-04.1 complementa a seleção de contexto.
 
 **Objetivo.** Ajudar modelos pequenos a executar uma etapa simples por chamada, com contexto suficiente para implementar e verificar o comportamento pedido. A proposta investiga um protocolo próprio com semântica independente do modelo e estratégias de serialização intercambiáveis.
 
 ### Decomposição
 
-**Implementado em 0.18.0.** O [planejamento por tarefa](fluxo-de-execucao.md#planejamento-de-cada-tarefa) usa referências numéricas ao texto, mantém o contrato de origem e revalida o conjunto. A comparação entre protocolos e a análise de dependências semânticas continuam pendentes.
+**Implementado em 0.18.0.** O [planejamento por tarefa](fluxo-de-execucao.md#planejamento-de-cada-tarefa) usa referências numéricas ao texto, mantém o contrato de origem e revalida o conjunto. A comparação entre `standard` e `compact` foi concluída. Outras serializações são propostas. A análise de dependências semânticas permanece na MEL-17.
 
 - Partir da tarefa, dos critérios, das restrições e dos aceites já disponíveis. Quando um critério exigir várias ações, dividi-lo em etapas pequenas com objetivo observável, escopo de alteração, dependências e verificação própria.
 - Reaproveitar critérios e testes existentes e manter o vínculo entre cada etapa e seu requisito de origem. Antes de avançar, o EvoHarness valida a resposta e executa a verificação da etapa. A aprovação da tarefa original exige que todos os critérios obrigatórios continuem satisfeitos na validação final.
@@ -551,7 +551,7 @@ Evitar abreviações complexas, símbolos arbitrários e Base64 como forma de co
 
 - Demonstrar a decomposição de uma tarefa com vários critérios, com verificação por etapa e validação final da tarefa inteira.
 - Comparar o fluxo atual com pelo menos uma representação candidata, usando os mesmos requisitos, commit base, testes, modelo e ambiente. Registrar tokens por tarefa aprovada, taxa de aprovação, chamadas, tempo e falhas de interpretação do formato.
-- Já implementado como apoio à comparação: [benchmark reproduzível de prompts](benchmark-de-prompts.md), com aceites independentes e histórico JSONL. A coleta de tokens e a comparação de representações seguem pendentes.
+- Já implementado como apoio à comparação: [benchmark reproduzível de prompts](benchmark-de-prompts.md), com aceites independentes e histórico JSONL. A [evidência de 31/12](evidencias/mel-11-2026-12-31.json) registra os tokens retornados pelo Qwen para os dois formatos.
 - Demonstrar que os campos necessários aos aceites permanecem disponíveis em cada formato candidato. Usar os resultados para decidir quais formatos oferecer por modelo.
 
 [Diagrama do fluxo proposto](fluxo-de-execucao.md#proposta-de-decomposição-e-protocolo-compacto)

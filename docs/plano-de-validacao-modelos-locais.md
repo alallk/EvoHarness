@@ -199,3 +199,38 @@ O primeiro ensaio usou 95,823 s e 173,575 s de agente. O segundo usou 164,653 s 
 | 15 | `BlastWave` |
 
 **Decisão.** O planejamento se recuperou nos dois ensaios reais. A interrupção por `PLANNING_CYCLE` foi comprovada separadamente com [respostas simuladas](cobertura-cli.md#mel-22). A amostra não identifica a causa exata da falha original nem permite prever o resultado de outras tarefas. O ensaio terminou antes da criação de testes e da implementação. O repositório original e a cópia mantiveram o commit base, a árvore limpa e o arquivo de tarefas intacto. A T009 continua pendente.
+
+## 31/12/2026 · Comparação das MEL-11 e MEL-19
+
+A hipótese da MEL-11 é que `compact` reduza tokens por tarefa aprovada sem reduzir a aprovação. A hipótese da MEL-19 é que `--progressive-recovery` recupere mais tarefas, ou empate em aprovações com menor consumo por recuperação. Em cada par, manter a base Git, o aceite, o modelo, a temperatura, o orçamento de chamadas e a tarefa. Contabilizar falhas no custo total. Três pares simples por melhoria permitem decidir sobre essa amostra. Uma mudança de padrão exigiria replicação em tarefas mais variadas.
+
+O piloto combinou duas instruções incompatíveis. O adaptador de experimento pediu o conteúdo do arquivo, mas o EvoHarness pediu um envelope de conclusão. A rodada comparável usa o envelope com o conteúdo serializado em `resumo_alteracao`. O adaptador só grava dados JSON em `settings.json` no projeto descartável. Nenhum código produzido pelo modelo é executado. A rodada avalia a implementação com aceite pronto e não mede a criação de testes pelo agente.
+
+### Protocolo e limites
+
+A CLI instalada foi a `1.21.1` no commit `a1696ef`, em Windows. O servidor local PolyStrata carregou `qwen3.6-35b-a3b-ud-q6_k_xl` com contexto de 8.192 tokens. Cada chamada usou temperatura zero, até 180 tokens de saída e raciocínio estendido desativado na requisição. Os tokens vêm de `usage` do provedor. Os tempos incluem preparação e validação pela CLI. Os ensaios ocorreram durante outras verificações locais. Não há medição de energia ou preço monetário.
+
+Cada tarefa começou em uma cópia limpa do mesmo commit dentro do par. A ordem dos formatos foi invertida no segundo par. A CLI usou `run --isolated --non-interactive --no-decompose --task` com teste de aceite Python pronto. O teste compara todo o JSON gravado, inclusive tipos e ausência de chaves extras. As tarefas foram estas.
+
+| Tarefa | Requisito |
+|---|---|
+| `limits` | Três retentativas, 2,5 segundos convertidos para milissegundos e ativação booleana |
+| `order` | Remover duplicatas em uma lista de regiões preservando a ordem e desativar o recurso |
+| `nested` | Objeto aninhado com divisão, potências de dois e versão como texto |
+
+Cada rodada contém três pares por melhoria. O piloto incompatível fica fora das métricas comparativas. Na rodada `paired`, o agente precisa serializar o arquivo no resumo. Na rodada `tool`, o modelo é obrigado a usar a ferramenta de teste `write_settings`, que recebe uma string JSON, grava apenas o arquivo autorizado e devolve o envelope ao EvoHarness. Essa rodada separa capacidade de edição de construção do envelope. Os resultados das integrações são apresentados separadamente.
+
+Na MEL-11, cada tarefa tem uma chamada ao Qwen. A prova da decomposição em etapas é separada e usa o teste `test_planned_units_preserve_source_and_require_all_acceptances`, com agente determinístico. Na MEL-19, a primeira tarefa recebe uma falha de aceite injetada, a segunda recebe duas e a terceira recebe três antes da única chamada real ao Qwen. Isso exercita `diagnose`, `narrow` e `replan` com o mesmo histórico do controle e formato `standard`. As chamadas injetadas não usam tokens. O custo medido é o da recuperação controlada. A amostra não estima a frequência natural de falhas, nem o desempenho de sessões longas com OpenCode.
+
+### MEL-11 · Formatos de prompt
+
+Com edição por ferramenta, o formato compacto reduziu o consumo total de 3.182 para 3.017 tokens (5,2%) e preservou as três aprovações. O formato padrão continua recomendado para uso geral. A interação com um adaptador que exige JSON dentro de outro JSON não demonstrou a mesma confiabilidade.
+
+| Integração | Formato | Aprovação | Entrada | Saída | Tokens por aprovação | Tempo total | Erros de formato do arquivo |
+|---|---|---:|---:|---:|---:|---:|---:|
+| Resumo | Padrão | 1/3 | 2.458 | 305 | 2.763 | 34,73 s | 2 |
+| Resumo | Compacto | 0/3 | 2.291 | 326 | Indefinido | 32,77 s | 3 |
+| Ferramenta | Padrão | 3/3 | 3.064 | 118 | 1.060,7 | 32,94 s | 0 |
+| Ferramenta | Compacto | 3/3 | 2.884 | 133 | 1.005,7 | 31,92 s | 0 |
+
+Cada linha soma três chamadas reais. O teste de contrato do prompt confirmou a preservação dos critérios e restrições. A validação separada da decomposição e os testes de memória passaram na seleção de 75 testes da CLI. Consulte os [registros individuais com o piloto separado](evidencias/mel-11-2026-12-31.json).

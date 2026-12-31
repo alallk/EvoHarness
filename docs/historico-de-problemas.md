@@ -552,3 +552,7 @@ Na primeira rodada do teste por IP, a preparação do banco passou o IP como ori
 ## 31/12/2026 · Encerramento normal da Web pelo usuário
 
 O usuário confirmou que encerrou normalmente a Web na porta `8080`. Isso explica a recusa de conexão às 10h13. Registro esclarecido, sem falha do serviço ou investigação pendente. A instalação principal permaneceu na versão `1.17.0`. A MEL-38 foi validada em instalação separada. O serviço original não foi reiniciado.
+
+## 31/12/2026 · Contrato incompatível no piloto das MEL-11 e MEL-19
+
+O adaptador temporário solicitou o JSON do arquivo enquanto o prompt da CLI exigia o envelope de conclusão. Na primeira tarefa, o Qwen entregou o envelope e o aceite recusou o arquivo, que continha metadados em vez das configurações. A falha pertence ao desenho do piloto. O consumo desse piloto fica separado da comparação com contrato corrigido. Consulte o [plano de validação](plano-de-validacao-modelos-locais.md).
