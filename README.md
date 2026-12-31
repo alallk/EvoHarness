@@ -560,3 +560,5 @@ Use `evoharness audit --history` no projeto para comparar variantes de recupera�
 Na Web, abra **Detalhes da CLI** antes de iniciar. Revise as opções por execução no [guia da Web](specs/004-evoharness-web/quickstart.md).
 
 Em `--isolated`, se a suíte falhar após o aceite, consulte o [diagnóstico da suíte](docs/fluxo-de-execucao.md#diagnóstico-da-suíte) antes de pedir outra alteração ao agente. O EvoHarness tenta revalidar automaticamente uma vez na implementação quando a base reproduz a falha ou o runner informa falha de ambiente. Quando o EvoHarness indicar validação pendente, corrija a causa e use `evoharness run --resume ID` para repetir os testes sem chamar o agente.
+
+Na Web, acompanhe a chamada atual, a última tentativa e as falhas recorrentes no [painel de execução](specs/004-evoharness-web/quickstart.md#acompanhar-a-execução).

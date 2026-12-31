@@ -940,3 +940,9 @@ P1 após a MEL-34. A T015 repetiu 22 vezes uma falha da suíte independente da a
 | MEL-36.3 | MEL-36.2 | Reter a árvore com aceite aprovado quando a base reproduzir a falha. **Implementada.** O projeto temporário passou de quatro chamadas para uma. O diário reteve a árvore aprovada no aceite e a branch de origem ficou intacta. |
 | MEL-36.4 | MEL-36.3 | Revalidar sem chamar o agente e exigir todos os critérios. **Implementada.** Duas retomadas no repositório temporário mantiveram uma única chamada ao agente e o mesmo checkpoint. A integração ocorreu após a recuperação do serviço simulado. |
 | MEL-36.5 | MEL-36.4 | Limitar tentativas sem progresso e verificar nova execução isolada. **Implementada.** Os testes confirmaram recuperação automática sem segunda chamada, bloqueio antes da edição quando a base já falha e limite de três repetições idênticas. Passaram 162 casos direcionados da CLI. |
+
+<a id="mel-37"></a>
+
+## MEL-37 · Acompanhar a execução na Web
+
+**P1 · Implementada após a MEL-36 em 31/12/2026.** A instalação anterior mostrava pouca informação durante a execução. O painel mostra a atividade atual, a última tentativa concluída e o resultado dos aceites separado da regressão. O histórico antigo exige um único diário compatível. A consulta de leitura recuperou as 28 tentativas da T015. A suíte Web passou em 39 testes, incluindo resumo em tela estreita, isolamento de contas e recusa de diários ambíguos. Consulte o [guia do painel](../specs/004-evoharness-web/quickstart.md#acompanhar-a-execução).

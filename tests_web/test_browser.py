@@ -309,6 +309,9 @@ def test_speckit_confirmation_in_browser(tmp_path):
             assert not starts and spec.read_text(encoding="utf8") == text
             for _ in range(2):
                 page.reload()
+                page.wait_for_selector(".run-summary")
+                assert "Implementação" in page.inner_text(".run-summary")
+                assert "1/3" in page.inner_text(".run-summary")
                 page.get_by_text("Eventos (2)", exact=False).first.click()
                 assert page.locator("#details ol li").count() == 2
                 page.locator("#details details select").select_option("implementation")
@@ -393,6 +396,11 @@ def test_notification_opens_question_and_survives_reload(tmp_path):
             page.fill("[name=password]", pwd)
             page.click("#login button")
             page.wait_for_selector("#source")
+            page.wait_for_selector(".run-summary")
+            assert "beta" in page.inner_text("#details")
+            page.get_by_role("button", name="alpha", exact=True).click()
+            page.get_by_text("Acompanhar execução", exact=False).click()
+            assert "beta" in page.inner_text("#details")
             q = channel.publish(
                 "T014", "implementation", 1, "Qual formato?", "<b>Contexto</b>", "task"
             )

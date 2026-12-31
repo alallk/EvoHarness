@@ -249,19 +249,74 @@ function openQuestion(run,q){
   input.focus();
 }
 const filters=new Map();
+function phaseName(key){
+  return ({planning:t("Planejamento","Planning"),test_first:t("Criação do aceite","Test authoring"),
+    implementation:t("Implementação","Implementation"),revalidation:t("Revalidação","Revalidation"),
+    acceptance_investigation:t("Investigação do aceite","Acceptance investigation")})[key]||key;
+}
+function outcome(key){
+  return ({passed:t("Aprovada","Passed"),verify_suite:t("Falha na suíte de regressão","Regression suite failed"),
+    acceptance:t("Falha no teste de aceite","Acceptance failed"),agent_timeout:t("Tempo do agente esgotado","Agent timed out"),
+    validation_timeout:t("Tempo de validação esgotado","Validation timed out"),agent_scope:t("Alteração fora do escopo","Out of scope"),
+    agent_format:t("Resposta inválida","Invalid response"),fast_check:t("Verificação rápida falhou","Fast check failed"),
+    agent:t("Erro do agente","Agent error"),failed:t("Falhou","Failed")})[key]||key;
+}
+function duration(seconds){
+  const n=Math.max(0,Math.round(seconds));
+  return [n>=3600?Math.floor(n/3600)+" h":"",n>=60?Math.floor(n/60)%60+" min":"",n%60+" s"].filter(Boolean).join(" ");
+}
+function eventText(e){
+  return [e.task,phaseName(e.phase),e.attempt?t("Tentativa ","Attempt ")+e.attempt+(e.limit?"/"+e.limit:""):null,
+    e.seconds==null?null:duration(e.seconds),outcome(e.result),e.criteria?t("Aceites ","Acceptance checks ")+e.accepted+"/"+e.criteria:"",
+    e.timeout&&e.result!=="agent_timeout"?t("Agente excedeu o tempo","Agent timed out"):""].filter(Boolean).join(" · ");
+}
+function runSummary(r){
+  const panel=el("section",undefined,"run-summary"),a=r.activity||{},events=r.events||[],last=events.at(-1);
+  const live=["running","stopping"].includes(r.status);
+  const stages={running_agent:t("Agente em execução","Agent running"),recording_evidence:t("Registrando resultado","Recording result"),
+    waiting_for_answer:t("Aguardando decisão","Waiting for decision"),validating:t("Validando","Validating"),
+    validating_checkout:t("Validando arquivos da candidata","Checking candidate files"),committing:t("Criando commit","Committing"),
+    integrating:t("Integrando","Integrating"),revalidating:t("Revalidando","Revalidating"),creating_worktree:t("Preparando cópia isolada","Preparing worktree")};
+  const elapsed=duration((r.ended||Date.now()/1000)-r.started);
+  panel.append(el("strong",[r.task,phaseName(r.phase),live?(stages[a.transition]||t("Aguardando atualização","Awaiting update")):""].filter(Boolean).join(" · ")||t("Execução","Run")));
+  const metrics=el("div",undefined,"run-metrics");
+  function metric(name,value){
+    const cell=el("div");cell.append(el("span",name),el("b",String(value)));metrics.append(cell);
+  }
+  metric(t("Duração","Duration"),elapsed);
+  metric(t("Tentativas concluídas","Completed attempts"),a.completed??(live?events.length:r.attempt??events.length));
+  if(live&&a.transition==="running_agent"&&r.attempt)metric(t("Chamada atual","Current call"),r.attempt);
+  if(a.timeout)metric(t("Limite por chamada","Per-call limit"),duration(a.timeout));
+  panel.append(metrics);
+  if(a.updated)panel.append(el("p",t("Última atualização do diário · ","Latest journal update · ")+new Date(a.updated*1000).toLocaleString()));
+  if(last){
+    panel.append(el("h4",t("Última tentativa concluída","Last completed attempt")),el("p",eventText(last),last.result==="passed"?"good":"run-warning"));
+    const repeated=events.filter(e=>e.result===last.result&&e.task===last.task).length;
+    if(last.result!=="passed"&&repeated>1)panel.append(el("p",repeated+t(" ocorrências desse resultado na tarefa entre os eventos exibidos."," occurrences of this result for the task in the displayed events.")));
+    const advice={
+      BASELINE_FAILURE:t("A mesma falha ocorreu na base Git. Confira o ambiente e execute a suíte na base.","The base also failed. Check the environment and run the suite on the base."),
+      ENVIRONMENT_FAILURE:t("O executor indicou falha de ambiente. Verifique as dependências do servidor.","Environment failure reported. Check server dependencies."),
+      SUITE_NO_PROGRESS:t("A mesma árvore falhou três vezes. Revise a candidata preservada.","The same tree failed three times. Review the preserved candidate."),
+      CANDIDATE_ONLY:t("A base passou. Compare as alterações da candidata.","The base passed. Compare the candidate changes.")
+    };
+    const hint=advice[last.origin]||(last.result==="verify_suite"?t("Confira os testes de regressão no servidor. O aceite da tarefa e a suíte têm resultados independentes.","Check regression tests on the server. Acceptance and suite results are independent."):"");
+    if(hint)panel.append(el("p",hint));
+    if(a.recovered)panel.append(el("small",t("Histórico reconstruído pelo horário, tarefa e número de tentativas.","History matched by time, task and attempt count.")));
+  }else panel.append(el("p",live?t("A primeira tentativa ainda não tem resultado registrado.","No completed attempt recorded yet."):t("Sem eventos detalhados disponíveis para esta execução.","Detailed events unavailable for this run.")));
+  return panel;
+}
 function timeline(r){
   const panel=el("details"),list=el("ol");
+  list.dataset.run=r.id;
   const events=r.events||[],chosen=filters.get(r.id);
   panel.open=chosen!==undefined;
   const elapsed=Math.max(0,Math.floor((r.ended||Date.now()/1000)-r.started));
-  panel.append(el("summary",t("Eventos","Events")+" ("+events.length+") · "+elapsed+" s"+(r.ended?" · "+new Date(r.ended*1000).toLocaleString():"")));
-  const phases=Object.fromEntries(events.map(e=>[e.phase,e.phase]));
+  panel.append(el("summary",t("Eventos","Events")+" ("+events.length+") · "+duration(elapsed)+(r.ended?" · "+new Date(r.ended*1000).toLocaleString():"")));
+  const phases=Object.fromEntries(events.map(e=>[e.phase,phaseName(e.phase)]));
   const [label,input]=field(t("Filtrar etapa","Filter phase"),{all:t("Todas","All"),...phases},chosen in phases?chosen:"all");
   function draw(){
-    list.replaceChildren(...events.filter(e=>input.value==="all"||input.value===e.phase).map(e=>
-      el("li",[e.at?new Date(e.at).toLocaleString():null,e.task,e.phase,
-        e.attempt?t("Tentativa ","Attempt ")+e.attempt+(e.limit?"/"+e.limit:""):null,
-        e.seconds==null?null:e.seconds+" s",e.result].filter(Boolean).join(" · "))));
+    list.replaceChildren(...events.filter(e=>input.value==="all"||input.value===e.phase).reverse().map(e=>
+      el("li",(e.at?new Date(e.at).toLocaleString()+" · ":"")+eventText(e))));
   }
   input.onchange=()=>{filters.set(r.id,input.value);draw()};
   panel.ontoggle=()=>{if(panel.isConnected){if(panel.open)filters.set(r.id,input.value);else filters.delete(r.id)}};
@@ -279,7 +334,9 @@ function showRuns(p){
   for(const r of runs){
     const line=el("div",undefined,"row"),bar=el("div",undefined,"bar");
     bar.append(el("strong",r.source+" · "+r.id.slice(0,8)),el("span",t(labels[r.status],r.status),"badge "+r.status));
-    line.append(bar,el("p",[new Date(r.started*1000).toLocaleString(),r.task,r.phase,r.attempt?t("Tentativas ","Attempts ")+r.attempt:""].filter(Boolean).join(" · ")));
+    const prominent=r===runs[0]||!r.ended;
+    line.append(bar,el("p",[new Date(r.started*1000).toLocaleString(),prominent?"":r.task,prominent?"":phaseName(r.phase)].filter(Boolean).join(" · ")));
+    if(prominent)line.append(runSummary(r));
     if(r.status==="running")bar.append(btn(t("Parar","Stop"),()=>confirmAction(p,t("Solicitar parada?","Request stop?"),r.id,"stop",{run:r.id}),"danger"));
     if(r.status==="unknown")line.append(el("p",t("Confira o processo no servidor antes de reconciliar.","Check the server process before reconciling." )+" "+r.id));
     const hints={
@@ -305,7 +362,8 @@ function showRuns(p){
   return history;
 }
 function render(){
-  const projects=data.projects,p=projects.find(x=>x.id===selected)||projects[0];
+  const projects=data.projects,active=data.runs.find(r=>!r.ended);
+  const p=projects.find(x=>x.id===selected)||projects.find(x=>x.id===active?.project)||projects[0];
   const prior=$("source")?.value;
   $("account").textContent=data.user;
   $("connection").textContent=(connected?t("CONECTADO","CONNECTED"):t("SEM CONEXÃO","OFFLINE"))+" · CLI "+data.cli.version+" · "+data.time;
@@ -314,7 +372,9 @@ function render(){
     btn(run.project+" · "+q.task+t(" · Aguardando decisão →"," · Decision needed →"),()=>openQuestion(run,q),"question-alert"))));
   $("questions").inert=!connected;
   $("list").replaceChildren(...projects.map(item=>btn(item.id,()=>{selected=item.id;render()},item===p?"selected":"")));
-  const box=$("details");box.replaceChildren();
+  const box=$("details");
+  const positions=new Map(Array.from(box.querySelectorAll("ol[data-run]"),list=>[list.dataset.run,list.scrollTop]));
+  box.replaceChildren();
   if(!p){
     box.append(el("h2",t("Nenhum projeto autorizado","No authorized project")),el("p",t("No servidor, autorize um projeto para esta conta com evoharness web grant.","On the server, authorize a project for this account with evoharness web grant.")));return;
   }
@@ -331,7 +391,13 @@ function render(){
   tools.append(btn(t("Perfil","Profile"),()=>settings(p)),btn(t("Idiomas","Languages"),()=>languages(p)),
     btn(t("Recuperação","Recovery"),()=>recovery(p)),btn(t("Aprendizado","Learning"),()=>learn(p)),btn(t("Diagnóstico","Diagnostics"),diagnostics),btn(t("Inicializar","Initialize"),()=>confirmAction(p,t("Inicializar projeto?","Initialize project?"),p.id+" · evoharness init","init",{})),
     btn(t("Remover","Remove"),()=>confirmAction(p,t("Remover projeto?","Remove project?"),t("O cadastro e o histórico web serão excluídos. O repositório será preservado.","Web registration and history will be deleted. Repository files are preserved."),"remove",{}),"danger"));
-  card.append(tools);box.append(card,showRuns(p));
+  card.append(tools);
+  if(active?.project===p.id)box.append(showRuns(p),card);
+  else box.append(card,showRuns(p));
+  if(active&&active.project!==p.id)box.prepend(btn(
+    active.project+" · "+t("Acompanhar execução →","View active run →"),
+    ()=>{selected=active.project;render()},"question-alert"));
+  for(const list of box.querySelectorAll("ol[data-run]"))list.scrollTop=positions.get(list.dataset.run)||0;
   box.inert=!connected;
 }
 let generation=0;

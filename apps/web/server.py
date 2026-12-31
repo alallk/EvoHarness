@@ -335,9 +335,11 @@ def create_app(database, origin, *, bind=None):
     def state():
         projects = []
         roots = {}
+        paths = {}
         for row in g.db.execute(
             "SELECT * FROM projects WHERE owner=? ORDER BY id", (g.actor,)
         ):
+            paths[row["id"]] = row["path"]
             roots[row["id"]] = questions.project_key(row["path"])
             projects.append(
                 {
@@ -362,23 +364,16 @@ def create_app(database, origin, *, bind=None):
             history = [
                 dict(
                     r,
-                    events=json.loads(
-                        (
-                            g.db.execute(
-                                "SELECT events FROM timelines WHERE run=?", (r["id"],)
-                            ).fetchone()
-                            or ["[]"]
-                        )[0]
-                    ),
                     questions=questions.pending(inbox, r["id"], roots[r["project"]])
                     if r["status"] in ("running", "unknown") and r["ended"] is None
                     else [],
                 )
                 for r in runs
             ]
-        from .runs import guidance
+        from .runs import guidance, history_details
 
         for run in history:
+            run.update(history_details(g.db, run, paths.pop(run["project"], None)))
             run["guidance"] = guidance(run)
         return jsonify(
             backend=package_version(),

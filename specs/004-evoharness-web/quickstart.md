@@ -124,3 +124,9 @@ Em **Detalhes da CLI**, confira o comando com identificadores no lugar de caminh
 Em **Execuções**, abra **Eventos** e filtre por etapa. A Web mostra o tempo total e até 100 tentativas com horário, duração e limite quando registrados. A primeira abertura de uma base anterior cria uma cópia ao lado dela antes de adicionar a tabela de eventos. Proteja essa cópia como a base original.
 
 Se o Git bloquear o início, revise `git status` no projeto. Se a execução falhar, confira a última tentativa e use **Ver último diário**. Compare tarefa e horários antes de concluir que o trabalho foi preservado. O diário mais recente pode pertencer a outra execução. A Web exige uma fonte de retomada cadastrada e valida o estado antes de confirmar. A CLI decide se pode retomar.
+
+## Acompanhar a execução
+
+Abra o projeto ativo para ver a etapa, o horário do último registro, a duração e o limite por chamada quando disponível. O resumo separa os aceites aprovados do resultado da suíte. Abra **Eventos** para filtrar por etapa, em ordem do mais recente ao mais antigo. O total de ocorrências conta resultados do mesmo tipo na tarefa e não confirma que todas as causas são iguais.
+
+Para a execução mais recente de cada projeto sem eventos armazenados, a Web procura um único diário modificado no intervalo da execução. A tarefa e a quantidade de tentativas precisam coincidir. A Web identifica a reconstrução na tela. Se houver ambiguidade, permanece apenas o resumo. O painel mostra evidência estruturada e omite saídas brutas.

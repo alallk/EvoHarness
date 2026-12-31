@@ -194,3 +194,51 @@ def test_legacy_preview_requires_new_review(app):
         post(client, "start", project="ana", preview=token, confirm=True).status_code
         == 409
     )
+
+
+def test_old_run_recovers_verified_history(app, tmp_path):
+    import json
+
+    from apps.web.server import connect
+
+    folder = tmp_path / "ana" / ".harness" / "state"
+    folder.mkdir(parents=True)
+    now = time.time()
+    item = {
+        "phase": "implementation",
+        "stage_failed": "verify_suite",
+        "suite_origin": "BASELINE_FAILURE",
+        "agent_exit_code": 124,
+        "criteria_results": [{"status": "PASSED", "output": "SECRET"}],
+        "agent_called": True,
+    }
+    log = {
+        "phase": "implementation",
+        "task": {"id": "T015"},
+        "transition": "interrupted",
+        "config": {"timeout_sec": 660},
+        "attempts": [item, item],
+    }
+    journal = folder / "x.json"
+    journal.write_text(json.dumps(log))
+    other = folder / "y.json"
+    other.write_text(json.dumps(log))
+    with connect(app) as db:
+        db.execute(
+            "INSERT INTO runs(id,owner,project,source,status,started,ended,task,attempt) VALUES ('old','ana','ana','demo','interrupted',?,?, 'T015',2)",
+            (now - 8, now + 1),
+        )
+    a = login(app)
+    assert state(a).json["runs"][0]["events"] == []
+    other.unlink()
+    run = state(a).json["runs"][0]
+    assert run["activity"]["recovered"] and run["activity"]["timeout"] == 660
+    assert len(run["events"]) == 2
+    event = run["events"][-1]
+    assert (
+        event["origin"] == "BASELINE_FAILURE"
+        and event["accepted"] == 1
+        and event["timeout"]
+    )
+    assert "SECRET" not in str(run)
+    assert state(login(app, "leo")).json["runs"] == []

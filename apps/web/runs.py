@@ -47,22 +47,50 @@ def interrupt(process):
     (Path(process.control.name) / "stop").touch()
 
 
-def evidence(root, started):
+def evidence(root, started, ended=None):
     folder = authorize_path(root, ".harness/state")
     files = [
         p
         for p in folder.glob("*.json")
-        if p.resolve() == p and p.stat().st_mtime >= started
+        if p.resolve() == p and started <= p.stat().st_mtime <= (ended or float("inf"))
     ]
+    if ended and len(files) != 1:
+        return None
     events = []
     latest = None
     for path in sorted(files, key=lambda p: p.stat().st_mtime_ns):
         data = json.loads(path.read_text(encoding="utf8"))
         task = data.get("task", {}).get("id", "")
         phase = data.get("phase", "")
-        if not ID.fullmatch(task) or not ID.fullmatch(phase):
+        if not ID.fullmatch(task) or (phase and not ID.fullmatch(phase)):
             continue
         records = data.get("attempts", [])
+        transition = data.get("transition")
+        activity = {
+            "transition": transition
+            if transition
+            in (
+                "running_agent",
+                "recording_evidence",
+                "waiting_for_answer",
+                "validating",
+                "validating_checkout",
+                "executing",
+                "committing",
+                "integrating",
+                "revalidating",
+                "partial",
+                "completed",
+                "interrupted",
+                "blocked",
+                "creating_worktree",
+            )
+            else "",
+            "updated": path.stat().st_mtime,
+            "completed": len(records),
+            "timeout": number(data.get("config", {}).get("timeout_sec")),
+            "recovered": bool(ended),
+        }
         latest = (task, phase, number(data.get("attempt_number")) or len(records))
         for item in records[-100:]:
             at = None
@@ -73,6 +101,8 @@ def evidence(root, started):
             except (AttributeError, ValueError, OverflowError):
                 pass
             failed = item.get("stage_failed")
+            origin = item.get("suite_origin")
+            criteria = item.get("criteria_results", [])
             duration = item.get("duration_sec")
             events.append(
                 {
@@ -97,6 +127,19 @@ def evidence(root, started):
                     "seconds": round(duration, 2)
                     if type(duration) in (float, int) and 0 <= duration < 1e9
                     else None,
+                    "origin": origin
+                    if origin
+                    in (
+                        "ENVIRONMENT_FAILURE",
+                        "BASELINE_FAILURE",
+                        "CANDIDATE_ONLY",
+                        "INCONCLUSIVE",
+                        "SUITE_NO_PROGRESS",
+                    )
+                    else "",
+                    "accepted": sum(c.get("status") == "PASSED" for c in criteria),
+                    "criteria": len(criteria),
+                    "timeout": item.get("agent_exit_code") == 124,
                     "result": "passed"
                     if item.get("passed") is True
                     else failed
@@ -114,7 +157,32 @@ def evidence(root, started):
                     else "failed",
                 }
             )
-    return (latest, json.dumps(events[-100:])) if latest else None
+    return (
+        (latest, json.dumps({"events": events[-100:], "activity": activity}))
+        if latest
+        else None
+    )
+
+
+def history_details(db, run, root):
+    saved = db.execute(
+        "SELECT events FROM timelines WHERE run=?", (run["id"],)
+    ).fetchone()
+    empty = {"events": [], "activity": {}}
+    if saved:
+        value = json.loads(saved[0])
+        return {**empty, "events": value} if isinstance(value, list) else value
+    if not root or not run["ended"] or not run["task"] or not run["attempt"]:
+        return empty
+    try:
+        snapshot = evidence(root, run["started"], run["ended"])
+        if snapshot and snapshot[0][0] == run["task"]:
+            details = json.loads(snapshot[1])
+            if details["activity"]["completed"] == run["attempt"]:
+                return details
+    except (OSError, ValueError, AttributeError, TypeError):
+        pass
+    return empty
 
 
 def number(value):

@@ -528,3 +528,7 @@ A T015 foi interrompida às 23h16 na chamada 29 do EvoHarness 1.9.0. O relatóri
 Na T015, as durações variavam entre tentativas. O adaptador não extraía a identidade do resumo de falhas do Node.js. A MEL-36.1 passou a reconhecer o mesmo cenário. O teste isolado da MEL-36.3 reproduziu quatro chamadas após o aceite. A comparação com a base reduziu o total a uma e preservou a candidata.
 
 A MEL-36.4 manteve a candidata durante duas retomadas sem novas chamadas. A MEL-36.5 recuperou uma falha transitória na própria execução. No caso de falha exclusiva da candidata, o teste inicialmente esgotou as quatro chamadas disponíveis sem mudança na árvore. Após a correção, três repetições consecutivas idênticas geraram `SUITE_NO_PROGRESS`. Estado corrigido na versão `1.16.0` para a suíte da implementação isolada com aceite obrigatório aprovado.
+
+## 31/12/2026 · Acompanhamento da execução na Web
+
+A conta do Bomber mostrava apenas o resumo da T015. A instalação local 1.9.0 não tinha a tabela de eventos. Mesmo na versão do repositório, o último resultado ficava recolhido e a API descartava o diagnóstico da MEL-36. O operador não conseguia distinguir uma falha na suíte de um aceite recusado. A leitura do diário em modo de consulta recuperou 28 tentativas, incluindo 22 falhas na regressão. Como o diário antigo não contém o identificador da Web, a associação por horário, tarefa e quantidade é uma inferência indicada na tela. A MEL-37 exibe o resumo diretamente.
