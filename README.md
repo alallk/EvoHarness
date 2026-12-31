@@ -8,6 +8,8 @@ A [versão 1.0](docs/estabilizacao-1.0.md#escopo-da-versão-10) tem como foco ex
 
 ## Testar a interface Web
 
+Ao selecionar um projeto, confira primeiro a execução atual ou a mais recente. O [painel da Web](specs/004-evoharness-web/quickstart.md#acompanhar-pelo-celular) indica se você precisa intervir.
+
 Instale o pacote uma vez na raiz do repositório. Depois, inicie o servidor de qualquer diretório.
 
 ```powershell

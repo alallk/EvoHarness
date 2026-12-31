@@ -69,3 +69,22 @@ dialog::backdrop{background:#000a}
 .row summary{cursor:pointer;padding:12px 0;color:var(--accent)}
 .row ol{padding-left:24px;max-height:25rem;overflow:auto}
 .row li{padding:9px 0;border-bottom:1px solid var(--line)}
+
+.current{--tone:var(--accent);background:linear-gradient(115deg,#192c31,#131d22 65%);border-top:3px solid var(--tone)}
+.current:is([data-status=failed],[data-status=interrupted]){--tone:#ffac98}
+.current:is([data-status=partial],[data-status=stopping],[data-status=unknown],[data-status=unverified]){--tone:#ffda89}
+.current>small,.current .badge{color:var(--tone)}
+.current .row{padding-bottom:0}
+.current .badge{display:inline-flex;gap:8px;align-items:center;border-radius:20px;background:var(--bg);padding:6px 12px}
+.current .badge::before{content:"";width:8px;height:8px;border-radius:50%;background:currentColor}
+.current .next-action{margin:14px 0 8px;color:#f2f6f6;font-size:16px;font-weight:550}
+.current .run-summary{border-color:var(--tone)}
+.current .run-metrics b{font-size:18px}
+@media(max-width:750px){
+  #workspace>.bar{display:grid;grid-template-columns:minmax(0,1fr) auto}
+  #connection{display:block;font-size:10px;letter-spacing:.4px}
+  .current .row{padding-top:12px}
+  .current .bar{gap:8px}
+  .current .run-summary{padding:12px}
+  .run-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
+}

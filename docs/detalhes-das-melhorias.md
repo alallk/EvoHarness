@@ -985,3 +985,5 @@ Na execução `6d9f233b`, a primeira revisão não detectou a ausência de dois 
 Manter a autorização de cada operação no backend. Registrar a decisão e a evidência de cada tarefa antes de avançar. A validação visual só conta para a T017 nos critérios remotos efetivamente exercitados.
 
 **MEL-39.1 · Diagnóstico parcial em 31/12/2026.** No Chrome emulado com um projeto e uma execução encerrada, a [primeira tela de 360 × 800](evidencias/mel-39-antes.png) exibia o formulário e sete ações de projeto antes do resultado. O estado começava a 934 pixels do topo em 320 e 360 pixels de largura e a 823 em 390. Priorizar a execução mais recente e separar as ações do histórico. Falta repetir o roteiro em aparelho físico.
+
+**MEL-39.2 · Implementada.** A Web prioriza a execução atual ou mais recente e mostra a próxima ação antes das configurações. Em 360 × 800, o estado da falha passou de 934 para 400 pixels do topo. No Chrome, `test_status_before_controls` verificou nove cenários e a perda de conexão com dados sintéticos. A instalação em uso foi preservada.

@@ -302,7 +302,8 @@ function runSummary(r){
   if(live&&a.transition==="running_agent"&&r.attempt)metric(t("Chamada atual","Current call"),r.attempt);
   if(a.timeout)metric(t("Limite por chamada","Per-call limit"),duration(a.timeout));
   panel.append(metrics);
-  if(a.updated)panel.append(el("p",t("Última atualização do diário · ","Latest journal update · ")+new Date(a.updated*1000).toLocaleString()));
+  if(last?.at)panel.append(el("p",t("Último evento · ","Latest event · ")+new Date(last.at).toLocaleString()));
+  else if(a.updated)panel.append(el("p",t("Última atualização do diário · ","Latest journal update · ")+new Date(a.updated*1000).toLocaleString()));
   if(last){
     panel.append(el("h4",t("Última tentativa concluída","Last completed attempt")),el("p",eventText(last),last.result==="passed"?"good":"run-warning"));
     const repeated=events.filter(e=>e.result===last.result&&e.task===last.task).length;
@@ -340,20 +341,33 @@ function timeline(r){
   return panel;
 }
 function showRuns(p){
-  const history=el("div",undefined,"panel");
+  const history=el("div",undefined,"panel"),current=el("section",undefined,"panel current");
   history.append(el("h2",t("Execuções","Runs")));
   const runs=data.runs.filter(r=>r.project===p.id);
-  if(!runs.length)history.append(el("p",t("Nenhuma execução registrada.","No runs recorded.")));
+  const primary=runs.find(r=>!r.ended)||runs[0];
+  history.hidden=runs.length<2;
+  if(!primary)current.append(el("h2",p.id),el("p",t("Nenhuma execução registrada. Escolha a fonte e revise a primeira execução.","No runs yet. Select a source and review your first run.")));
   const labels={partial:"Parcial",running:"Em andamento",stopping:"Parando",passed:"Aprovada",failed:"Falhou",interrupted:"Interrompida",unknown:"Indisponível",unverified:"Sem confirmação"};
   for(const r of runs){
     const line=el("div",undefined,"row"),bar=el("div",undefined,"bar");
     bar.append(el("strong",r.source+" · "+r.id.slice(0,8)),el("span",t(labels[r.status],r.status),"badge "+r.status));
-    const prominent=r===runs[0]||!r.ended;
+    const prominent=r===primary;
+    if(prominent){
+      current.append(el("small",r.ended?t("ÚLTIMA EXECUÇÃO","LATEST RUN"):t("EXECUÇÃO ATUAL","CURRENT RUN")),
+        el("h2",p.id,"run-heading"));
+      current.dataset.status=r.status;
+    }
     line.append(bar,el("p",[new Date(r.started*1000).toLocaleString(),prominent?"":r.task,prominent?"":phaseName(r.phase)].filter(Boolean).join(" · ")));
     if(prominent)line.append(runSummary(r));
     if(r.status==="running")bar.append(btn(t("Parar","Stop"),()=>confirmAction(p,t("Solicitar parada?","Request stop?"),r.id,"stop",{run:r.id}),"danger"));
-    if(r.status==="unknown")line.append(el("p",t("Confira o processo no servidor antes de reconciliar.","Check the server process before reconciling." )+" "+r.id));
+    if(r.status==="unknown")line.append(el("p",r.id));
     const hints={
+      running:t("Nenhuma ação necessária. Acompanhe o andamento abaixo.","No action needed. Follow progress below."),
+      passed:t("Execução concluída. Nenhuma ação necessária.","Run completed. No action needed."),
+      partial:t("Revise o que foi preservado antes de continuar.","Review preserved changes before continuing."),
+      weak_acceptance:t("Revise o teste de aceite antes de integrar.","Review the acceptance test before merging."),
+      unknown:t("Confira o processo no servidor antes de reconciliar.","Check the server process before reconciling."),
+      unverified:t("Confirme o resultado no diário do servidor.","Confirm the result in the server journal."),
       missing:t("A Web não registrou nenhuma etapa. Confira git status e a configuração do projeto antes de iniciar outra execução.","No phase recorded. Check git status and project settings before starting again."),
       waiting:t("Aguardando sua resposta. Abra a pergunta pendente.","Waiting for your answer. Open the pending question."),
       stopping:t("Parada solicitada. Aguarde a confirmação da CLI.","Stop requested. Wait for CLI confirmation."),
@@ -363,7 +377,13 @@ function showRuns(p){
       validation_timeout:t("A validação excedeu o tempo na última tentativa registrada. Verifique o comando de teste no servidor.","Validation timed out on the last recorded attempt. Check the test command on the server."),
       failed:t("A CLI indicou falha. Consulte o diário local para confirmar a causa.","CLI reported failure. Check the local journal for the cause.")
     };
-    if(hints[r.guidance])line.append(el("p",hints[r.guidance]));
+    const action=connected?(hints[r.guidance]||hints[r.status]||hints.unverified):
+      t("Sem conexão. Estes dados podem estar desatualizados. Use Atualizar para tentar de novo.","Offline. Data may be stale. Use Refresh to retry.");
+    if(prominent){
+      const note=el("p",action,"next-action");
+      note.setAttribute("role","status");
+      bar.after(note);
+    }else if(hints[r.guidance])line.append(el("p",hints[r.guidance]));
     if(r.guidance==="weak_acceptance"){
       const last=r.events.at(-1);
       line.append(el("strong",t("Teste de aceite insuficiente","Insufficient acceptance test")));
@@ -381,9 +401,9 @@ function showRuns(p){
     if(r.ended&&!r.seen&&p.settings.notifications!==false)bar.append(btn(t("Marcar como lida","Mark read"),async()=>{
       await api("seen",{project:p.id,run:r.id});await refresh();
     },"quiet"));
-    line.append(timeline(r));history.append(line);
+    line.append(timeline(r));(prominent?current:history).append(line);
   }
-  return history;
+  return [current,history];
 }
 function render(){
   const projects=data.projects,active=data.runs.find(r=>!r.ended);
@@ -404,7 +424,7 @@ function render(){
   }
   selected=p.id;
   const card=el("div",undefined,"panel"),bar=el("div",undefined,"bar");
-  bar.append(el("h2",p.id),el("span",(p.settings.mode||"cli").toUpperCase(),"badge"));card.append(bar);
+  bar.append(el("h2",t("Configurar projeto","Project settings")),el("span",(p.settings.mode||"cli").toUpperCase(),"badge"));card.append(bar);
   const [wrap,source]=field(t("Fonte de tarefas","Task source"),Object.fromEntries(Object.entries(p.sources).map(([k,v])=>[k,sourceLabel(k,v)])));
   source.id="source";if(Object.hasOwn(p.sources,prior))source.value=prior;
   const start=btn(t("Revisar execução →","Review run →"),async()=>{
@@ -419,8 +439,8 @@ function render(){
     btn(t("Recuperação","Recovery"),()=>recovery(p)),btn(t("Aprendizado","Learning"),()=>learn(p)),btn(t("Diagnóstico","Diagnostics"),diagnostics),btn(t("Inicializar","Initialize"),()=>confirmAction(p,t("Inicializar projeto?","Initialize project?"),p.id+" · evoharness init","init",{})),
     btn(t("Remover","Remove"),()=>confirmAction(p,t("Remover projeto?","Remove project?"),t("O cadastro e o histórico web serão excluídos. O repositório será preservado.","Web registration and history will be deleted. Repository files are preserved."),"remove",{}),"danger"));
   card.append(tools);
-  if(active?.project===p.id)box.append(showRuns(p),card);
-  else box.append(card,showRuns(p));
+  const [current,history]=showRuns(p);
+  box.append(current,card,history);
   if(active&&active.project!==p.id)box.prepend(btn(
     active.project+" · "+t("Acompanhar execução →","View active run →"),
     ()=>{selected=active.project;render()},"question-alert"));
