@@ -117,7 +117,8 @@ def grant(app, user, key, root, sources):
         )
         db.execute("DELETE FROM previews WHERE owner=? AND project=?", (user, key))
         db.execute(
-            """UPDATE projects SET settings=coalesce((SELECT value FROM profiles WHERE owner=?),'{}')
+            """UPDATE projects SET settings=json_patch(coalesce((SELECT value FROM profiles WHERE owner=?),'{}'),
+            json_object('mode',json_extract(settings,'$.mode')))
             WHERE owner=? AND id=? AND NOT EXISTS (SELECT 1 FROM personal WHERE owner=? AND project=? AND active=1)""",
             (user, user, key, user, key),
         )

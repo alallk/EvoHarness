@@ -110,7 +110,7 @@ async function reviewProfile(p,values){
 }
 function settings(p){
   const [s,scope]=field(t("Perfil ativo","Active profile"),{global:"Global",local:"Local"},p.scope);
-  const [a,mode]=field(t("Modo","Mode"),{cli:"CLI",skill:"Skill"},p.settings.mode);
+  const [a,mode]=field(t("Modo deste projeto","Project mode"),{cli:"CLI",skill:"Skill"},p.settings.mode);
   const [b,batch]=field(t("Tarefas por lote do Spec Kit","Spec Kit batch size"),Object.fromEntries(Array.from({length:20},(_,i)=>[i+1,i+1])),p.settings.batch);
   const [d,notify]=field(t("Avisos de conclusão","Completion alerts"),{yes:t("Ativos","On"),no:t("Inativos","Off")},p.settings.notifications===false?"no":"yes");
   const tools=el("div",undefined,"tools");
@@ -122,7 +122,8 @@ function settings(p){
   });
   tools.append(btn(t("Exportar","Export"),()=>{
     const link=el("a");link.download="profile.json";
-    link.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,options:p.settings})],{type:"application/json"}));
+    const {mode:projectMode,...portable}=p.settings;
+    link.href=URL.createObjectURL(new Blob([JSON.stringify({version:1,options:portable})],{type:"application/json"}));
     link.click();setTimeout(()=>URL.revokeObjectURL(link.href),1000);
   }),upload,btn(t("Importar","Import"),()=>upload.click()),btn(t("Restaurar","Restore"),()=>reviewProfile(p,{scope:"restore"})));
   if("Notification" in window)tools.append(btn(t("Permitir notificações","Allow notifications"),()=>Notification.requestPermission()));
@@ -703,6 +704,7 @@ function render(){
     catch(e){if(connected)dialog(t("Revise a fonte de tarefas","Review task source"),[el("strong",source.value),el("p",e.message)])}
   },"primary");
   start.disabled=!p.available||p.settings.mode==="skill"||data.runs.some(r=>!r.ended);
+  if(p.settings.mode==="skill")card.append(el("p",t("Modo Skill · Estado atual indisponível. O histórico abaixo pertence à CLI.","Skill mode · Current status unavailable. History below belongs to the CLI.")));
   if(!p.available||p.settings.mode==="skill")card.append(el("p",t("Execução pela CLI indisponível.","CLI execution unavailable.")));
   card.append(wrap,start);
   const tools=el("div",undefined,"tools");

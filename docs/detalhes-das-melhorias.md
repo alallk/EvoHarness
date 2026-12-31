@@ -1153,3 +1153,5 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 **MEL-46.5a.** Implementada após MEL-45. 17 testes da CLI e 13 da Web passaram. Houve parada real, simulação de lote, reinício com e sem resultado e retomada real de limpeza autorizada. A exclusão entre bases segue na 5b.
 
 **MEL-46.5b.** Implementada após 5a. Passaram 95 testes da CLI e sete da Web no Windows. Um segundo processo foi recusado e houve liberação ao sair. Uma reserva externa bloqueou o início antes de criar o worker, sem depender da base. Validação nativa em Linux continua na 8.
+
+**MEL-46.6.** Implementada após 46.2. Passaram 13 testes da CLI e 15 da Web. O cenário com dois projetos reproduziu a propagação incorreta de Skill e confirmou a correção ao mudar o perfil e voltar. O estado da Skill permanece indisponível sem fonte verificável.

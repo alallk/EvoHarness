@@ -169,3 +169,5 @@ Em **Recomendação para esta execução**, confira a justificativa. **Usar suge
 Após reiniciar o servidor, confira o [resultado da parada](../../docs/compositor.md). A Web mantém a execução bloqueada se faltar um resultado terminal verificável.
 
 Quando a máquina estiver ocupada, aguarde a execução e atualize a prévia. A [reserva](../../docs/fluxo-de-execucao.md) também cobre outra base do backend e a CLI atualizada.
+
+Em **Perfil**, escolha **Modo deste projeto**. A mudança entre CLI e Skill vale só para o projeto selecionado. O modo não acompanha exportação, importação ou troca de perfil. No modo Skill o histórico visível pertence à CLI. Sem evidência da Skill, o estado aparece indisponível.

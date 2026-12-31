@@ -102,3 +102,25 @@ def test_profile_file_migration(app):
         == 200
     )
     assert state(c).json["projects"][0]["settings"] == {"batch": 4}
+
+
+def test_project_mode_survives_profile_changes(app, tmp_path):
+    from apps.web.server import grant
+    client = login(app)
+    second = tmp_path / "other"
+    second.mkdir()
+    grant(app, "ana", "second", second, {"demo": ["task", "Other"]})
+
+    def profiles():
+        return {p["id"]: p["settings"] for p in state(client).json["projects"]}
+
+    post(client, "profile", project="ana", scope="global", options={"mode":"skill","batch":2}, confirm=True)
+    assert profiles()["second"] == {"batch":2}
+    post(client, "profile", project="ana", scope="local", options={"batch":4}, confirm=True)
+    post(client, "profile", project="second", scope="global", options={"mode":"cli","batch":5}, confirm=True)
+    post(client, "profile", project="ana", scope="global", confirm=True)
+    assert profiles()["ana"] == {"batch":5, "mode":"skill"}
+    assert post(client, "preview", project="ana", source="demo").status_code == 409
+    assert post(client, "preview", project="second", source="demo").status_code == 200
+    post(client, "profile", project="ana", scope="local", confirm=True)
+    assert profiles()["ana"] == {"batch":4,"mode":"skill"}

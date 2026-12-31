@@ -354,6 +354,10 @@ def profile(row):
         "SELECT value,active FROM personal WHERE owner=? AND project=?", args
     ).fetchone()
     private = json.loads(local[0]) if local else None
+    mode = current.get("mode")
+    default.pop("mode", None)
+    if private is not None:
+        private.pop("mode", None)
     prior = {"default": default, "private": private, "active": bool(local and local[1])}
     if scope == "restore":
         snapshot = g.db.execute(
@@ -383,13 +387,21 @@ def profile(row):
                 abort(400)
         else:
             updates = options(g.data.get("options", {}))
+        requested = updates.pop("mode", None)
+        if "portable" not in g.data and requested is not None:
+            mode = requested
         if active:
             private = {**(private if private is not None else default), **updates}
         else:
             default = {**default, **updates}
     else:
         abort(400)
-    after = private if active else default
+    default.pop("mode", None)
+    if private is not None:
+        private.pop("mode", None)
+    after = dict(private if active else default)
+    if mode is not None:
+        after["mode"] = mode
     if g.data.get("confirm") is True:
         if scope in ("global", "local") and "batch" in updates:
             g.db.execute("DELETE FROM inactive_options WHERE owner=? AND project=? AND name='batch'", args)
@@ -410,7 +422,8 @@ def profile(row):
                 (*args, json.dumps(private), active),
             )
         g.db.execute(
-            """UPDATE projects SET settings=? WHERE owner=? AND id NOT IN
+            """UPDATE projects SET settings=json_patch(?,json_object('mode',json_extract(settings,'$.mode')))
+           WHERE owner=? AND id NOT IN
            (SELECT project FROM personal WHERE owner=? AND active=1)""",
             (json.dumps(default), g.actor, g.actor),
         )

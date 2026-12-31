@@ -32,3 +32,5 @@ A recomendação usa somente o histórico autorizado da Web. O backend não cons
 A Web exige código 130 e resultado de tarefa `INTERRUPTED` no diário da rodada. Sem essa confirmação, exibe `unverified`. Ao reiniciar, o backend recupera códigos terminais disponíveis. Sem fim da CLI, mantém `unknown` e bloqueia outro início até reconciliação.
 
 Uma execução atualizada impede outro início na mesma máquina conforme o [escopo da reserva](fluxo-de-execucao.md).
+
+O modo Skill bloqueia a execução por CLI apenas no projeto selecionado. Confira o modo de projetos existentes após atualizar, pois o backend preserva o último valor observado.
