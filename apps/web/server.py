@@ -269,7 +269,9 @@ def create_app(database, origin, *, bind=None):
 
     @app.errorhandler(HTTPException)
     def error(exc):
-        if exc.description in ("plan_invalid", "plan_empty") and hasattr(g, "plan_issue"):
+        if exc.description in ("plan_invalid", "plan_empty") and hasattr(
+            g, "plan_issue"
+        ):
             return jsonify(error=exc.description, issue=g.plan_issue), exc.code
         return jsonify(
             error=exc.description
@@ -376,6 +378,11 @@ def create_app(database, origin, *, bind=None):
 
         for run in history:
             run.update(history_details(g.db, run, paths.pop(run["project"], None)))
+            if (
+                run["status"] == "failed"
+                and run["activity"].get("transition") == "partial"
+            ):
+                run["status"] = "partial"
             run["guidance"] = guidance(run)
         return jsonify(
             backend=package_version(),

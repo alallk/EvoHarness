@@ -1,6 +1,7 @@
 """Ciclo de vida independente do navegador, com uma reserva por servidor."""
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -47,6 +48,30 @@ def interrupt(process):
     (Path(process.control.name) / "stop").touch()
 
 
+def weak_controls(item):
+    """Filtra símbolos e compatibiliza diários sem controles estruturados."""
+    controls = item.get("weak_controls", [])
+    if not controls:
+        controls = [
+            {"target": name, "kind": "missing"}
+            for name in re.findall(
+                r"(?m)^\[[\w-]+\] O aceite passou sem ([\w.]+) em [^\r\n]+\.$",
+                item.get("error_output", "")[:8192],
+            )
+            if any(
+                k.startswith("mutation:") and k.endswith(":" + name)
+                for k in item.get("validation_durations_sec", {})
+            )
+        ]
+    return [
+        {"target": c["target"], "kind": c["kind"]}
+        for c in controls[:20]
+        if c.get("kind") in ("missing", "equivalent")
+        and re.fullmatch(r"\w+(?:\.\w+)*", c.get("target", "")[:128])
+        and len(c["target"]) <= 128
+    ]
+
+
 def evidence(root, started, ended=None):
     folder = authorize_path(root, ".harness/state")
     files = [
@@ -90,6 +115,12 @@ def evidence(root, started, ended=None):
             "completed": len(records),
             "timeout": number(data.get("config", {}).get("timeout_sec")),
             "recovered": bool(ended),
+            "preserved": bool(
+                transition == "partial"
+                and records
+                and data.get("checkpoint")
+                and data["checkpoint"] == records[-1].get("tree")
+            ),
         }
         latest = (task, phase, number(data.get("attempt_number")) or len(records))
         for item in records[-100:]:
@@ -137,6 +168,11 @@ def evidence(root, started, ended=None):
                         "SUITE_NO_PROGRESS",
                     )
                     else "",
+                    "controls": weak_controls(item)
+                    if failed == "weak_acceptance"
+                    else [],
+                    "suite_passed": failed == "weak_acceptance"
+                    and "verify_suite" in item.get("validation_durations_sec", {}),
                     "accepted": sum(c.get("status") == "PASSED" for c in criteria),
                     "criteria": len(criteria),
                     "timeout": item.get("agent_exit_code") == 124,
@@ -145,6 +181,7 @@ def evidence(root, started, ended=None):
                     else failed
                     if failed
                     in (
+                        "weak_acceptance",
                         "agent_timeout",
                         "validation_timeout",
                         "acceptance",
@@ -171,14 +208,21 @@ def history_details(db, run, root):
     empty = {"events": [], "activity": {}}
     if saved:
         value = json.loads(saved[0])
-        return {**empty, "events": value} if isinstance(value, list) else value
+        empty = {**empty, "events": value} if isinstance(value, list) else value
+        if (
+            empty["activity"].get("transition") != "partial"
+            or "preserved" in empty["activity"]
+        ):
+            return empty
     if not root or not run["ended"] or not run["task"] or not run["attempt"]:
         return empty
     try:
         snapshot = evidence(root, run["started"], run["ended"])
         if snapshot and snapshot[0][0] == run["task"]:
             details = json.loads(snapshot[1])
-            if details["activity"]["completed"] == run["attempt"]:
+            if details["activity"]["completed"] == empty["activity"].get(
+                "completed", run["attempt"]
+            ):
                 return details
     except (OSError, ValueError, AttributeError, TypeError):
         pass
@@ -294,6 +338,12 @@ def run_action(app, action, row):
 def guidance(run):
     if run["questions"]:
         return "waiting"
+    if (
+        run["status"] == "partial"
+        and run["events"]
+        and run["events"][-1]["result"] == "weak_acceptance"
+    ):
+        return "weak_acceptance"
     if run["status"] != "failed":
         return run["status"]
     if not run["task"]:

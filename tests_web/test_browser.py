@@ -352,6 +352,32 @@ def test_speckit_confirmation_in_browser(tmp_path):
                 assert "falha no teste de aceite" in page.inner_text("#details")
                 assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
 
+            events[-1].update(
+                result="weak_acceptance",
+                controls=[{"target": "Item.name", "kind": "missing"}],
+                suite_passed=True,
+            )
+            with connect(app) as db:
+                db.execute(
+                    "UPDATE timelines SET events=? WHERE run='abc'",
+                    (
+                        json.dumps(
+                            {
+                                "events": events,
+                                "activity": {
+                                    "transition": "partial",
+                                    "preserved": True,
+                                },
+                            }
+                        ),
+                    ),
+                )
+            page.reload()
+            page.wait_for_selector(".badge.partial")
+            assert "Item.name" in page.inner_text(".row")
+            assert "implementação preservada" in page.inner_text(".row")
+            assert "suíte de regressão passou" in page.inner_text(".row")
+
             def request(client, options):
                 return client.request.post(
                     origin + "/v1/preview",

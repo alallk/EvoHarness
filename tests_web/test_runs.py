@@ -242,3 +242,48 @@ def test_old_run_recovers_verified_history(app, tmp_path):
     )
     assert "SECRET" not in str(run)
     assert state(login(app, "leo")).json["runs"] == []
+
+
+def test_partial_weak_acceptance_is_recovered_without_raw_output(app, tmp_path):
+    import json
+
+    from apps.web.server import connect
+
+    folder = tmp_path / "ana" / ".harness" / "state"
+    folder.mkdir(parents=True)
+    now = time.time()
+    event = {
+        "phase": "revalidation",
+        "stage_failed": "weak_acceptance",
+        "error_output": "[objetivo] O aceite passou sem Item.name em src/model.ts.\nSECRET",
+        "tree": "a" * 40,
+        "validation_durations_sec": {
+            "mutation:objetivo:Item.name": 0.2,
+            "verify_suite": 1,
+        },
+    }
+    data = {
+        "task": {"id": "T001"},
+        "transition": "partial",
+        "phase": "test_first",
+        "checkpoint": "a" * 40,
+        "attempts": [event],
+        "result": {"diagnosis": "WEAK_ACCEPTANCE"},
+    }
+    (folder / "one.json").write_text(json.dumps(data))
+    with connect(app) as db:
+        db.execute(
+            "INSERT INTO runs(id,owner,project,source,status,started,ended,task,attempt) VALUES ('old','ana','ana','demo','failed',?,?, 'T001',1)",
+            (now - 8, now + 1),
+        )
+        saved = {
+            "activity": {"transition": "partial", "completed": 1},
+            "events": [{"result": "failed"}],
+        }
+        db.execute("INSERT INTO timelines VALUES ('old',?)", (json.dumps(saved),))
+    run = state(login(app)).json["runs"][0]
+    assert run["status"] == "partial" and run["guidance"] == "weak_acceptance"
+    assert run["events"][-1]["controls"] == [{"target": "Item.name", "kind": "missing"}]
+    assert run["activity"]["preserved"] and run["events"][-1]["suite_passed"]
+    assert "SECRET" not in str(run) and "model.ts" not in str(run)
+    assert state(login(app, "leo")).json["runs"] == []

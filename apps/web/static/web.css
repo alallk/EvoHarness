@@ -38,7 +38,7 @@ nav button{width:100%;text-align:left;margin:2px 0;overflow-wrap:anywhere}
 .tools button{font-size:14px}
 .danger,.failed,.interrupted{color:#ffac98}
 .passed{color:var(--accent)}
-.running,.stopping{color:#ffda89}
+.running,.stopping,.partial{color:#ffda89}
 .row{padding:18px 0;border-top:1px solid var(--line);overflow-wrap:anywhere}
 .row p{font-size:13px;margin:5px 0 0}
 .badge{border:1px solid var(--line);padding:4px 9px;border-radius:7px;font:13px Consolas,monospace}

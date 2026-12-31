@@ -269,7 +269,7 @@ function phaseName(key){
     acceptance_investigation:t("Investigação do aceite","Acceptance investigation")})[key]||key;
 }
 function outcome(key){
-  return ({passed:t("Aprovada","Passed"),verify_suite:t("Falha na suíte de regressão","Regression suite failed"),
+  return ({weak_acceptance:t("Teste de aceite insuficiente","Insufficient acceptance test"),passed:t("Aprovada","Passed"),verify_suite:t("Falha na suíte de regressão","Regression suite failed"),
     acceptance:t("Falha no teste de aceite","Acceptance failed"),agent_timeout:t("Tempo do agente esgotado","Agent timed out"),
     validation_timeout:t("Tempo de validação esgotado","Validation timed out"),agent_scope:t("Alteração fora do escopo","Out of scope"),
     agent_format:t("Resposta inválida","Invalid response"),fast_check:t("Verificação rápida falhou","Fast check failed"),
@@ -344,7 +344,7 @@ function showRuns(p){
   history.append(el("h2",t("Execuções","Runs")));
   const runs=data.runs.filter(r=>r.project===p.id);
   if(!runs.length)history.append(el("p",t("Nenhuma execução registrada.","No runs recorded.")));
-  const labels={running:"Em andamento",stopping:"Parando",passed:"Aprovada",failed:"Falhou",interrupted:"Interrompida",unknown:"Indisponível",unverified:"Sem confirmação"};
+  const labels={partial:"Parcial",running:"Em andamento",stopping:"Parando",passed:"Aprovada",failed:"Falhou",interrupted:"Interrompida",unknown:"Indisponível",unverified:"Sem confirmação"};
   for(const r of runs){
     const line=el("div",undefined,"row"),bar=el("div",undefined,"bar");
     bar.append(el("strong",r.source+" · "+r.id.slice(0,8)),el("span",t(labels[r.status],r.status),"badge "+r.status));
@@ -364,7 +364,17 @@ function showRuns(p){
       failed:t("A CLI indicou falha. Consulte o diário local para confirmar a causa.","CLI reported failure. Check the local journal for the cause.")
     };
     if(hints[r.guidance])line.append(el("p",hints[r.guidance]));
-    if(["failed","interrupted"].includes(r.status)){
+    if(r.guidance==="weak_acceptance"){
+      const last=r.events.at(-1);
+      line.append(el("strong",t("Teste de aceite insuficiente","Insufficient acceptance test")));
+      if(last.suite_passed)line.append(el("p",t("A suíte de regressão passou.","The regression suite passed.")));
+      for(const c of last.controls||[]){
+        line.append(el("p",c.target+" · "+(c.kind==="missing"?t("O teste passou mesmo sem este elemento.","The test passed without this element."):t("O teste rejeitou uma estrutura equivalente.","The test rejected an equivalent structure."))));
+      }
+      if(r.activity.preserved)line.append(el("p",t("O diário registrou a implementação preservada.","The journal recorded a preserved implementation."),"good"));
+      line.append(el("p",t("Revise o teste de aceite e valide novamente antes de integrar.","Review the acceptance test and revalidate before integrating.")));
+    }
+    if(["failed","interrupted","partial"].includes(r.status)){
       line.append(el("small",t("Compare o último diário do projeto com esta execução para conferir commits e cópias preservadas.","Compare the latest project journal with this run to verify commits and preserved copies.")),
         btn(t("Ver último diário","View latest journal"),()=>recovery(p),"quiet"));
     }

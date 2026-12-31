@@ -145,3 +145,5 @@ Use um segundo dispositivo conectado à VPN e acesse o IPv4 do servidor com a po
 4. Conclua uma execução por conta e compare o histórico com os relatórios em `.harness/runs/`. Registre versão, data e resultado de cada verificação sem credenciais. Mantenha a T017 aberta diante de acesso indevido, duplicação ou evidência incompleta.
 
 O cenário de internet pública exige validação própria com HTTPS no proxy externo. O cenário privado pela VPN dispensa certificado no backend.
+
+Se a execução aparecer como **Parcial** com **Teste de aceite insuficiente**, confira os alvos indicados. A suíte pode passar mesmo quando o teste não detecta a ausência de um campo obrigatório ou rejeita uma representação equivalente. O aviso de preservação descreve o checkpoint registrado. Confira a cópia no servidor antes de retomar.
