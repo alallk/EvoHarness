@@ -373,7 +373,8 @@ class ContextBuilder:
         if current.get() and not test_first and not diagnostic:
             envelope += ("If a user decision is essential, ask before editing. Return informacao_insuficiente, "
                          "arquivos_alterados=[], the question in hipotese_ou_duvida and context in resumo_alteracao. "
-                         "Never request secrets.\n")
+                         "State the observed blocker, feasible options and their consequences. "
+                         "Separate evidence from assumptions. Leave the choice to the user. Never request secrets.\n")
         if len(rendered) + len(envelope) > config.max_context_chars:
             fallback = "Inspect relevant files in the workspace."
             available = config.max_context_chars - len(envelope) - len(rendered) + len(context_text)

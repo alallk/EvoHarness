@@ -12,6 +12,7 @@ from contextvars import ContextVar
 from hashlib import sha256
 from pathlib import Path
 
+from .locale import tr
 from .redaction import redact
 
 current = ContextVar("questions", default=None)
@@ -64,6 +65,40 @@ def pending(db, run, project):
     ]
 
 
+def _excerpt(text, limit):
+    clean = " ".join(redact(text).split())
+    return clean if len(clean) <= limit else clean[:max(0, limit - 1)] + "…"
+
+
+def review_decision(task, results, finding, limit, *, before):
+    """Keep the prior investigation separate from the new runner evidence."""
+    descriptions = {c.id: c.description for c in task.acceptance_criteria()}
+    previous = {c.criterion_id: set(c.failed_cases) for c in before if c.failed_cases}
+    criteria = []
+    for result in results:
+        cases = result.failed_cases
+        prior = previous.get(result.criterion_id)
+        criteria.append({
+            "id": _excerpt(result.criterion_id, limit),
+            "description": _excerpt(descriptions.get(result.criterion_id, ""), limit),
+            "status": result.status,
+            "cases": [_excerpt(name, min(200, limit)) for name in cases[:10]],
+            "repeated": [name in prior if prior else None for name in cases[:10]],
+            "omitted": max(0, len(cases) - 10),
+        })
+    return {
+        "objective": _excerpt(task.objective, limit),
+        "criteria": criteria,
+        "previous_hypothesis": _excerpt((finding or {}).get("reason", ""), limit),
+        "suggestions": [
+            tr("Aceite formas equivalentes que cumpram o contrato. Confira cada requisito que falhou e preserve os que já passaram. Não exija uma forma específica sem previsão na tarefa.",
+               "Accept equivalent forms that meet the contract. Check each failed requirement and preserve passing ones. Do not require a specific form unless the task requires it."),
+            tr("Corrija a implementação para cumprir os requisitos que falharam. Preserve as verificações existentes e valide cada requisito novamente.",
+               "Correct the implementation to meet the failed requirements. Preserve existing checks and validate each requirement again."),
+        ],
+    }
+
+
 class Channel:
     def __init__(self, path, run, root, hook=None):
         self.path = Path(path).resolve()
@@ -91,7 +126,7 @@ class Channel:
                     matched.append({**event, "id": key})
         return matched
 
-    def publish(self, task, phase, attempt, question, context, objective):
+    def publish(self, task, phase, attempt, question, context, objective, *, decision=None):
         event = {
             "version": 1,
             "type": "question.pending",
@@ -103,6 +138,8 @@ class Channel:
             "question": redact(question),
             "context": redact(context),
         }
+        if decision is not None:
+            event["decision"] = decision
         event["id"] = digest(json.dumps([event, digest(objective)], sort_keys=True))
         payload = json.dumps(event, ensure_ascii=False)
         with closing(sqlite3.connect(self.path)) as db, db:

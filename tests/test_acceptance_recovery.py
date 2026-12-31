@@ -263,6 +263,12 @@ agent_cmd: '"{sys.executable}" .agent.py dev "{{prompt_file}}"'
         assert attempts[4]["agent_duration_sec"]>0
         if case=="decision":
             assert len(answers)==1 and answers[0]["task"]=="T01-C01"
+            detail=answers[0]["decision"]
+            assert "Total igual a 1" in detail["objective"]
+            assert "Multiplication discards" in detail["previous_hypothesis"]
+            assert detail["criteria"][0]["status"]=="FAILED"
+            assert detail["criteria"][0]["cases"]
+            assert len(detail["suggestions"])>=2
             assert attempts[6]["phase"]=="revalidation" and not attempts[6]["passed"]
             assert attempts[7]["phase"]=="implementation" and attempts[7]["passed"]
             assert result==0

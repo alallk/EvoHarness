@@ -509,6 +509,10 @@ Na entrega 004, a T019 dependia da MEL-07. A CLI não anunciava `questions:1` e 
 
 A CLI `1.2.0` persiste a pergunta e lê a decisão antes da próxima chamada. A Web `0.2.0` permite responder uma vez por dúvida. A suíte Web passou nos 28 casos, incluindo a parada durante a espera, o retorno em outra sessão e o clique no aviso no Chrome. O teste da CLI também confirmou que uma decisão recuperada não substitui o aceite. Consulte a [MEL-07](detalhes-das-melhorias.md#mel-07).
 
+<a id="pergunta-aceite"></a>
+
+**31/12/2026 · Bomber T016, tentativa 13.** Após a revisão, a pergunta exibiu quatro nomes de testes sobre `FriendEntry.ultimaPresenca`. O código da candidata declarava os campos em um tipo referenciado. O teste procurava os campos no bloco de `FriendEntry`. A investigação anterior mencionava o marcador de campo opcional. Ela não comprovava a causa de todas as falhas atuais. O operador recebeu uma lista sem o objetivo, essa distinção ou alternativas. A reprodução independente com um total numérico falhou com `KeyError: decision`. A [MEL-40](detalhes-das-melhorias.md#mel-40) acrescentou evidências à CLI. A pergunta original segue inalterada.
+
 ## 30/12/2026 · Acesso privado pela VPN
 
 O backend só escutava em loopback e recusava clientes externos. A Web `0.3.0` adicionou `--vpn-ip` e `--vpn-network` para acesso HTTP direto por opção explícita. O teste inicialmente falhou por opção ausente. Agora confirma autenticação, sessão, recusa de outra origem e bloqueio de endereços externos à faixa. Uma instância temporária na interface Tailscale respondeu HTTP 200 na própria máquina. O teste a partir de outro dispositivo continua pendente. Veja o [guia](../specs/004-evoharness-web/quickstart.md#acesso-direto-pela-vpn).

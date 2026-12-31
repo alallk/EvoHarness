@@ -1047,6 +1047,8 @@ evoharness questions --db $db
 
 A CLI gera um identificador por execução. Para recuperar as decisões após reiniciar, use o mesmo banco e informe o valor de `run` em `--question-run ID`. A CLI verifica o caminho do projeto, a tarefa, o objetivo, a etapa e a tentativa. Escolha um identificador novo para outra rodada. Recuperar uma decisão não recupera uma cópia de trabalho nem substitui a validação de `--resume`.
 
+O evento `question.pending` da versão 1 pode incluir `decision`. Perguntas do agente incluem o objetivo e pedem alternativas com consequências no contexto. Após a revisão do teste de aceite, confira `criteria` com os resultados atuais. Cada critério exibe até dez casos com falha e informa quantos ficaram de fora em `omitted`. O campo `repeated` compara cada nome ao mesmo critério antes da revisão. Sem lista anterior, o valor é `null`. Um nome diferente pode indicar uma mudança no teste. A hipótese em `previous_hypothesis` antecede a revisão. As alternativas em `suggestions` servem de rascunho. Só a resposta enviada orienta a próxima tentativa. O EvoHarness mantém os critérios e executa o aceite novamente. Perguntas antigas continuam disponíveis no formato original.
+
 O notificador opcional recebe um evento JSON em UTF-8 pela entrada padrão. Para escolher um programa local de confiança, acrescente `--question-hook` com uma lista JSON de argumentos. Por exemplo, no PowerShell, use `--question-hook '["python","C:/config/notificar.py"]'` se o script existir. O EvoHarness executa o programa uma vez por evento, sem interpretar a saída como decisão. Uma falha ou limite de cinco segundos mantém a pergunta disponível. A integração padrão da Web usa o banco local e dispensa um programa externo.
 
 ```mermaid
@@ -1056,7 +1058,8 @@ flowchart TD
     C --> D["Aguardar fora do tempo do agente"]
     D -->|Parada| E["Interromper com segurança"]
     D -->|Resposta única| F["Montar novo prompt de implementação"]
-    R["Teste revisado e aceite ainda reprovado"] -->|"Canal ativo e tentativa disponível"| C
+    R["Teste revisado e aceite ainda reprovado"] -->|"Canal ativo e tentativa disponível"| H["Separar critérios, hipótese anterior e sugestões"]
+    H --> C
     F --> A
     B -->|Não| G["Validar resposta, escopo e aceite"]
 ```

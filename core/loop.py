@@ -32,7 +32,7 @@ from adapters.verifier import CheckResult, Verifier
 from core.suite_recovery import classify_suite, EXTERNAL_FAILURES
 from core.candidate_controls import check_line_endings, check_sensitivity, unexpected_artifacts
 from core.tool_activity import recovery_hint
-from core.questions import current as current_questions
+from core.questions import current as current_questions, review_decision
 from core.validation_outcome import classify_validation
 from core.acceptance_investigation import failure_origin_prompt, parse_investigation, parse_failure_origin
 from core.decomposition import parse_plan, planned_criteria, planning_prompt
@@ -1476,6 +1476,7 @@ class OrchestratorLoop:
                         task.id, phase, number, question,
                         redact(declaration.get("resumo_alteracao", ""))[:self.config.max_envelope_text_chars],
                         task.objective,
+                        decision={"objective": redact(task.objective)[:self.config.max_envelope_text_chars]},
                     )
                     attempt_start += time.perf_counter() - waiting
                     pending.append(event)
@@ -2080,6 +2081,7 @@ class OrchestratorLoop:
                                 and not self.verifier.git_output("--literal-pathspecs", "ls-tree", "-r", "--name-only",
                                                                  generated_base, "--", *paths_to_review)):
                             feedback = error_out if weak else "\n".join([*first_failure.failed_cases, first_failure.output])
+                            finding = None
                             needs_review = weak or disconnected_test(self.repo_path, paths_to_review)
                             if not needs_review and self.config.planning_agent_cmd:
                                 finding = self._investigate_recurring_failure(
@@ -2133,14 +2135,19 @@ class OrchestratorLoop:
                             if channel and attempt_num < max_attempts and check.failed_stage == "acceptance":
                                 failed = [c for c in check.criteria if c.status == "FAILED"]
                                 context = "\n".join(
-                                    f"[{c.criterion_id}] " + (", ".join(c.failed_cases) or c.output)
+                                    f"[{c.criterion_id}] " + (", ".join(c.failed_cases) or tr(
+                                        "Falhou sem identificação do caso.", "Failed without a case name."))
                                     for c in failed
                                 )
+                                detail = review_decision(task, check.criteria, finding,
+                                                         self.config.max_envelope_text_chars,
+                                                         before=criteria_results)
                                 channel.publish(
                                     task.id, phase, len(attempts) + 1,
-                                    tr("O aceite continua falhando após a revisão. Qual comportamento a implementação deve garantir?",
-                                       "Acceptance still fails after review. What behavior should the implementation guarantee?"),
-                                    redact(context or check.error)[:self.config.max_envelope_text_chars], task.objective,
+                                    tr("Após a revisão, o teste de aceite ainda falhou. Que resultado deve ser aceito nos casos abaixo?",
+                                       "The acceptance test still failed after review. Which outcome should be accepted for the cases below?"),
+                                    redact(context)[:self.config.max_envelope_text_chars], task.objective,
+                                    decision=detail,
                                 )
                             best = evidence
                             recent_failures.clear()

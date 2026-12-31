@@ -407,6 +407,8 @@ Como solução temporária, os cinco itens auxiliares foram convertidos em marca
 
 ## MEL-07 · Encaminhar dúvidas bloqueantes por hook e responder na Web
 
+A [MEL-40](#mel-40) detalha a pergunta e mantém a resposta única deste canal.
+
 **Implementada em 30/12/2026.** A CLI `1.2.0` anuncia `questions:1`. A Web `0.2.0` registra as pendências automaticamente nas execuções compatíveis. A integração independe da tecnologia e do agente. O escopo é a implementação isolada antes de novas edições. As perguntas do planejamento e a criação do teste mantêm seus fluxos próprios.
 
 | Ordem | Entrega | Evidência |
@@ -1003,3 +1005,14 @@ Manter a autorização de cada operação no backend. Registrar a decisão e a e
 | Aparelho físico | Pendente | Repetir o roteiro após atualização autorizada, registrar modelo, navegador, largura e capturas sem dados pessoais. Verificar o teclado virtual e comparar com as capturas de referência. |
 
 O aceite remoto da T017 permanece separado. A instalação local continua na versão `1.21.1` por solicitação do usuário.
+
+<a id="mel-40"></a>
+
+## MEL-40 · Explicar dúvidas e apoiar a decisão do usuário
+
+**31/12/2026 · P1.** A [ocorrência da T016](historico-de-problemas.md#pergunta-aceite) mostrou que a lista de testes sozinha dificulta decidir. O canal da [MEL-07](#mel-07) mantém a autorização e a resposta única.
+
+1. **MEL-40.1 · CLI.** Depende da MEL-07. A pergunta após revisão deve separar objetivo, critérios, casos que falharam, hipótese anterior e alternativas. O agente deve receber instruções para contextualizar dúvidas próprias. A decisão permanece pendente até o usuário responder. A reprodução com um total numérico confirmou o objetivo, a hipótese do agente e os casos registrados após a revisão. A comparação usa o identificador do critério e o nome exato do caso.
+2. **MEL-40.2 · Web.** Depende da MEL-40.1. Permitir usar uma sugestão como rascunho ou escrever livremente. Validar envio explícito, edição, retorno e perguntas antigas.
+
+**MEL-40.1 · Implementada.** A seleção de 45 testes da CLI passou com o caso de decisão da revisão, o canal de dúvidas, os comandos da Web e as referências. Os testes verificaram a comparação por nome, a ocultação de dados sensíveis, a ausência de resposta automática e a validação após a orientação. Consulte o [contrato do evento](fluxo-de-execucao.md#dúvidas-de-implementação).

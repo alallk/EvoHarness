@@ -284,6 +284,37 @@ def test_only_valid_decision_before_edit_suspends_single_attempt(tmp_path, mode)
     assert len(prompts) == 1 + int(expected)
     assert len(decisions) == transitions.count("waiting_for_answer") == int(expected)
     if expected:
+        assert "options and their consequences" in prompts[0]
         assert "blue-42" in prompts[1] and "blue-42" not in prompts[0]
     assert (result.status == "PASSED") == (mode == "success")
     assert len(result.attempts) == 1
+
+
+def test_review_explains_evidence_without_choosing_or_leaking(tmp_path):
+    from core.models import AcceptanceCriterion, CriterionEvidence, Task
+    from core.questions import review_decision
+
+    task = Task("T01", "Order", "Keep both fields", criteria=[
+        AcceptanceCriterion("A", "Optional label"), AcceptanceCriterion("B", "Identifier")
+    ])
+    results = [
+        CriterionEvidence("A", "FAILED", failed_cases=["label missing", "password=hidden731"],
+                          output="private raw output"),
+        CriterionEvidence("B", "PASSED"),
+        CriterionEvidence("C", "INCONCLUSIVE"),
+    ]
+    before = [CriterionEvidence("A", "FAILED", failed_cases=["label missing", "old failure"])]
+    detail = review_decision(task, results, None, 500, before=before)
+    assert detail["criteria"][0]["repeated"] == [True, False]
+    assert detail["criteria"][1]["repeated"] == []
+    assert not detail.get("previous_hypothesis")
+    assert [row["status"] for row in detail["criteria"]] == ["FAILED", "PASSED", "INCONCLUSIVE"]
+    assert detail["criteria"][0]["description"] == "Optional label"
+    assert "label missing" in detail["criteria"][0]["cases"]
+    assert "hidden731" not in str(detail) and "private raw output" not in str(detail)
+    ch = Channel(tmp_path / "events.db", "run", tmp_path)
+    event = ch.publish("T01", "implementation", 3, "Which?", "failure", task.objective,
+                       decision=detail)
+    assert ch.events("T01", "implementation", 3, task.objective) == [event]
+    assert ch.read(event["id"]) is None
+    assert ch.pending() == [event]
