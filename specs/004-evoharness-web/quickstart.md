@@ -151,3 +151,5 @@ Se a execução aparecer como **Parcial** com **Teste de aceite insuficiente**, 
 ## Acompanhar pelo celular
 
 Selecione o projeto. Confira o estado da execução atual ou mais recente e leia a orientação antes de abrir o formulário de configuração. Em caso de desconexão, os dados exibidos são da última consulta. Use **Atualizar** e aguarde a reconexão antes de agir. O horário do evento corresponde à tentativa registrada. O horário da conexão indica quando a Web consultou o servidor.
+
+Abra **Ver evento da tentativa** para conferir a última tentativa concluída. Use **Voltar** ou `Esc` para manter o projeto e o filtro selecionados. Em **Eventos**, compare os resultados por etapa. Se faltar evidência da causa, confira o diário correspondente no servidor.

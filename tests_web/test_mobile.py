@@ -66,3 +66,26 @@ def test_status_before_controls(dashboard):
     page.evaluate("refresh()")
     assert "Sem conexão" in page.inner_text(".next-action")
     assert page.locator("#details").evaluate("n => n.inert")
+
+
+def test_event_diagnosis(dashboard):
+    page, run = dashboard
+    run.update(guidance="failed")
+    run["events"][-1].update(result="verify_suite", origin="ENVIRONMENT_FAILURE")
+    page.evaluate("refresh()")
+    page.locator(".row summary").click()
+    page.locator(".row select").select_option("planning")
+    page.get_by_role("button", name="Ver evento da tentativa").click()
+    assert "Implementação" in page.inner_text("#modal")
+    assert "2/3" in page.inner_text("#modal")
+    assert "dependências" in page.inner_text("#modal")
+    page.evaluate("refresh()")
+    page.keyboard.press("Escape")
+    assert page.locator(".row select").input_value() == "planning"
+    assert page.locator(".row li").count() == 1
+    assert page.inner_text(".run-heading") == run["project"]
+    run.update(events=[])
+    page.evaluate("refresh()")
+    assert "Sem eventos" in page.inner_text(".run-summary")
+    assert "diário" in page.inner_text(".next-action")
+    assert not page.locator(".event-link").count()

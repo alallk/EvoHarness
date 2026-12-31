@@ -76,6 +76,7 @@ async function act(fn){
 }
 function dialog(title,nodes,fn,label=t("Confirmar","Confirm")){
   $("title").textContent=title;$("content").replaceChildren(...nodes);
+  $("cancel").textContent=fn?t("Cancelar","Cancel"):t("Voltar","Back");
   $("accept").textContent=label;$("accept").hidden=!fn;
   $("accept").disabled=false;submit=fn;if(!$("modal").open)$("modal").showModal();
 }
@@ -284,6 +285,29 @@ function eventText(e){
     e.seconds==null?null:duration(e.seconds),outcome(e.result),e.criteria?t("Aceites ","Acceptance checks ")+e.accepted+"/"+e.criteria:"",
     e.timeout&&e.result!=="agent_timeout"?t("Agente excedeu o tempo","Agent timed out"):""].filter(Boolean).join(" · ");
 }
+function eventAdvice(last){
+  const advice={
+      BASELINE_FAILURE:t("A mesma falha ocorreu na base Git. Confira o ambiente e execute a suíte na base.","The base also failed. Check the environment and run the suite on the base."),
+      ENVIRONMENT_FAILURE:t("O executor indicou falha de ambiente. Verifique as dependências do servidor.","Environment failure reported. Check server dependencies."),
+      SUITE_NO_PROGRESS:t("A mesma árvore falhou três vezes. Revise a candidata preservada.","The same tree failed three times. Review the preserved candidate."),
+      CANDIDATE_ONLY:t("A base passou. Compare as alterações da candidata.","The base passed. Compare the candidate changes.")
+    };
+  return advice[last.origin]||(last.result==="verify_suite"?t("Confira os testes de regressão no servidor. O aceite da tarefa e a suíte têm resultados independentes.","Check regression tests on the server. Acceptance and suite results are independent."):"");
+}
+function showEvent(r,event){
+  const nodes=[el("small",r.project+" · "+r.id.slice(0,8)),
+    el("h3",eventText(event)),el("p",event.at?new Date(event.at).toLocaleString():t("Horário indisponível","Time unavailable"))];
+  const hint=eventAdvice(event);
+  if(hint)nodes.push(el("p",hint));
+  if(event.result!=="passed"&&!hint){
+    nodes.push(el("p",t("O evento informa o resultado. Consulte o diário desta execução para confirmar a causa.","Check the journal for this run to confirm the cause.")));
+  }
+  dialog(t("Evento da tentativa","Attempt event"),nodes);
+  $("modal").addEventListener("close",()=>{
+    const target=Array.from(document.querySelectorAll(".event-link")).find(b=>b.dataset.event===r.id);
+    target?.focus({preventScroll:true});
+  },{once:true});
+}
 function runSummary(r){
   const panel=el("section",undefined,"run-summary"),a=r.activity||{},events=r.events||[],last=events.at(-1);
   const live=["running","stopping"].includes(r.status);
@@ -308,14 +332,11 @@ function runSummary(r){
     panel.append(el("h4",t("Última tentativa concluída","Last completed attempt")),el("p",eventText(last),last.result==="passed"?"good":"run-warning"));
     const repeated=events.filter(e=>e.result===last.result&&e.task===last.task).length;
     if(last.result!=="passed"&&repeated>1)panel.append(el("p",repeated+t(" ocorrências desse resultado na tarefa entre os eventos exibidos."," occurrences of this result for the task in the displayed events.")));
-    const advice={
-      BASELINE_FAILURE:t("A mesma falha ocorreu na base Git. Confira o ambiente e execute a suíte na base.","The base also failed. Check the environment and run the suite on the base."),
-      ENVIRONMENT_FAILURE:t("O executor indicou falha de ambiente. Verifique as dependências do servidor.","Environment failure reported. Check server dependencies."),
-      SUITE_NO_PROGRESS:t("A mesma árvore falhou três vezes. Revise a candidata preservada.","The same tree failed three times. Review the preserved candidate."),
-      CANDIDATE_ONLY:t("A base passou. Compare as alterações da candidata.","The base passed. Compare the candidate changes.")
-    };
-    const hint=advice[last.origin]||(last.result==="verify_suite"?t("Confira os testes de regressão no servidor. O aceite da tarefa e a suíte têm resultados independentes.","Check regression tests on the server. Acceptance and suite results are independent."):"");
-    if(hint)panel.append(el("p",hint));
+    const hint=eventAdvice(last);
+    if(hint&&r.status!=="failed")panel.append(el("p",hint));
+    const link=btn(t("Ver evento da tentativa","View attempt event"),()=>showEvent(r,last),"event-link");
+    link.dataset.event=r.id;
+    panel.append(link);
     if(a.recovered)panel.append(el("small",t("Histórico reconstruído pelo horário, tarefa e número de tentativas.","History matched by time, task and attempt count.")));
   }else panel.append(el("p",live?t("A primeira tentativa ainda não tem resultado registrado.","No completed attempt recorded yet."):t("Sem eventos detalhados disponíveis para esta execução.","Detailed events unavailable for this run.")));
   return panel;
@@ -331,7 +352,13 @@ function timeline(r){
   const [label,input]=field(t("Filtrar etapa","Filter phase"),{all:t("Todas","All"),...phases},chosen in phases?chosen:"all");
   function draw(){
     list.replaceChildren(...events.filter(e=>input.value==="all"||input.value===e.phase).reverse().map(e=>
-      el("li",(e.at?new Date(e.at).toLocaleString()+" · ":"")+eventText(e))));
+      {
+        const row=el("li");
+        row.append(el("strong",eventText(e)),el("time",e.at?new Date(e.at).toLocaleString():""));
+        const hint=eventAdvice(e);
+        if(hint)row.append(el("p",hint));
+        return row;
+      }));
   }
   input.onchange=()=>{filters.set(r.id,input.value);draw()};
   panel.ontoggle=()=>{if(panel.isConnected){if(panel.open)filters.set(r.id,input.value);else filters.delete(r.id)}};
@@ -377,7 +404,9 @@ function showRuns(p){
       validation_timeout:t("A validação excedeu o tempo na última tentativa registrada. Verifique o comando de teste no servidor.","Validation timed out on the last recorded attempt. Check the test command on the server."),
       failed:t("A CLI indicou falha. Consulte o diário local para confirmar a causa.","CLI reported failure. Check the local journal for the cause.")
     };
-    const action=connected?(hints[r.guidance]||hints[r.status]||hints.unverified):
+    const last=r.events?.at(-1);
+    const diagnosis=r.status==="failed"&&last&&last.result!=="passed"&&eventAdvice(last);
+    const action=connected?(diagnosis||hints[r.guidance]||hints[r.status]||hints.unverified):
       t("Sem conexão. Estes dados podem estar desatualizados. Use Atualizar para tentar de novo.","Offline. Data may be stale. Use Refresh to retry.");
     if(prominent){
       const note=el("p",action,"next-action");

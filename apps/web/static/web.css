@@ -88,3 +88,6 @@ dialog::backdrop{background:#000a}
   .current .run-summary{padding:12px}
   .run-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
+
+.event-link{margin-top:12px;border-color:#39645a;color:var(--accent);background:#16332e}
+.row li time{display:block;font-size:14px}
