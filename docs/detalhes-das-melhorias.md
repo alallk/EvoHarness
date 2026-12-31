@@ -926,3 +926,17 @@ Consulte os [limiares e a telemetria](fluxo-de-execucao.md#atividade-durante-a-c
 | MEL-35.1 | MEL-03 | A instalação inclui a interface e suas dependências. O HTML, o CSS e o JavaScript retornaram HTTP 200 fora do repositório. |
 | MEL-35.2 | MEL-35.1 | `evoharness serve` aceita as opções de rede, armazenamento e notificação. A inicialização anterior segue disponível. |
 | MEL-35.3 | MEL-35.2 | `evoharness web` compartilha o backend e o banco. Testes cobrem os seis subcomandos, criação de conta, redefinição e backup. |
+
+<a id="mel-36"></a>
+
+## MEL-36 · Evitar edições inúteis após aceite aprovado
+
+P1 após a MEL-34. A T015 repetiu 22 vezes uma falha da suíte independente da alteração. Consulte o [histórico](historico-de-problemas.md).
+
+| Ordem | Depende de | Resultado e aceite |
+|---|---|---|
+| MEL-36.1 | MEL-34 | Reconhecer o mesmo teste com durações diferentes. **Implementada.** O teste de identidade reproduziu o retorno vazio e passou com a leitura do resumo do Node.js. |
+| MEL-36.2 | MEL-36.1 | Separar ambiente, falha preexistente, regressão e evidência insuficiente. |
+| MEL-36.3 | MEL-36.2 | Reter a árvore com aceite aprovado quando a base reproduzir a falha. |
+| MEL-36.4 | MEL-36.3 | Revalidar sem chamar o agente e exigir todos os critérios. |
+| MEL-36.5 | MEL-36.4 | Limitar tentativas sem progresso e verificar nova execução isolada. |

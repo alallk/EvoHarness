@@ -9,6 +9,14 @@ from adapters.validation_defaults import _quote
 from core.acceptance_adapter import AcceptanceAdapter, AcceptanceReference, AcceptanceRequest
 
 
+def suite_diagnostics(output: str) -> tuple[str, ...]:
+    """Nomes da lista final de falhas do repórter spec, sem as durações."""
+    summary = output.rpartition("✖ failing tests:")[2]
+    if summary == output:
+        return ()
+    return tuple(sorted(re.findall(r"(?m)^✖ (.+?) \(\d+(?:\.\d+)?ms\)\s*$", summary)))
+
+
 def supports(repo: Path) -> bool:
     return (repo / "package.json").is_file()
 
@@ -132,5 +140,5 @@ def assertion(name: str, content: str, task_id: str) -> bool:
 ADAPTER = AcceptanceAdapter(
     "node-tap", _node_tap, supports=supports, reference=reference, instructions=instructions,
     hint=hint, sibling=sibling, assertion=assertion, missing_target=node_test_target_is_missing,
-    failure_identity=failure_identity, preserves_cases=preserves_cases,
+    diagnostics=suite_diagnostics, failure_identity=failure_identity, preserves_cases=preserves_cases,
 )
