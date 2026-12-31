@@ -28,6 +28,9 @@ def dashboard():
             path = req.request.url.split("example.test")[-1]
             if path == "/v1/state":
                 req.fulfill(json=state)
+            elif path == "/v1/preview":
+                req.fulfill(json=dict(source="demo", kind="task", command=["run", "a"*200],
+                                      tasks=["T014"], items=[], advanced=True))
             elif path in ("/", "/static/web.js", "/static/web.css"):
                 req.fulfill(path=STATIC / (path.split("/")[-1] or "index.html"))
             else:
@@ -89,3 +92,41 @@ def test_event_diagnosis(dashboard):
     assert "Sem eventos" in page.inner_text(".run-summary")
     assert "diário" in page.inner_text(".next-action")
     assert not page.locator(".event-link").count()
+
+
+def test_mobile_layout(dashboard):
+    page, run = dashboard
+    run["source"] = "source" * 32
+    run.update(status="running", ended=None, guidance="running")
+    page.evaluate("refresh()")
+    for width in (320, 360, 390):
+        page.set_viewport_size(dict(width=width, height=800))
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+        assert page.evaluate("""Array.from(document.querySelectorAll(
+            "button,select,summary,input")).filter(e=>e.getClientRects().length)
+            .every(e=>e.offsetHeight>=44 && e.offsetWidth>=44)""")
+        page.get_by_role("button", name="Parar", exact=True).tap()
+        assert "Solicitar parada" in page.inner_text("#modal")
+        page.tap("#cancel")
+    run.update(status="passed", ended=1798718400, guidance="passed")
+    page.evaluate("refresh()")
+    for width in (320, 360, 390):
+        page.set_viewport_size(dict(width=width, height=800))
+        page.tap("#details .primary")
+        page.tap(".plan summary")
+        page.set_viewport_size(dict(width=width, height=360))
+        assert page.locator("#modal").evaluate("e=>e.scrollWidth<=e.clientWidth")
+        for selector in ("#accept", "#cancel"):
+            box = page.locator(selector).bounding_box()
+            assert box["y"] >= 0 and box["y"]+box["height"] <= 360
+        page.tap("#cancel")
+    page.evaluate("""() => {
+        data.projects.push({...data.projects[0], id:"beta"}, {...data.projects[0], id:"gamma"});
+        render();
+    }""")
+    page.select_option("#project-select", "gamma")
+    assert "gamma" in page.inner_text("#details")
+    page.select_option("#project-select", run["project"])
+    page.focus("#source")
+    page.evaluate("refresh()")
+    assert page.evaluate("document.activeElement.id") == "source"

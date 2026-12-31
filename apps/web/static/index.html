@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="pt-BR"><head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
 <title>EvoHarness · Console</title><link rel="stylesheet" href="/static/web.css">
 <script defer src="/static/web.js"></script></head>
 <body>
@@ -22,12 +22,13 @@
 <label><span data-en="Password">Senha</span><input required type="password" name="password" autocomplete="current-password"></label>
 <button class="primary" data-en="Sign in →">Entrar →</button></form></section>
 <section id="workspace" hidden>
-<div class="bar"><div><small id="connection"></small><h1 data-en="Projects">Projetos</h1></div><button id="reload" data-en="Refresh">Atualizar</button></div>
+<div class="bar"><div><small id="connection" role="status"></small><h1 data-en="Projects">Projetos</h1></div><button id="reload" data-en="Refresh">Atualizar</button></div>
 <div id="questions" aria-live="polite"></div>
-<div class="layout"><aside><div class="bar"><small data-en="AUTHORIZED">AUTORIZADOS</small><span id="count"></span></div><nav id="list"></nav></aside>
+<div class="layout"><aside><div class="bar"><small data-en="AUTHORIZED">AUTORIZADOS</small><span id="count"></span></div><nav id="list"></nav>
+<label id="project-picker" hidden><span data-en="Project">Projeto</span><select id="project-select"></select></label></aside>
 <div id="details"></div></div>
 </section>
 </main>
-<dialog id="modal"><form id="sheet"><h2 id="title"></h2><div id="content"></div><div class="bar"><button type="button" id="cancel" data-en="Cancel">Cancelar</button><button id="accept" class="primary" data-en="Confirm">Confirmar</button></div></form></dialog>
+<dialog id="modal" aria-labelledby="title"><form id="sheet"><h2 id="title"></h2><div id="content"></div><div class="bar"><button type="button" id="cancel" data-en="Cancel">Cancelar</button><button id="accept" class="primary" data-en="Confirm">Confirmar</button></div></form></dialog>
 <div id="toast" role="status" hidden></div>
 </body></html>

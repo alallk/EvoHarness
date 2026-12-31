@@ -29,7 +29,7 @@ function signed(active){
   $("workspace").hidden=!active;$("signin").hidden=active;$("exit").hidden=!active;
   if(!active){
     clearTimeout(tick);data=null;selected=null;$("account").textContent="";
-    filters.clear();$("questions").replaceChildren();$("details").replaceChildren();$("list").replaceChildren();$("modal").close();
+    filters.clear();$("project-select").replaceChildren();$("questions").replaceChildren();$("details").replaceChildren();$("list").replaceChildren();$("modal").close();
     $("content").replaceChildren();submit=null;
   }
 }
@@ -76,6 +76,7 @@ async function act(fn){
 }
 function dialog(title,nodes,fn,label=t("Confirmar","Confirm")){
   $("title").textContent=title;$("content").replaceChildren(...nodes);
+  $("content").scrollTop=0;
   $("cancel").textContent=fn?t("Cancelar","Cancel"):t("Voltar","Back");
   $("accept").textContent=label;$("accept").hidden=!fn;
   $("accept").disabled=false;submit=fn;if(!$("modal").open)$("modal").showModal();
@@ -377,6 +378,7 @@ function showRuns(p){
   const labels={partial:"Parcial",running:"Em andamento",stopping:"Parando",passed:"Aprovada",failed:"Falhou",interrupted:"Interrompida",unknown:"Indisponível",unverified:"Sem confirmação"};
   for(const r of runs){
     const line=el("div",undefined,"row"),bar=el("div",undefined,"bar");
+    line.dataset.run=r.id;
     bar.append(el("strong",r.source+" · "+r.id.slice(0,8)),el("span",t(labels[r.status],r.status),"badge "+r.status));
     const prominent=r===primary;
     if(prominent){
@@ -386,7 +388,7 @@ function showRuns(p){
     }
     line.append(bar,el("p",[new Date(r.started*1000).toLocaleString(),prominent?"":r.task,prominent?"":phaseName(r.phase)].filter(Boolean).join(" · ")));
     if(prominent)line.append(runSummary(r));
-    if(r.status==="running")bar.append(btn(t("Parar","Stop"),()=>confirmAction(p,t("Solicitar parada?","Request stop?"),r.id,"stop",{run:r.id}),"danger"));
+    if(r.status==="running")line.append(btn(t("Parar","Stop"),()=>confirmAction(p,t("Solicitar parada?","Request stop?"),r.id,"stop",{run:r.id}),"danger"));
     if(r.status==="unknown")line.append(el("p",r.id));
     const hints={
       running:t("Nenhuma ação necessária. Acompanhe o andamento abaixo.","No action needed. Follow progress below."),
@@ -427,7 +429,7 @@ function showRuns(p){
       line.append(el("small",t("Compare o último diário do projeto com esta execução para conferir commits e cópias preservadas.","Compare the latest project journal with this run to verify commits and preserved copies.")),
         btn(t("Ver último diário","View latest journal"),()=>recovery(p),"quiet"));
     }
-    if(r.ended&&!r.seen&&p.settings.notifications!==false)bar.append(btn(t("Marcar como lida","Mark read"),async()=>{
+    if(r.ended&&!r.seen&&p.settings.notifications!==false)line.append(btn(t("Marcar como lida","Mark read"),async()=>{
       await api("seen",{project:p.id,run:r.id});await refresh();
     },"quiet"));
     line.append(timeline(r));(prominent?current:history).append(line);
@@ -438,13 +440,31 @@ function render(){
   const projects=data.projects,active=data.runs.find(r=>!r.ended);
   const p=projects.find(x=>x.id===selected)||projects.find(x=>x.id===active?.project)||projects[0];
   const prior=$("source")?.value;
+  const focus=document.activeElement;
+  const focusKey=focus?.dataset.focus;
+  const focusedRun=focus?.closest(".row")?.dataset.run;
+  const navScroll=$("list").scrollLeft;
   $("account").textContent=data.user;
   $("connection").textContent=(connected?t("CONECTADO","CONNECTED"):t("SEM CONEXÃO","OFFLINE"))+" · CLI "+data.cli.version+" · "+data.time;
   $("count").textContent=projects.length;
   $("questions").replaceChildren(...data.runs.flatMap(run=>(run.questions||[]).map(q=>
     btn(run.project+" · "+q.task+t(" · Aguardando decisão →"," · Decision needed →"),()=>openQuestion(run,q),"question-alert"))));
   $("questions").inert=!connected;
-  $("list").replaceChildren(...projects.map(item=>btn(item.id,()=>{selected=item.id;render()},item===p?"selected":"")));
+  $("list").replaceChildren(...projects.map(item=>{
+    const button=btn(item.id,()=>{selected=item.id;render()},item===p?"selected":"");
+    button.dataset.focus="project-"+item.id;
+    if(item===p)button.setAttribute("aria-current","true");
+    return button;
+  }));
+  $("list").scrollLeft=navScroll;
+  const picker=$("project-picker");
+  picker.hidden=projects.length<3;
+  $("list").classList.toggle("many",!picker.hidden);
+  if(!picker.hidden){
+    const select=$("project-select");
+    select.replaceChildren(...projects.map(item=>new Option(item.id,item.id,false,item===p)));
+    select.onchange=()=>{selected=select.value;render()};
+  }else $("project-select").replaceChildren();
   const box=$("details");
   const positions=new Map(Array.from(box.querySelectorAll("ol[data-run]"),list=>[list.dataset.run,list.scrollTop]));
   box.replaceChildren();
@@ -475,6 +495,15 @@ function render(){
     ()=>{selected=active.project;render()},"question-alert"));
   for(const list of box.querySelectorAll("ol[data-run]"))list.scrollTop=positions.get(list.dataset.run)||0;
   box.inert=!connected;
+  for(const element of box.querySelectorAll("button,select,summary")){
+    element.dataset.focus=element.id||element.tagName+"-"+(element.tagName==="SELECT"?"phase":
+      element.tagName==="SUMMARY"?"events":element.textContent);
+  }
+  if(focusKey&&connected){
+    const replacement=Array.from($("workspace").querySelectorAll("[data-focus]")).find(node=>
+      node.dataset.focus===focusKey&&node.closest(".row")?.dataset.run===focusedRun);
+    replacement?.focus({preventScroll:true});
+  }
 }
 let generation=0;
 async function refresh(){
@@ -528,4 +557,15 @@ $("cancel").onclick=()=>$("modal").close();
 $("exit").onclick=()=>act(async()=>{generation++;await api("logout",{});signed(false)});
 $("reload").onclick=refresh;
 $("language").onclick=()=>{en=!en;localStorage.lang=en?"en":"pt";translate();if(data)render()};
+// Keep dialog actions within the visual viewport when a soft keyboard opens.
+function fitDialog(){
+  const view=window.visualViewport;
+  if(!view||view.scale!==1)return;
+  $("modal").style.setProperty("--visible-height",view.height+"px");
+  $("modal").style.top=view.offsetTop+"px";
+  $("modal").style.bottom=Math.max(0,innerHeight-view.height-view.offsetTop)+"px";
+}
+window.visualViewport?.addEventListener("resize",fitDialog);
+window.visualViewport?.addEventListener("scroll",fitDialog);
+fitDialog();
 translate();refresh();

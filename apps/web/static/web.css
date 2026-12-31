@@ -4,7 +4,7 @@ body{margin:0;background:var(--bg);font:15px/1.5 "Segoe UI",system-ui,sans-serif
 [hidden]{display:none!important}
 header,.bar,.right,.logo,.tools{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
 header,.bar{justify-content:space-between}
-header{height:76px;padding:0 5%;border-bottom:1px solid var(--line)}
+header{min-height:76px;padding:0 5%;border-bottom:1px solid var(--line)}
 .logo{font-size:21px;font-weight:650;letter-spacing:-.8px}
 svg,small,.good{color:var(--accent)}
 main{width:min(1180px,90%);margin:52px auto}
@@ -44,9 +44,16 @@ nav button{width:100%;text-align:left;margin:2px 0;overflow-wrap:anywhere}
 .badge{border:1px solid var(--line);padding:4px 9px;border-radius:7px;font:13px Consolas,monospace}
 dialog{margin:auto;width:min(500px,94vw);max-height:90vh;overflow:auto}
 dialog::backdrop{background:#000a}
-#sheet>.bar{margin-top:26px}
+#modal{padding:0;max-height:calc(var(--visible-height,100dvh) - 24px);overflow:hidden}
+#sheet{display:flex;flex-direction:column;max-height:calc(var(--visible-height,100dvh) - 28px)}
+#title,#content,#sheet>.bar{padding:18px 24px;overflow-wrap:anywhere}
+#title{margin:0;font-size:21px;line-height:1.25}
+#content{overflow:auto;overscroll-behavior:contain;padding-top:0}
+#sheet>.bar{border-top:1px solid var(--line);background:#17252a;flex:none}
+#sheet>.bar button{flex:1 1 0;padding-inline:8px}
+#sheet>.bar .primary{flex-grow:1.5}
 #toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);background:#e2eee9;color:#13231c;border-radius:12px;padding:14px 22px;z-index:5}
-@media(max-width:750px){header{height:auto;min-height:66px;gap:6px}.logo{font-size:18px}.right{gap:3px}#account{display:none}main{margin:28px auto}#signin,.layout{grid-template-columns:1fr;gap:18px}.illustration svg{display:none}#login,.panel{padding:20px}aside{border-right:0;padding:0}nav{display:flex;overflow:auto}nav button{width:auto;white-space:nowrap}}
+@media(max-width:750px){header{height:auto;min-height:66px;gap:6px}.logo{font-size:18px}.right{gap:3px}#account{display:none}main{margin:28px auto}#signin,.layout{grid-template-columns:1fr;gap:18px}.illustration svg{display:none}#login,.panel{padding:20px}aside{border-right:0;padding:0}nav{display:flex;gap:8px;overflow-x:auto}nav button{width:auto;flex:none;white-space:normal}}
 
 .plan {overflow-wrap:anywhere;min-width:0}
 .plan ol {padding-left:1.5rem}
@@ -91,3 +98,54 @@ dialog::backdrop{background:#000a}
 
 .event-link{margin-top:12px;border-color:#39645a;color:var(--accent);background:#16332e}
 .row li time{display:block;font-size:14px}
+
+button,select,input,summary{min-width:44px;min-height:44px}
+button,header,summary,.panel,dialog{overflow-wrap:anywhere}
+summary{padding-block:10px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#toast{width:max-content;max-width:92vw;overflow-wrap:anywhere;pointer-events:none}
+#project-picker{display:none}
+#details,.layout>*,.bar>*,.tools>*{min-width:0}
+#details button,.bar button,.tools button{min-width:44px}
+.row>button{margin:10px 6px 0 0}
+.row>button.danger{border-color:#754638;background:#331f21}
+.row ol{overscroll-behavior:contain;scrollbar-gutter:stable}
+#content select,#content input,textarea{font-size:16px}
+@media(max-width:750px){
+  body{font-size:16px}
+  main{margin:16px auto;width:calc(100% - 28px)}
+  header{padding:6px 14px;min-height:58px}
+  .logo{gap:6px}
+  .logo svg{width:26px}
+  header button.quiet{padding-inline:7px}
+  #signin,.layout{grid-template-columns:minmax(0,1fr);gap:14px}
+  #signin{min-height:0}
+  .illustration{padding-top:16px}
+  #login,.panel{padding:16px;margin-bottom:14px;border-radius:14px}
+  .layout{margin-top:12px}
+  #workspace h1{font-size:22px;letter-spacing:-.6px;margin:0}
+  #workspace>.bar{margin-bottom:10px}
+  #workspace aside .bar,nav.many{display:none}
+  #project-picker{display:block;margin:0}
+  nav button{border-color:var(--line);padding:8px 14px;border-radius:24px}
+  nav button.selected{border-color:#336b5a}
+  #details .primary{width:100%}
+  .tools{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .tools button{padding-inline:5px;font-size:15px}
+  .tools .danger{grid-column:1/-1}
+  #title,#content,#sheet>.bar{padding-inline:14px}
+  #title,#sheet>.bar{padding-block:12px}
+  #sheet>.bar{gap:8px}
+  #sheet>.bar button{font-size:15px}
+  #sheet>.bar .primary{flex-grow:1.6}
+  #modal{width:calc(100% - 20px);max-width:500px}
+  .row p{font-size:14px}
+  .row .next-action{font-size:16px}
+  .row .quiet{padding-inline:6px}
+  .row>button{max-width:calc(100% - 6px)}
+  #login input,select{font-size:16px}
+}
+@media(max-height:450px){
+  #title{font-size:17px;max-height:22dvh;overflow:auto;padding-block:8px}
+  #sheet>.bar{padding-block:8px}
+}
