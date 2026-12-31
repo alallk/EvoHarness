@@ -124,3 +124,25 @@ def test_project_mode_survives_profile_changes(app, tmp_path):
     assert post(client, "preview", project="second", source="demo").status_code == 200
     post(client, "profile", project="ana", scope="local", confirm=True)
     assert profiles()["ana"] == {"batch":4,"mode":"skill"}
+
+
+def test_retention_preserves_active_and_recent(app, tmp_path):
+    from apps.web.retention import prune
+    import time
+    (tmp_path / "retention.json").write_text(json.dumps(dict(version=1, backups=1, days=90)))
+    with connect(app) as db:
+        now = time.time()
+        for key, end in (("old",now-91*86400), ("new",now), ("active",None)):
+            db.execute("INSERT INTO runs(id,owner,project,status,ended) VALUES(?,?,?,?,?)",
+                       (key,"ana","ana","passed" if end else "running",end))
+            db.execute("INSERT INTO timelines VALUES(?,?)", (key,"[]"))
+        db.commit()
+        prune(app, db)
+        assert {row[0] for row in db.execute("SELECT id FROM runs")} == {"new","active"}
+        assert {row[0] for row in db.execute("SELECT run FROM timelines")} == {"new","active"}
+        db.execute("UPDATE runs SET ended=?,status='passed' WHERE id='active'", (now,))
+    client = login(app)
+    for n in (2,3):
+        assert post(client, "profile", project="ana", scope="local", options={"batch":n}, confirm=True).status_code == 200
+    with connect(app) as db:
+        assert db.execute("SELECT count(*) FROM backups").fetchone()[0] == 1

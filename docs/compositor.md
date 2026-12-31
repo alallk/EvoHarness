@@ -36,3 +36,5 @@ Uma execução atualizada impede outro início na mesma máquina conforme o [esc
 O modo Skill bloqueia a execução por CLI apenas no projeto selecionado. Confira o modo de projetos existentes após atualizar, pois o backend preserva o último valor observado.
 
 Para manter a identidade do projeto após uma mudança de pasta, siga o [guia da Web](../specs/004-evoharness-web/quickstart.md).
+
+O administrador controla cópias e histórico pelo [guia de retenção](../specs/004-evoharness-web/quickstart.md).

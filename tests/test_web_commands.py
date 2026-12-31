@@ -30,3 +30,19 @@ def test_web_operations(op):
         ["web", "--home", "private", op, *values.get(op, ["ana"])]
     )
     assert args.cmd == op and args.home == Path("private")
+
+
+def test_retention_review_and_apply(tmp_path, capsys):
+    from harness import main
+    import json
+    args = ["web", "--home", str(tmp_path), "retention"]
+    assert main(args + ["--days", "90", "--backups", "0"]) == 0
+    plan = json.loads(capsys.readouterr().out)
+    assert plan["current"]["backups"] == 10 and plan["proposed"]["days"] == 90
+    assert not list(tmp_path.iterdir())
+    assert main(args + ["--days","90","--backups","0","--apply",plan["revision"]]) == 0
+    capsys.readouterr()
+    assert main(args) == 0
+    assert json.loads(capsys.readouterr().out)["current"] == plan["proposed"]
+    with pytest.raises(SystemExit):
+        main(args + ["--days","2","--apply",plan["revision"]])

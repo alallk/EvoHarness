@@ -128,6 +128,10 @@ function settings(p){
   }),upload,btn(t("Importar","Import"),()=>upload.click()),btn(t("Restaurar","Restore"),()=>reviewProfile(p,{scope:"restore"})));
   if("Notification" in window)tools.append(btn(t("Permitir notificações","Allow notifications"),()=>Notification.requestPermission()));
   scope.onchange=()=>{mode.disabled=batch.disabled=notify.disabled=scope.value!==p.scope};
+  const policy=data.retention;
+  if(policy)tools.append(el("p",policy.invalid?t("Retenção inválida. Limpeza suspensa.","Invalid retention. Cleanup paused."):
+    t("Cópias de perfil · ","Profile backups · ")+(policy.backups||t("Todas","All"))+
+    t(" / Dias de histórico · "," / History days · ")+(policy.days||t("Sem limite","Unlimited"))));
   dialog(t("Perfil","Profile")+" · "+p.id,[s,a,b,d,el("p",t("Proteja os arquivos locais e backups. Eles podem conter segredos em texto simples.","Protect local files and backups. They may contain plaintext secrets.")),tools],()=>{
     const options={mode:mode.value,batch:Number(batch.value),notifications:notify.value==="yes"};
     return reviewProfile(p,{scope:scope.value,options:scope.value===p.scope?options:{}});

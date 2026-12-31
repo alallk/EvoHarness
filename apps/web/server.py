@@ -378,6 +378,7 @@ def create_app(database, origin, *, bind=None):
 
     @app.get("/v1/state")
     def state():
+        from .retention import policy
         projects = []
         roots = {}
         paths = {}
@@ -432,6 +433,7 @@ def create_app(database, origin, *, bind=None):
             api=1,
             user=g.actor,
             projects=projects,
+            retention=policy(app),
             runs=history,
             cli=app.capabilities,
         )

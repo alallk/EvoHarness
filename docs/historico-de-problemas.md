@@ -606,3 +606,5 @@ A saída sintética de raciocínio em JSON aparecia no diário. `test_redact_str
 **31/12/2026 · MEL-46.6.** O teste `test_project_mode_survives_profile_changes` confirmou que selecionar Skill no perfil global propagava o modo a outro projeto e bloqueava sua execução. A Web passou a preservar o modo por projeto, inclusive ao alternar escopo. Valores existentes permanecem como estão até revisão do operador.
 
 **31/12/2026 · MEL-46.7a.** Os testes reproduziram a aceitação de uma pasta substituta e a ausência de cópia geral ao atualizar uma base sem versão. A Web passou a conferir a identidade do diretório e a proteger a migração. Testes cobriram recusa sem alterar a base futura e reversão de remoção com falha simulada.
+
+**31/12/2026 · MEL-46.7b.** A primeira simulação de retenção tentou editar o perfil enquanto uma execução estava ativa. O bloqueio impediu a criação de cópias. A simulação agora encerra a rodada após verificar a preservação do registro ativo e confere a resposta de cada edição. O teste passou.

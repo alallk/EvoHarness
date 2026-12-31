@@ -39,6 +39,13 @@ def main():
 def execute(p, args):
     if hasattr(args, "port") and not 1 <= args.port <= 65535:
         p.error("--port deve estar entre 1 e 65535.")
+    if args.cmd == "retention":
+        from .retention import configure
+        try:
+            configure(args)
+        except (ValueError, OSError) as exc:
+            p.error(str(exc))
+        return
     root = args.home.resolve()
     root.mkdir(mode=0o700, parents=True, exist_ok=True)
     bind = getattr(args, "bind", "0.0.0.0")

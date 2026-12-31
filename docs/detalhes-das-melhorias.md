@@ -1157,3 +1157,5 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 **MEL-46.6.** Implementada após 46.2. Passaram 13 testes da CLI e 15 da Web. O cenário com dois projetos reproduziu a propagação incorreta de Skill e confirmou a correção ao mudar o perfil e voltar. O estado da Skill permanece indisponível sem fonte verificável.
 
 **MEL-46.7a.** Implementada após 46.6. Oito testes da CLI e 22 Web passaram. Os dois testes novos passaram novamente após validar integridade e restringir a criação da cópia. A confirmação enumera categorias e o perfil avisa sobre arquivos sensíveis. Políticas de retenção seguem na 7b.
+
+**MEL-46.7b.** Implementada após 7a. A CLI v1 de retenção cobre revisão, aplicação e recusa de revisão antiga. A suíte de 24 verificações Web teve 23 aprovações imediatas e uma simulação corrigida e revalidada. O histórico preserva execuções ativas e desativa exclusão por padrão para proteger bases prévias.

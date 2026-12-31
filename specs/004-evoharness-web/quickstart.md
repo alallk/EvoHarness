@@ -177,3 +177,11 @@ Em **Perfil**, escolha **Modo deste projeto**. A mudança entre CLI e Skill vale
 Antes de atualizar, confira os caminhos cadastrados. Na primeira abertura da base antiga, o backend usa os diretórios disponíveis como referência, cria uma cópia `web.sqlite.before-v1-*` e verifica a integridade do banco. Proteja a cópia como a base principal. Um esquema futuro bloqueia a abertura.
 
 Para uma pasta renomeada, repita `grant` no servidor com a mesma conta e identificador e o novo caminho. A Web compara o volume e o identificador da pasta. Cópias para outro volume ou diretórios indisponíveis durante a migração não têm correspondência verificável. Use outro cadastro nesses casos. A identificação depende da estabilidade dos identificadores do sistema de arquivos. O histórico Web acompanha o cadastro. O diário de comandos da CLI continua associado ao caminho original.
+
+## Controlar a retenção do servidor
+
+No servidor, execute `evoharness web retention` para consultar os valores atuais. Se você usa outra pasta, informe `web --home PASTA retention`. A resposta em JSON versão 1 inclui valores atuais, propostos e recomendados. A Web exibe a política em **Perfil**.
+
+Execute `evoharness web retention --days 90 --backups 10` para revisar a proposta. Troque um valor e repita para voltar ou ajustar. Para cancelar, encerre sem aplicar. Para gravar, repita o comando com `--apply REVISAO`, substituindo `REVISAO` por `revision` da mesma proposta. A operação não exige interação nem acesso à Web.
+
+A política em `retention.json` vale para todos os projetos e contas da base. Cada valor zero desativa sua limpeza. Por padrão o servidor guarda dez cópias de perfil por projeto e mantém o histórico sem prazo até a primeira escolha explícita. A recomendação de 90 dias limita o crescimento do histórico. Salvar um perfil elimina cópias acima do limite. Após uma execução, o servidor exclui registros encerrados que ultrapassaram o prazo, inclusive eventos e perguntas. A política não exclui auditoria, cópias integrais do banco, exportações ou diários da CLI. Uma política inválida suspende as duas limpezas.

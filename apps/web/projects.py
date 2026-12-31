@@ -406,11 +406,15 @@ def profile(row):
         if scope in ("global", "local") and "batch" in updates:
             g.db.execute("DELETE FROM inactive_options WHERE owner=? AND project=? AND name='batch'", args)
         g.db.execute("INSERT INTO backups VALUES (?,?,?)", (*args, json.dumps(prior)))
-        g.db.execute(
-            """DELETE FROM backups WHERE owner=? AND project=? AND rowid NOT IN
-            (SELECT rowid FROM backups WHERE owner=? AND project=? ORDER BY rowid DESC LIMIT 10)""",
-            (*args, *args),
-        )
+        from .retention import policy
+        from flask import current_app
+        keep = policy(current_app)["backups"]
+        if keep:
+            g.db.execute(
+                """DELETE FROM backups WHERE owner=? AND project=? AND rowid NOT IN
+                (SELECT rowid FROM backups WHERE owner=? AND project=? ORDER BY rowid DESC LIMIT ?)""",
+                (*args, *args, keep),
+            )
         g.db.execute(
             "INSERT OR REPLACE INTO profiles VALUES(?,?)",
             (g.actor, json.dumps(default)),

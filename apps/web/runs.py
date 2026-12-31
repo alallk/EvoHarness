@@ -269,8 +269,13 @@ def watch(app, process, root, token, started):
                     (status, time.time(), token),
                 )
                 break
-    if hasattr(process, "control"):
-        process.control.cleanup()
+    from .retention import prune
+    try:
+        with connect(app) as db:
+            prune(app, db)
+    finally:
+        if hasattr(process, "control"):
+            process.control.cleanup()
 
 
 def run_action(app, action, row):
