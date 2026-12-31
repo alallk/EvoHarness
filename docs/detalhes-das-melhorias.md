@@ -1145,3 +1145,5 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 **MEL-46.1 · Implementada.** Dois testes confirmaram correspondência com o parser e preservação da consulta original.
 
 **MEL-46.2 · Implementada.** 11 testes da CLI e 21 da Web passaram. O teste adicional de perfil verificou reativação do lote apenas na confirmação. Lote é a única opção de execução persistida pelo perfil atual.
+
+**MEL-46.3 · Implementada.** A prévia oferece as sete opções permitidas conforme a fonte. Passaram 11 testes da CLI e 16 da Web. O navegador em 390 pixels verificou limite, lote, atualização e cancelamento. O teste de retomada cobre a recusa. A prova positiva segue na MEL-46.5.

@@ -167,3 +167,10 @@ dialog:has(.journal){width:min(880px,94vw)}
 .journal textarea{width:100%}
 .journal .pair{display:grid;gap:12px;grid-template-columns:1fr 1fr}
 @media(max-width:740px){.journal .pair{grid-template-columns:1fr}}
+
+dialog:has(.composer){width:min(780px,94vw)}
+.composer{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:12px}
+.composer .setting{min-width:0;padding:14px;border:1px solid var(--line);border-radius:12px}
+.composer small,.composer strong{display:block;margin-top:7px;line-height:1.4}
+.composer strong{color:var(--accent);font: .86rem monospace}
+.composer input,.composer select{box-sizing:border-box;width:100%}

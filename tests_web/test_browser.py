@@ -316,6 +316,8 @@ def test_speckit_confirmation_in_browser(tmp_path):
                         visible.index("T001") < visible.index("T002")
                         and "Depende de T001" in visible
                     )
+                assert "Tempo do agente" in visible and "--extend-timeout" in visible
+                assert "Origem" in visible
                 summary.locator("summary").click()
                 for flag in (
                     "--speckit",
@@ -325,12 +327,18 @@ def test_speckit_confirmation_in_browser(tmp_path):
                 ):
                     assert flag in summary.inner_text()
                 if batch == 1:
+                    page.fill("#content [name=timeout]", "0")
+                    assert page.is_disabled("#accept")
+                    page.fill("#content [name=timeout]", "300")
                     page.select_option("#content [name=batch]", "2")
                     assert page.is_disabled("#accept")
                     page.get_by_text("Atualizar prévia", exact=True).click()
                     page.wait_for_selector("#accept:enabled")
                     assert "T002" in summary.inner_text()
                     assert "--batch-size 2" in summary.locator("code").text_content()
+                    assert "--timeout 300" in summary.locator("code").text_content()
+                    assert "Escolha nesta execução" in summary.inner_text()
+                    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
                 page.click("#cancel")
             assert not starts and spec.read_text(encoding="utf8") == text
             spec.write_text("- [ ] T001 secret\n- [ ] T001 secret\n", encoding="utf8")

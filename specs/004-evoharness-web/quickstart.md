@@ -161,3 +161,5 @@ Abra **Ver evento da tentativa** para conferir a última tentativa concluída. U
 Na tela estreita, toque no nome do projeto ou use o seletor **Projeto** quando houver três ou mais. Na revisão, role o conteúdo entre o título e os botões. Confira o comando em **Detalhes da CLI** antes de confirmar. **Cancelar** fecha a revisão sem iniciar a execução.
 
 Em **Execuções**, abra **Comandos e resultados** para [consultar uma chamada e comparar tentativas](../../docs/diario-de-comandos.md).
+
+Em **Iniciar execução**, ajuste as [opções desta execução](../../docs/compositor.md). Use **Atualizar prévia** e confira **Detalhes da CLI** antes de confirmar.

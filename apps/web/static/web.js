@@ -198,31 +198,64 @@ async function preview(p,source,options={}){
     el("p",t("O cadastro define o projeto e a fonte. A Web fixa isolamento Git e execução sem terminal. Caminhos e integrações ficam ocultos.","Registration sets project and source. Git isolation and unattended mode are required. Paths and integrations are hidden.")));
   if(plan.command.includes("--questions"))details.append(el("p",t("O servidor habilita decisões pela Web. O programa de notificação, se houver, é definido localmente.","The server enables Web decisions. Notification hooks are configured locally.")));
   const changes={...options};
-  function option(key,title,values,value,help){
-    const [wrap,input]=field(title,values,value);
-    input.name=key;
-    input.onchange=()=>{
-      changes[key]=key==="batch"?Number(input.value):input.value==="true";
-      $("accept").disabled=true;
-      revise.hidden=false;
-    };
-    details.append(wrap,el("small",help));
-  }
+  const warning=el("p");
+  warning.setAttribute("role","status");
   const revise=btn(t("Atualizar prévia","Update preview"),async()=>{
     try{await preview(p,source,changes)}catch(e){warning.textContent=e.message}
   });
-  const warning=el("p");
   revise.hidden=true;
-  if(plan.batch)option("batch",t("Tamanho do lote","Batch size"),Object.fromEntries(Array.from({length:20},(_,i)=>[i+1,i+1])),plan.batch,
-    t("Somente Spec Kit. Máximo de tarefas. Perfil atual: ","Spec Kit only. Maximum tasks. Profile default: ")+plan.default_batch);
-  if(plan.advanced){
-    const values={false:t("Não (padrão)","No (default)"),true:t("Sim","Yes")};
-    option("progressive",t("Recuperação progressiva","Progressive recovery"),values,!!options.progressive,t("Orienta novas abordagens após erros repetidos.","Suggest new approaches after repeated errors."));
-    option("related",t("Contexto relacionado","Related context"),values,!!options.related,t("Consulta pistas compatíveis do histórico local.","Consult compatible hints from local history."));
-    option("compact",t("Prompt compacto","Compact prompt"),values,!!options.compact,t("Reduz instruções fixas e conserva os critérios.","Shorten fixed instructions while retaining criteria."));
+  const panel=el("div",undefined,"composer");
+  const origins={explicit:t("Escolha nesta execução","This run"),profile:t("Perfil","Profile"),
+    project:t("Projeto","Project"),default:t("Padrão","Default")};
+  const labels={
+    timeout:[t("Tempo do agente (s)","Agent timeout (s)"),t("Limite por chamada, antes da extensão.","Limit per call before extension.")],
+    extend:[t("Extensão (s)","Extension (s)"),t("Soma segundos ao limite do agente. Zero remove o acréscimo.","Adds seconds to the agent limit. Zero removes the extension.")],
+    validation:[t("Tempo de validação (s)","Validation timeout (s)"),t("Limite por comando de validação. Por padrão acompanha o total do agente.","Limit per check. Defaults to the total agent timeout.")],
+    batch:[t("Tamanho do lote","Batch size"),t("Máximo de tarefas do Spec Kit, respeitando dependências.","Maximum Spec Kit tasks, respecting dependencies.")],
+    progressive:[t("Recuperação progressiva","Progressive recovery"),t("Orienta novas abordagens após erros repetidos.","Suggest new approaches after repeated errors.")],
+    related:[t("Contexto relacionado","Related context"),t("Consulta pistas compatíveis do histórico local.","Check compatible local history.")],
+    compact:[t("Prompt compacto","Compact prompt"),t("Reduz instruções fixas e conserva os critérios.","Shorten fixed instructions while retaining criteria.")]
+  };
+  function dirty(){
+    $("accept").disabled=true;
+    revise.hidden=false;
+    details.hidden=true;
+    const bad=Array.from(panel.querySelectorAll("input")).find(n=>!n.validity.valid);
+    revise.disabled=!!bad;
+    warning.textContent=bad?t("Informe segundos inteiros a partir de ","Enter whole seconds starting at ")+bad.min:
+      t("Atualize a prévia para revisar o resultado antes de iniciar.","Update preview to review before starting.");
   }
-  if(resume)details.append(el("p",t("A retomada preserva a configuração original.","Resume preserves the original configuration.")));
-  details.append(revise,warning);
+  if(resume)card.append(el("p",t("A retomada preserva a configuração original.","Resume preserves the original configuration.")));
+  for(const row of plan.options||[]){
+    const {key,flag,value}=row;
+    if(row.inactive){
+      panel.append(el("small",flag+" · "+value+t(" · Inativa nesta fonte. Valor preservado."," · Inactive for this source. Value retained.")));
+      continue;
+    }
+    const [title,help]=labels[key]||[flag,row.effect];
+    const group=el("div",undefined,"setting");
+    let wrap,input;
+    if(row.minimum!=null && key!=="batch"){
+      wrap=el("label",title);
+      input=el("input");input.type="number";input.min=row.minimum;input.step=1;input.required=true;
+      input.value=value;wrap.append(input);
+      input.oninput=()=>{changes[key]=input.valueAsNumber;dirty()};
+    }else{
+      const values=key==="batch"?Object.fromEntries(Array.from({length:row.maximum},(_,i)=>[i+1,i+1])):
+        {false:t("Não","No"),true:t("Sim","Yes")};
+      [wrap,input]=field(title,values,value);
+      input.onchange=()=>{changes[key]=key==="batch"?Number(input.value):input.value==="true";dirty()};
+    }
+    input.name=key;
+    group.append(wrap,el("small",help),el("strong",flag),
+      el("small",t("Origem · ","Source · ")+origins[row.origin]+(row.sent?t(" · Enviada"," · Sent"):t(" · Omitida"," · Omitted"))));
+    if(row.origin==="explicit")group.append(btn(t("Desfazer escolha","Undo choice"),async()=>{
+      delete changes[key];await preview(p,source,changes);
+    }));
+    panel.append(group);
+  }
+  if(panel.childElementCount)card.append(el("h3",t("Opções desta execução","Run options")),panel);
+  card.append(warning,revise);
   $("accept").disabled=false;
   card.append(details);
   dialog(resume?t("Retomar execução?","Resume run?"):t("Iniciar execução?","Start run?"),[card],async()=>{
