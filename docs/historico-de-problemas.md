@@ -518,3 +518,9 @@ O usuário relatou dificuldade para identificar quais opções entram no comando
 ## 30/12/2026 · Web dependente da pasta do repositório
 
 O pacote anterior incluía somente a CLI, o núcleo e os adaptadores. O operador precisava instalar requisitos separados e iniciar o módulo a partir do código-fonte. Os sete testes do parser e o teste de administração reproduziram a ausência dos comandos. A [MEL-35](detalhes-das-melhorias.md#mel-35) integra a Web à distribuição. O teste com o executável instalado confirmou inicialização, backup e HTTP 200 nos três recursos em uma pasta temporária. A primeira limpeza temporária encontrou um arquivo SQLite aberto pelo próprio teste. A repetição liberou as conexões antes de remover a pasta e terminou sem erro.
+
+## 30/12/2026 · A Web e o teste do Bomber usaram a porta 8080
+
+A T015 foi interrompida às 23h16 na chamada 29 do EvoHarness 1.9.0. O relatório `33770e98` e o diário `f3e8f5f8` registram 28 tentativas encerradas. Nas 22 falhas de `verify_suite`, o teste `tests/T006.test.js:93` recebeu a página `EvoHarness · Console` em `localhost:8080` no lugar do jogo. O aceite da T015 passou na última tentativa concluída. A tarefa continua aberta e a árvore isolada contém também `src/shared/testedit.txt`, que exige revisão.
+
+**Conflito confirmado, correção operacional pendente.** Reserve a porta 8080 para o jogo e inicie a Web em outra porta com `evoharness serve --port 8081`. Confira a árvore isolada e repita a suíte antes de integrar. Ainda não há evidência de aprovação com a porta livre.
