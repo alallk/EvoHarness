@@ -1140,4 +1140,6 @@ Validação da entrega em 31/12/2026 com 188 testes selecionados da CLI e 48 da 
 | MEL-46.8 · P1 | 46.5 a 46.7 | Completar diagnóstico local e matriz Windows e Linux em português e inglês. Verificar CLI ausente, incompatível e operacional. Registrar separadamente o aceite remoto da T017. |
 | MEL-46.9 · Condicional | 46.3 e suporte individual de MEL-02.1 ou MEL-05 | Expor cada recurso só quando anunciado. Testar conflito da calibração com tempo explícito e pausa com valor negativo, zero, tarefa única, fim de lote, planejamento e interrupção durante a espera. |
 
-A auditoria foi concluída em 31/12/2026. As nove tarefas continuam propostas. A Web deve manter os limites de autorização da entrega 004, inclusive a proibição de comando livre e a concessão local de diretórios.
+A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementação abaixo continuam propostas. A Web deve manter os limites de autorização da entrega 004, inclusive a proibição de comando livre e a concessão local de diretórios.
+
+**MEL-46.1 · Implementada.** Dois testes confirmaram correspondência com o parser e preservação da consulta original.

@@ -576,3 +576,5 @@ Consulte o [roteiro de aceite privado pela VPN](specs/004-evoharness-web/quickst
 Se o controle detectar `WEAK_ACCEPTANCE` em um teste novo elegível no modo isolado, o EvoHarness preserva a implementação e permite até três revisões do teste dentro do saldo de `test_first`. Cada revisão exige nova validação.
 
 Use `evoharness commands` na raiz do projeto para [consultar comandos, resultados e diferenças entre tentativas](docs/diario-de-comandos.md).
+
+Consulte o [compositor de opções](docs/compositor.md) com `evoharness capabilities --json --run-options`.
