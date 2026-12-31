@@ -128,7 +128,7 @@ function settings(p){
   }),upload,btn(t("Importar","Import"),()=>upload.click()),btn(t("Restaurar","Restore"),()=>reviewProfile(p,{scope:"restore"})));
   if("Notification" in window)tools.append(btn(t("Permitir notificações","Allow notifications"),()=>Notification.requestPermission()));
   scope.onchange=()=>{mode.disabled=batch.disabled=notify.disabled=scope.value!==p.scope};
-  dialog(t("Perfil","Profile")+" · "+p.id,[s,a,b,d,tools],()=>{
+  dialog(t("Perfil","Profile")+" · "+p.id,[s,a,b,d,el("p",t("Proteja os arquivos locais e backups. Eles podem conter segredos em texto simples.","Protect local files and backups. They may contain plaintext secrets.")),tools],()=>{
     const options={mode:mode.value,batch:Number(batch.value),notifications:notify.value==="yes"};
     return reviewProfile(p,{scope:scope.value,options:scope.value===p.scope?options:{}});
   },t("Revisar","Review"));
@@ -710,7 +710,7 @@ function render(){
   const tools=el("div",undefined,"tools");
   tools.append(btn(t("Perfil","Profile"),()=>settings(p)),btn(t("Idiomas","Languages"),()=>languages(p)),
     btn(t("Recuperação","Recovery"),()=>recovery(p)),btn(t("Aprendizado","Learning"),()=>learn(p)),btn(t("Diagnóstico","Diagnostics"),diagnostics),btn(t("Inicializar","Initialize"),()=>confirmAction(p,t("Inicializar projeto?","Initialize project?"),p.id+" · evoharness init","init",{})),
-    btn(t("Remover","Remove"),()=>confirmAction(p,t("Remover projeto?","Remove project?"),t("O cadastro e o histórico web serão excluídos. O repositório será preservado.","Web registration and history will be deleted. Repository files are preserved."),"remove",{}),"danger"));
+    btn(t("Remover","Remove"),()=>confirmAction(p,t("Remover projeto?","Remove project?"),t("Serão excluídos cadastro, perfil local, cópias do perfil, prévias, histórico Web, avisos e perguntas. O repositório, os diários da CLI e as exportações serão preservados.","Deletes registration, local profile, profile backups, previews, Web history, alerts and questions. Repository, CLI journals and exports are preserved."),"remove",{}),"danger"));
   card.append(tools);
   const [current,history]=showRuns(p);
   box.append(current,card,history);

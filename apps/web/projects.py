@@ -257,7 +257,7 @@ def project_action(app, action, row):
             "DELETE FROM timelines WHERE run IN (SELECT id FROM runs WHERE owner=? AND project=?)",
             args,
         )
-        for table in ("runs", "previews", "backups", "personal", "inactive_options"):
+        for table in ("runs", "previews", "backups", "personal", "inactive_options", "directories"):
             g.db.execute(f"DELETE FROM {table} WHERE owner=? AND project=?", args)
         g.db.execute("DELETE FROM projects WHERE owner=? AND id=?", args)
         return {"ok": True}

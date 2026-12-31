@@ -28,6 +28,7 @@ CREATE TABLE IF NOT EXISTS inactive_options(owner TEXT,project TEXT,name TEXT,PR
 CREATE TABLE IF NOT EXISTS personal(owner TEXT,project TEXT,value TEXT,active INTEGER,PRIMARY KEY(owner,project));
 CREATE TABLE IF NOT EXISTS backups(owner TEXT,project TEXT,prior TEXT);
 CREATE TABLE IF NOT EXISTS sessions(token TEXT PRIMARY KEY, owner TEXT, expires REAL);
+CREATE TABLE IF NOT EXISTS directories(owner TEXT,project TEXT,identity TEXT,PRIMARY KEY(owner,project));
 CREATE TABLE IF NOT EXISTS projects(owner TEXT, id TEXT, path TEXT UNIQUE, sources TEXT, settings TEXT DEFAULT '{}',
  PRIMARY KEY(owner,id));
 CREATE TABLE IF NOT EXISTS audit(at REAL, actor TEXT, action TEXT, resource TEXT, status INTEGER, peer TEXT);
@@ -85,6 +86,22 @@ def authorize_path(root, relative):
     return path
 
 
+def directory_identity(root):
+    info = authorize_path(Path(root), ".").stat()
+    if not info.st_ino:
+        raise ValueError("Não foi possível identificar o diretório.")
+    return f"{info.st_dev}:{info.st_ino}"
+
+
+def available(db, row):
+    saved = db.execute("SELECT identity FROM directories WHERE owner=? AND project=?",
+                       (row["owner"], row["id"])).fetchone()
+    try:
+        return bool(saved and saved[0] == directory_identity(row["path"]))
+    except (OSError, ValueError):
+        return False
+
+
 def grant(app, user, key, root, sources):
     root = Path(root).absolute()
     authorize_path(root, ".")
@@ -110,6 +127,11 @@ def grant(app, user, key, root, sources):
     with connect(app) as db:
         if not db.execute("SELECT 1 FROM users WHERE name=?", (user,)).fetchone():
             raise ValueError("Conta inexistente.")
+        identity = directory_identity(root)
+        known = db.execute("SELECT identity FROM directories WHERE owner=? AND project=?", (user, key)).fetchone()
+        if known and known[0] != identity:
+            raise ValueError("Diretório diferente do cadastro. Verifique o caminho ou use outro identificador.")
+        db.execute("INSERT OR IGNORE INTO directories VALUES(?,?,?)", (user, key, identity))
         db.execute(
             """INSERT INTO projects(owner,id,path,sources) VALUES(?,?,?,?)
             ON CONFLICT(owner,id) DO UPDATE SET path=excluded.path,sources=excluded.sources""",
@@ -153,23 +175,32 @@ def create_app(database, origin, *, bind=None):
         TRUSTED_HOSTS=None if bind else [url.hostname],
     )
     app.config["QUESTIONS"] = str(Path(str(database) + ".questions").resolve())
-    questions.initialize(app.config["QUESTIONS"])
     app.guard = threading.RLock()
     app.process = None
     with connect(app) as db:
-        if (
-            db.execute(
-                "SELECT 1 FROM sqlite_master WHERE type='table' AND name='runs'"
-            ).fetchone()
-            and not db.execute(
-                "SELECT 1 FROM sqlite_master WHERE name='timelines'"
-            ).fetchone()
-        ):
-            with sqlite3.connect(
-                str(database) + f".before-timelines-{time.time_ns()}"
-            ) as backup:
+        version = db.execute("PRAGMA user_version").fetchone()[0]
+        if version not in (0, 1):
+            raise ValueError("Versão de banco Web incompatível. Preserve a base e atualize o servidor.")
+        if not version and db.execute("SELECT 1 FROM sqlite_master WHERE type='table'").fetchone():
+            copy = Path(str(database) + f".before-v1-{time.time_ns()}")
+            copy.touch(mode=0o600, exist_ok=False)
+            with sqlite3.connect(copy) as backup:
                 db.backup(backup)
-        db.executescript(SCHEMA)
+                if backup.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                    raise ValueError("Cópia do banco inválida.")
+        db.executescript("BEGIN IMMEDIATE;"+SCHEMA)
+        if not version:
+            for row in db.execute("SELECT owner,id,path FROM projects").fetchall():
+                try:
+                    identity = directory_identity(row["path"])
+                except (OSError, ValueError):
+                    identity = None
+                db.execute("INSERT OR IGNORE INTO directories VALUES(?,?,?)",
+                           (row["owner"], row["id"], identity))
+            if db.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                raise ValueError("Falha ao validar a migração da base Web.")
+            db.execute("PRAGMA user_version=1")
+    questions.initialize(app.config["QUESTIONS"])
     cli = subprocess.run(
         ["evoharness", "capabilities", "--json"],
         capture_output=True,
@@ -353,12 +384,14 @@ def create_app(database, origin, *, bind=None):
         for row in g.db.execute(
             "SELECT * FROM projects WHERE owner=? ORDER BY id", (g.actor,)
         ):
-            paths[row["id"]] = row["path"]
+            accessible = available(g.db, row)
+            if accessible:
+                paths[row["id"]] = row["path"]
             roots[row["id"]] = questions.project_key(row["path"])
             projects.append(
                 {
                     "id": row["id"],
-                    "available": Path(row["path"]).is_dir(),
+                    "available": accessible,
                     "scope": "local"
                     if g.db.execute(
                         "SELECT 1 FROM personal WHERE owner=? AND project=? AND active=1",
@@ -432,7 +465,13 @@ def create_app(database, origin, *, bind=None):
             ).fetchone()
             if not row:
                 abort(404)
-            return dispatch(app, action, row)
+            if action != "remove" and not available(g.db, row):
+                abort(409)
+            try:
+                return dispatch(app, action, row)
+            except sqlite3.IntegrityError:
+                g.db.rollback()
+                abort(409)
 
     return app
 

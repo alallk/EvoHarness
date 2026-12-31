@@ -171,3 +171,9 @@ Após reiniciar o servidor, confira o [resultado da parada](../../docs/composito
 Quando a máquina estiver ocupada, aguarde a execução e atualize a prévia. A [reserva](../../docs/fluxo-de-execucao.md) também cobre outra base do backend e a CLI atualizada.
 
 Em **Perfil**, escolha **Modo deste projeto**. A mudança entre CLI e Skill vale só para o projeto selecionado. O modo não acompanha exportação, importação ou troca de perfil. No modo Skill o histórico visível pertence à CLI. Sem evidência da Skill, o estado aparece indisponível.
+
+## Atualizar um cadastro movido
+
+Antes de atualizar, confira os caminhos cadastrados. Na primeira abertura da base antiga, o backend usa os diretórios disponíveis como referência, cria uma cópia `web.sqlite.before-v1-*` e verifica a integridade do banco. Proteja a cópia como a base principal. Um esquema futuro bloqueia a abertura.
+
+Para uma pasta renomeada, repita `grant` no servidor com a mesma conta e identificador e o novo caminho. A Web compara o volume e o identificador da pasta. Cópias para outro volume ou diretórios indisponíveis durante a migração não têm correspondência verificável. Use outro cadastro nesses casos. A identificação depende da estabilidade dos identificadores do sistema de arquivos. O histórico Web acompanha o cadastro. O diário de comandos da CLI continua associado ao caminho original.

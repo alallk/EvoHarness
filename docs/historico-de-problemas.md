@@ -604,3 +604,5 @@ A saída sintética de raciocínio em JSON aparecia no diário. `test_redact_str
 **MEL-46.5a · 31/12/2026.** O processo simulado em `test_reconnect_and_stop` retornava 130 sem registro do lote. A Web agora mostra `unverified` nesse caso. O teste real de parada confirmou `interrupted` com evidência. O caso de reinício preservou a aprovação anterior e identificou a tarefa interrompida.
 
 **31/12/2026 · MEL-46.6.** O teste `test_project_mode_survives_profile_changes` confirmou que selecionar Skill no perfil global propagava o modo a outro projeto e bloqueava sua execução. A Web passou a preservar o modo por projeto, inclusive ao alternar escopo. Valores existentes permanecem como estão até revisão do operador.
+
+**31/12/2026 · MEL-46.7a.** Os testes reproduziram a aceitação de uma pasta substituta e a ausência de cópia geral ao atualizar uma base sem versão. A Web passou a conferir a identidade do diretório e a proteger a migração. Testes cobriram recusa sem alterar a base futura e reversão de remoção com falha simulada.

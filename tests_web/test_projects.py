@@ -180,3 +180,46 @@ def test_preview_keeps_project_and_full_title(app, tmp_path):
         ).status_code
         == 409
     )
+
+
+def test_reject_other_directory_and_rollback_removal(app, tmp_path):
+    from apps.web.server import connect
+    client = login(app)
+    root = tmp_path / "ana"
+    moved = tmp_path / "old"
+    root.rename(moved)
+    root.mkdir()
+    assert not state(client).json["projects"][0]["available"]
+    with pytest.raises(ValueError):
+        grant(app, "ana", "ana", root, {"demo":["task","Other"]})
+    assert post(client, "preview", project="ana", source="demo").status_code == 409
+    grant(app, "ana", "ana", moved, {"demo":["task","Original"]})
+    post(client, "profile", project="ana", scope="local", options={"batch":3}, confirm=True)
+    with connect(app) as db:
+        db.execute("CREATE TRIGGER stop_delete BEFORE DELETE ON projects BEGIN SELECT RAISE(ABORT,'test'); END")
+    assert post(client, "remove", project="ana", confirm=True).status_code == 409
+    with connect(app) as db:
+        assert db.execute("SELECT count(*) FROM personal WHERE owner='ana'").fetchone()[0] == 1
+        db.execute("DROP TRIGGER stop_delete")
+    assert post(client, "remove", project="ana", confirm=True).status_code == 200
+    assert root.is_dir() and moved.is_dir()
+
+
+def test_schema_migration_and_future_database(tmp_path):
+    from apps.web.server import create_app
+    import sqlite3
+    path = tmp_path / "old.db"
+    with sqlite3.connect(path) as db:
+        db.execute("CREATE TABLE marker(value TEXT)")
+        db.execute("INSERT INTO marker VALUES ('kept')")
+    create_app(path, "https://localhost:7443")
+    backup, = tmp_path.glob("old.db.before-v1-*")
+    with sqlite3.connect(backup) as db:
+        assert db.execute("SELECT value FROM marker").fetchone()[0] == "kept"
+    with sqlite3.connect(path) as db:
+        assert db.execute("PRAGMA user_version").fetchone()[0] == 1
+        db.execute("PRAGMA user_version=99")
+    before = path.read_bytes()
+    with pytest.raises(ValueError):
+        create_app(path, "https://localhost:7443")
+    assert path.read_bytes() == before
