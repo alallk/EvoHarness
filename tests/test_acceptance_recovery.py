@@ -172,7 +172,7 @@ def test_empty_exception_callback_rejected(tmp_path):
 
 
 @pytest.mark.skipif(not shutil.which("node"), reason="Node indisponível")
-@pytest.mark.parametrize("case",["repair","bad_qa","real","real_failure","aux","cycle","decision","reader","uncertain","scope","removed","product"])
+@pytest.mark.parametrize("case",["repair","no_investigator","bad_qa","real","real_failure","aux","cycle","decision","second_review","still_broken","undecided","reader","uncertain","scope","removed","product"])
 def test_recurring_failure_protects_product_and_requires_evidence(tmp_path,case,monkeypatch):
     def git(*args):
         subprocess.check_call(["git",*args],cwd=tmp_path)
@@ -192,7 +192,13 @@ path=Path("tests/T01-C01.test.js")
 product=Path("product.js")
 if role=="planner":
     assert "Investigate" in prompt
-    if case=="product":
+    if case in {"second_review","still_broken","undecided"} and "total - total" in path.read_text():
+        assert "total - total" in prompt and "total=1" in product.read_text()
+        print(json.dumps(dict(origin="unknown" if case=="undecided" else "test",
+                              test_evidence="total - total", product_evidence="total=1",
+                              reason="Subtraction always yields zero")))
+        sys.exit()
+    if case=="product" or (case=="decision" and "total * 0" not in path.read_text()):
         print(json.dumps(dict(origin="product",test_evidence="equal(total,1)",
                               product_evidence="total=2",reason="Wrong value in product")))
         sys.exit()
@@ -210,13 +216,20 @@ if role=="qa":
     if path.exists():
         assert 'Review the preserved acceptance' in prompt
         assert case!="real" and "total=0" in product.read_text()
+        if case in {"second_review","still_broken","undecided"}:
+            if "total - total" in path.read_text():
+                assert "Subtraction always yields zero" in prompt
+            if "total * 0" in path.read_text() or case=="still_broken":
+                body=body.replace("equal(total,", "equal(total - total,") + " " * len(path.read_text())
+        if case=="no_investigator":
+            body=body.replace("equal(total,", "equal(total * 0,")
         if case=="bad_qa":
             product.write_text("export const total=99;")
         source="import {total} from '../product.js';\n"
     else:
         path.parent.mkdir()
-        source="import {total} from '../product.js';\n" if case.startswith("real") or case in {"aux","cycle","decision","reader","uncertain","scope","removed","product"} else "const total=0;\n"
-        if case in {"aux","cycle","decision","reader","uncertain","scope","removed"}:
+        source="import {total} from '../product.js';\n" if case.startswith("real") or case in {"aux","cycle","decision","second_review","still_broken","undecided","reader","uncertain","scope","removed","product"} else "const total=0;\n"
+        if case in {"aux","cycle","decision","second_review","still_broken","undecided","reader","uncertain","scope","removed"}:
             body=body.replace("equal(total,", "equal(total * 0,")
     if case=="aux" and not path.exists():
         Path("tests/T01-C01.envelope.json").write_text(" ")
@@ -237,7 +250,7 @@ print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=[p
     cfg.write_text(f"""test_agent_cmd: '"{sys.executable}" .agent.py qa "{{prompt_file}}"'
 agent_cmd: '"{sys.executable}" .agent.py dev "{{prompt_file}}"'
 """)
-    if case in {"aux","cycle","decision","reader","uncertain","scope","removed","product"}:
+    if case in {"aux","cycle","decision","second_review","still_broken","undecided","reader","uncertain","scope","removed","product"}:
         with cfg.open("a") as f:
             print(f"""planning_agent_cmd: '"{sys.executable}" .agent.py planner "{{prompt_file}}"'""",file=f)
     git("add",".")
@@ -257,10 +270,26 @@ agent_cmd: '"{sys.executable}" .agent.py dev "{{prompt_file}}"'
                  "--speckit","tasks.md","--max-retries","6" if case=="product" else "4"])
     state=json.loads(next((tmp_path/".harness/state").glob("*.json")).read_text(encoding="utf8"))
     attempts=state["attempts"]
-    if case in {"aux","cycle","decision","reader","uncertain","scope","removed","product"}:
+    if case in {"aux","cycle","decision","second_review","still_broken","undecided","reader","uncertain","scope","removed","product"}:
         assert attempts[4]["phase"]=="acceptance_investigation"
         assert attempts[4]["criteria_results"]==attempts[3]["criteria_results"]
         assert attempts[4]["agent_duration_sec"]>0
+        if case in {"second_review","still_broken","undecided"}:
+            assert sum(a["phase"]=="implementation" for a in attempts)==3
+            assert attempts[6]["phase"]=="revalidation" and not attempts[6]["passed"]
+            assert attempts[7]["phase"]=="acceptance_investigation"
+            assert attempts[7]["tree"]==attempts[6]["tree"]
+            assert attempts[7]["criteria_results"]==attempts[6]["criteria_results"]
+            if case=="undecided":
+                assert result==1 and attempts[-1]["stage_failed"]=="investigation_inconclusive"
+            elif case=="still_broken":
+                assert result==1 and sum(a["phase"]=="test_first" for a in attempts)==4
+                assert attempts[-1]["stage_failed"]=="acceptance"
+            else:
+                assert result==0 and attempts[-1]["passed"]
+                assert [a["phase"] for a in attempts[8:]]==["test_first","revalidation"]
+                assert "total=1" in (tmp_path/"product.js").read_text()
+            return
         if case=="decision":
             assert len(answers)==1 and answers[0]["task"]=="T01-C01"
             detail=answers[0]["decision"]
@@ -270,7 +299,9 @@ agent_cmd: '"{sys.executable}" .agent.py dev "{{prompt_file}}"'
             assert detail["criteria"][0]["cases"]
             assert len(detail["suggestions"])>=2
             assert attempts[6]["phase"]=="revalidation" and not attempts[6]["passed"]
-            assert attempts[7]["phase"]=="implementation" and attempts[7]["passed"]
+            assert attempts[7]["investigation"]["origin"]=="product"
+            assert attempts[8]["phase"]=="implementation" and attempts[8]["passed"]
+            assert answers[0]["attempt"]==attempts[8]["attempt"]
             assert result==0
             return
         if case=="scope":
@@ -294,6 +325,13 @@ agent_cmd: '"{sys.executable}" .agent.py dev "{{prompt_file}}"'
         assert attempts[5]["acceptance_review"] and attempts[6]["phase"]=="revalidation"
         assert attempts[6]["acceptance_review"] and not attempts[6]["agent_called"]
         assert attempts[6]["passed"] and result==0
+        return
+    if case=="no_investigator":
+        from pathlib import Path
+        assert result==1
+        assert attempts[-1]["phase"]=="revalidation" and attempts[-1]["stage_failed"]=="acceptance"
+        assert sum(a["phase"]=="implementation" for a in attempts)==3
+        assert "total=1" in (Path(state["worktree"])/"product.js").read_text()
         return
     assert result==int(case in {"bad_qa","real_failure"})
     if case.startswith("real"):

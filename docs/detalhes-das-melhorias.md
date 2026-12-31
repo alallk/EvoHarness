@@ -961,6 +961,8 @@ A [MEL-39](#mel-39) prevê melhorar a apresentação desses recursos no celular.
 
 ## MEL-38 · Recuperar testes de aceite insuficientes
 
+A [MEL-41](#mel-41) verifica a origem de uma falha que persiste depois da revisão.
+
 Na execução `6d9f233b`, a primeira revisão não detectou a ausência de dois campos. O EvoHarness encerrou a tarefa com saldo para revisar o teste.
 
 | Ordem | Dependência | Resultado e aceite |
@@ -1010,6 +1012,8 @@ O aceite remoto da T017 permanece separado. A instalação local continua na ver
 
 ## MEL-40 · Explicar dúvidas e apoiar a decisão do usuário
 
+A [MEL-41](#mel-41) verifica a origem de uma falha que persiste depois da revisão.
+
 **31/12/2026 · P1.** A [ocorrência da T016](historico-de-problemas.md#pergunta-aceite) mostrou que a lista de testes sozinha dificulta decidir. O canal da [MEL-07](#mel-07) mantém a autorização e a resposta única.
 
 1. **MEL-40.1 · CLI.** Depende da MEL-07. A pergunta após revisão deve separar objetivo, critérios, casos que falharam, hipótese anterior e alternativas. O agente deve receber instruções para contextualizar dúvidas próprias. A decisão permanece pendente até o usuário responder. A reprodução com um total numérico confirmou o objetivo, a hipótese do agente e os casos registrados após a revisão. A comparação usa o identificador do critério e o nome exato do caso.
@@ -1020,3 +1024,23 @@ O aceite remoto da T017 permanece separado. A instalação local continua na ver
 **MEL-40.2 · Evidência visual.** O exemplo sintético em 360 × 800 mostra a [pergunta com evidências](evidencias/mel-40-question.png) e os [rascunhos editáveis](evidencias/mel-40-options.png). A Web abre no topo para permitir a leitura antes de digitar. As sugestões após revisão são orientações gerais. O usuário decide se alguma delas faz sentido para o contrato da tarefa. A resposta segue para o agente de implementação e não concede permissão para alterar testes protegidos.
 
 **MEL-40.2 · Implementada.** Os 46 testes da Web passaram, inclusive o cenário de edição, atualização e envio único de `test_review_drafts_require_explicit_send`. O teste falhava no painel anterior pela ausência das evidências. O cenário de pergunta sem `decision` continuou funcionando. A seleção ampliada da CLI passou em 77 casos e a seleção de 45 confirmou a comparação final por nome. A instalação em uso permaneceu na versão `1.21.1`.
+
+<a id="mel-41"></a>
+
+## MEL-41 · Reavaliar a origem da falha após revisar o teste
+
+**P1 · 31/12/2026.** A [T016 do Bomber](historico-de-problemas.md#pergunta-aceite) repetiu quatro falhas em 12 tentativas de implementação após a revisão. A correção mantém a base do teste gerado e a candidata separadas. Integra a revisão da [MEL-38](#mel-38) com a decisão da [MEL-40](#mel-40).
+
+**MEL-41.1 · Recuperação no núcleo.** O EvoHarness deve distinguir defeito no teste, defeito na implementação e resultado inconclusivo por meio das evidências da investigação. O aceite exige corrigir um segundo teste defeituoso sem editar a candidata, limitar as revisões e preservar as verificações da base e dos casos anteriores. Consulte o [fluxo e os limites](fluxo-de-execucao.md#quando-o-teste-revisado-continua-falhando).
+
+**MEL-41.1 · Implementada na versão `1.26.1`.** Quatro cenários de regressão falharam antes do ajuste e passaram depois. A seleção final de 201 testes da CLI passou. O teste `test_recurring_failure_protects_product_and_requires_evidence` executou os seguintes cenários em repositórios descartáveis.
+
+| Caso | Evidência observada |
+| --- | --- |
+| `second_review` | A segunda revisão corrigiu o teste. A revalidação aprovou a candidata sem uma quarta implementação. |
+| `still_broken` | Três revisões revalidadas esgotaram o limite. A tarefa ficou parcial. |
+| `undecided` | A investigação inconclusiva preservou a candidata e o resultado do critério. |
+| `decision` | A investigação apontou o produto. A única resposta orientou a próxima implementação e o teste de aceite passou. |
+| `no_investigator` | Sem investigador e sem canal de dúvidas, a falha persistente ficou pendente. |
+
+A validação não executou a T016 no Bomber nem atualizou a instalação local.

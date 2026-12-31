@@ -271,7 +271,9 @@ flowchart TD
     QAVal -->|"Controle reprovado ou revisão falhou em LF ou CRLF"| J
     QAVal -->|"Aceite ainda insuficiente, saldo de testes e menos de três revisões"| QARev
     QAVal -->|"Aceite, regressão e controles aprovados"| NEXT
-    QAVal -->|"Aceite falhou e há saldo de implementação"| GC
+    QAVal -->|"Mesmo critério reprovado, menos de três revisões e planejador disponível"| INVQA
+    QAVal -->|"Sem planejador, falha funcional após aceite fraco ou decisão humana e saldo"| GC
+    QAVal -->|"Falha de regressão e saldo"| GC
     QAVal -->|"Sem saldo ou falha impeditiva"| J
     GC -->|"Implementação bloqueada"| J
     GB -->|"Tentativas esgotadas"| J
@@ -970,7 +972,20 @@ Se a investigação alterar a árvore, o EvoHarness restaura a candidata e regis
 
 1. O EvoHarness guarda a candidata e apresenta ao QA o produto anterior à implementação com o teste original. O diário marca `acceptance_review: true`.
 2. O QA pode alterar somente esse teste. O comando deve continuar igual e reproduzir uma falha funcional na base. Se a revisão falhar, o EvoHarness restaura a candidata e registra o impedimento. Confira `error_output` e o arquivo indicado no diário.
-3. O EvoHarness reaplica apenas o teste corrigido e registra `revalidation` sem chamar o modelo. Se ainda houver falha recuperável, o agente de implementação usa as tentativas restantes. A aprovação continua sujeita às validações do projeto.
+3. O EvoHarness reaplica apenas o teste corrigido e registra `revalidation` sem chamar o modelo. Se o mesmo critério falhar, o EvoHarness verifica a origem antes de devolver a tarefa ao agente de implementação. A aprovação continua sujeita às validações do projeto.
+
+### Quando o teste revisado continua falhando
+
+Na versão `1.26.1`, o EvoHarness mantém a base do teste gerado separada da candidata. Com `planning_agent_cmd`, uma nova investigação em modo de leitura compara o teste revisado, o produto preservado e o resultado atual. Confira `attempts[].phase` no diário.
+
+| Evidência | Próxima ação |
+| --- | --- |
+| `acceptance_investigation` aponta o teste com trechos verificáveis | O agente de testes recebe o diagnóstico atualizado e uma estratégia diferente. A etapa `test_first` só pode editar o teste novo. O EvoHarness exige falha funcional na base e executa `revalidation` na mesma implementação. |
+| A investigação aponta o produto | A próxima implementação recebe o diagnóstico. Com dúvidas habilitadas, o EvoHarness aguarda a decisão antes de prosseguir. Se os mesmos casos falharem de novo, confira o diário e a candidata preservada. |
+| Evidência inválida, inconclusiva ou alteração durante a investigação | A tarefa fica pendente. Confira a origem registrada e os casos com falha. Uma alteração indevida é revertida. |
+| Sem planejador configurado | Uma falha funcional revelada ao fortalecer um teste insuficiente ou uma decisão humana pelo canal de dúvidas permite nova implementação com saldo. Nos demais casos, examine o teste e a candidata preservada. |
+
+O ciclo admite até três revisões revalidadas, sempre dentro do saldo da fase de testes. Cada pedido de revisão admite até três chamadas, incluindo edições recusadas. Na recuperação de um teste insuficiente, permanece o limite conjunto de três chamadas. Se a revalidação continuar falhando no limite, examine o último resultado antes de retomar. Um nome de caso repetido, sozinho, não comprova erro no teste.
 
 O adaptador de TAP, formato de relatório de testes, compara os nomes e a quantidade de ocorrências dos cenários ativos nos dois relatórios. Se um cenário desaparecer ou virar `SKIP` ou `TODO`, o EvoHarness restaura a candidata anterior e registra `agent_scope`. A comparação não comprova equivalência semântica de asserções com o mesmo nome.
 
@@ -1059,13 +1074,14 @@ flowchart TD
     D -->|Parada| E["Interromper com segurança"]
     D -->|Editar rascunho na Web| D
     D -->|Resposta única enviada| F["Montar novo prompt de implementação"]
-    R["Teste revisado e aceite ainda reprovado"] -->|"Canal ativo e tentativa disponível"| H["Separar critérios, hipótese anterior e sugestões"]
+    R["Teste revisado e aceite ainda reprovado"] -->|"Origem aponta o teste e há saldo"| QA["Revisar novamente e revalidar a candidata"]
+    R -->|"Cabe nova implementação com canal ativo e saldo"| H["Separar critérios, hipótese anterior e sugestões"]
     H --> C
     F --> A
     B -->|Não| G["Validar resposta, escopo e aceite"]
 ```
 
-Na versão `1.2.1`, o EvoHarness também procura alternância entre falhas de aceite. A sequência A, B, A pode antecipar a investigação da terceira ocorrência de A. Se houver vários arquivos gerados em `tests/`, o adaptador deve identificar um único arquivo que reproduza o comando de aceite. A revisão só pode alterar esse teste novo. Se a revalidação ainda falhar no aceite e houver outra tentativa disponível, o canal de dúvidas ativo solicita orientação para essa tentativa. A resposta não muda o comando de aceite.
+Na versão `1.2.1`, o EvoHarness também procura alternância entre falhas de aceite. A sequência A, B, A pode antecipar a investigação da terceira ocorrência de A. Se houver vários arquivos gerados em `tests/`, o adaptador deve identificar um único arquivo que reproduza o comando de aceite. A revisão só pode alterar esse teste novo. Se a [investigação após revisão](#quando-o-teste-revisado-continua-falhando) permitir outra tentativa de implementação, o canal de dúvidas ativo solicita orientação para essa tentativa. A resposta não muda o comando de aceite.
 
 O agente usa o envelope existente com `status_proposto` igual a `informacao_insuficiente`, `arquivos_alterados` vazio, pergunta em `hipotese_ou_duvida` e contexto curto em `resumo_alteracao`. Uma pergunta idêntica repetida após a resposta na mesma tentativa volta ao tratamento de bloqueio. Uma pergunta nova pode exigir outra decisão. O EvoHarness conserva o limite de contexto e valida o estado do projeto antes de voltar ao agente.
 

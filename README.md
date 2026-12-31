@@ -27,7 +27,7 @@ O comando `evoharness serve` escuta em todas as interfaces IPv4 na porta `7443`.
 
 Na Web, selecione **Aguardando decisão** para ver o projeto, a tarefa e a pergunta. A CLI aguarda sem consumir tentativas e usa a resposta na próxima chamada. Se o aceite continuar reprovado após uma revisão do teste, a Web também pode pedir uma decisão antes da próxima tentativa. O teste de aceite continua obrigatório. Consulte o [guia da Web](specs/004-evoharness-web/quickstart.md#responder-a-uma-dúvida).
 
-Após a revisão de um teste de aceite, a pergunta mostra o objetivo, os critérios e sugestões para a sua decisão. Na Web, use uma sugestão como rascunho ou escreva sua resposta antes de selecionar **Enviar decisão**. A resposta orienta a próxima tentativa e o EvoHarness continua exigindo aprovação nos testes.
+Quando o teste revisado ainda falha, o EvoHarness pode [investigar a origem novamente](docs/fluxo-de-execucao.md#quando-o-teste-revisado-continua-falhando) e revisar o teste na base original, preservando a implementação. Se houver uma pergunta, ela mostra o objetivo, os critérios e sugestões para a sua decisão. Na Web, use uma sugestão como rascunho ou escreva sua resposta antes de selecionar **Enviar decisão**. A resposta orienta a próxima tentativa e o EvoHarness continua exigindo aprovação nos testes.
 
 No terminal, o recurso é opcional. Acrescente `--questions CAMINHO_DO_BANCO` a uma execução isolada e use `evoharness questions --db CAMINHO_DO_BANCO` em outro terminal. Veja [como responder ou configurar um notificador](docs/fluxo-de-execucao.md#dúvidas-de-implementação).
 

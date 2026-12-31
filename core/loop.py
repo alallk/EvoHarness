@@ -78,6 +78,13 @@ class _InternalTaskBlocked(Exception):
     """Um pré-requisito interno impediu o prosseguimento."""
 
 
+def _failed_cases(results: list[CriterionEvidence]) -> tuple:
+    return tuple(
+        (c.criterion_id, tuple(c.failed_cases) or failure_identity(c.output) or " ".join(c.output.split()))
+        for c in results if c.status == "FAILED"
+    )
+
+
 def _lost_progress(previous: AttemptRecord, current: AttemptRecord, required: set[str]) -> bool:
     """Compare apenas os mesmos critérios e comandos, sem pontuar falhas distintas."""
     def evidence(attempt):
@@ -1331,6 +1338,8 @@ class OrchestratorLoop:
         ) < self.config.max_agent_restarts
         used = sum(a.phase == phase and a.task_id == task.id for a in attempts) if review_paths else 0
         if review_paths:
+            # A rejected edit cannot consume the entire implementation budget.
+            max_attempts = min(max_attempts, used + 3)
             last_impl = next((i for i in range(len(attempts) - 1, -1, -1)
                               if attempts[i].task_id == task.id and attempts[i].phase == "implementation"), None)
             if last_impl is not None and attempts[last_impl].stage_failed == "weak_acceptance":
@@ -1819,10 +1828,7 @@ class OrchestratorLoop:
                 if identity or error_out.strip():
                     signature = (failed_stage, self.config.verify_suite, identity or " ".join(error_out.split()))
             if phase == "implementation" and failed_stage == "acceptance":
-                failed_cases = tuple(
-                    (c.criterion_id, tuple(c.failed_cases) or failure_identity(c.output) or " ".join(c.output.split()))
-                    for c in criteria_results if c.status == "FAILED"
-                )
+                failed_cases = _failed_cases(criteria_results)
                 if failed_cases:
                     signature = (failed_stage, failed_cases)
             if suite_origin and suite_origin not in EXTERNAL_FAILURES:
@@ -2105,7 +2111,8 @@ class OrchestratorLoop:
                                 "assertion. Accept equivalent representations and detect each missing requirement.",
                             )
                             original_controls = current.weak_controls
-                            for strategy in strategies:
+                            product_finding = None
+                            for review_number, strategy in enumerate(strategies, 1):
                                 if weak and failed_stage == "weak_acceptance":
                                     controls = attempts[-1].weak_controls
                                     fixed = [c["target"] for c in original_controls if c not in controls]
@@ -2123,13 +2130,46 @@ class OrchestratorLoop:
                                     criteria_results, internal=internal, ending_pair=ending_pair,
                                 )
                                 preserved_implementation = evidence.tree
-                                if check.failed_stage != "weak_acceptance" or check.timed_out:
+                                if check.timed_out or check.failed_stage not in {"weak_acceptance", "acceptance"}:
                                     break
-                                if sum(a.phase == "test_first" and a.task_id == task.id for a in attempts) >= max_attempts:
+                                if review_number == len(strategies):
+                                    self._report(tr("Limite de revisões atingido. Candidata preservada.",
+                                                    "Review limit reached. Candidate preserved."))
                                     return False
                                 test_tree, candidate = reviewed, evidence.tree
                                 feedback = check.error
-                            generated_base = ""
+                                if check.failed_stage == "acceptance":
+                                    failed_review = next((
+                                        c for c in check.criteria
+                                        if c.status == "FAILED" and c.criterion_id == first_failure.criterion_id
+                                    ), None)
+                                    if not failed_review or self._missing_evidence(validation_task, check.criteria):
+                                        return False
+                                    if not self.config.planning_agent_cmd:
+                                        # A stronger test may expose a new functional failure.
+                                        # Otherwise require a human decision before another edit.
+                                        if (weak or channel) and attempt_num < max_attempts:
+                                            break
+                                        self._report(tr("Sem investigador configurado para confirmar a origem. Candidata preservada.",
+                                                        "No investigator configured to confirm the cause. Candidate preserved."))
+                                        return False
+                                    feedback = "\n".join([*failed_review.failed_cases, failed_review.output])
+                                    origin = self._investigate_recurring_failure(
+                                        task, attempts, restart, generated_base, reviewed, candidate, feedback,
+                                    )
+                                    if not origin:
+                                        return False
+                                    if origin["origin"] == "product":
+                                        product_finding = origin
+                                        break
+                                    finding = origin
+                                    feedback = (strategies[review_number] + "\n"
+                                                + json.dumps(origin, ensure_ascii=False) + "\n" + feedback)
+                                    first_failure, criteria_results = failed_review, check.criteria
+                                    weak = False
+                                if sum(a.phase == "test_first" and a.task_id == task.id for a in attempts) >= max_attempts:
+                                    return False
+                            reused_test = reviewed
                             if check.passed or check.timed_out or check.failed_stage not in {"acceptance", "verify_suite"}:
                                 return check.passed
                             if channel and attempt_num < max_attempts and check.failed_stage == "acceptance":
@@ -2154,6 +2194,10 @@ class OrchestratorLoop:
                             failures.clear()
                             investigated_products.clear()
                             next_hint = ""
+                            if product_finding:
+                                next_hint = json.dumps(product_finding, ensure_ascii=False)
+                            if check.failed_stage == "acceptance":
+                                investigated_products.add(("acceptance", _failed_cases(check.criteria)))
                             previous_error = ("Continue from the preserved implementation. Keep tests unchanged. "
                                               "Declare all paths in the existing diff.\n" + check.error)
                             continue

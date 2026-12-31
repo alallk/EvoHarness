@@ -107,7 +107,7 @@ Consulte as [tarefas](tasks.md) e o [contrato](contracts/v1.md) para avaliar o q
 
 ## Responder a uma dúvida
 
-Abra o aviso de decisão e leia a pergunta. Quando o teste de aceite continua falhando após revisão, compare o objetivo e os critérios. **Já falhava antes da revisão** indica que o caso tinha o mesmo nome na lista de falhas do mesmo critério. A hipótese anterior pode estar superada.
+O EvoHarness pode pedir outra revisão do teste antes de solicitar uma decisão. Quando surgir o aviso, abra a pergunta. Quando o teste de aceite continua falhando após revisão, compare o objetivo e os critérios. **Já falhava antes da revisão** indica que o caso tinha o mesmo nome na lista de falhas do mesmo critério. A hipótese anterior pode estar superada.
 
 Selecione **Usar como rascunho** para copiar uma sugestão. Edite o texto ou escreva sua própria orientação. **Substituir rascunho** troca o texto atual. Só **Enviar decisão** encaminha a resposta. O agente recebe a orientação na próxima tentativa e o EvoHarness mantém a validação. Perguntas antigas podem exibir apenas o contexto registrado na origem.
 

@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **40 melhorias principais**, **28 estão implementadas** e **12 ainda têm trabalho em aberto**. Dessas 12, sete têm entrega parcial, quatro são propostas e uma aguarda avaliação.
+Das **41 melhorias principais**, **29 estão implementadas** e **12 ainda têm trabalho em aberto**. Dessas 12, sete têm entrega parcial, quatro são propostas e uma aguarda avaliação.
 
 A tabela mostra primeiro o que falta. Clique no identificador para consultar critérios, dependências e evidências. As linhas com número decimal detalham a melhoria principal e ficam fora da contagem. O [EvoHarness Web](../specs/004-evoharness-web/quickstart.md) está em testes locais. Consulte as [tarefas em ordem de entrega](../specs/004-evoharness-web/tasks.md).
 
@@ -23,6 +23,7 @@ A tabela mostra primeiro o que falta. Clique no identificador para consultar cri
 | <a id="mel-39"></a>[`MEL-39`](detalhes-das-melhorias.md#mel-39) | **Parcial** | P1 · Tornar a Web clara e fácil de usar no celular | Estado e próxima ação no topo, evento da tentativa e controles de toque em 320, 360 e 390 pixels. 45 testes da Web passaram. | Confirmar os fluxos em celular real, incluindo o teclado virtual. |
 | <a id="mel-11"></a><a id="mel-11--decompor-tarefas-e-avaliar-um-protocolo-compacto-para-modelos-pequenos"></a>[`MEL-11`](detalhes-das-melhorias.md#mel-11) | **Implementada** | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Decomposição e comparação com Qwen validadas. Com ferramenta de edição, os dois formatos aprovaram 3/3 e o compacto usou 5,2% menos tokens. [Evidência](evidencias/mel-11-2026-12-31.json). | — |
 | <a id="mel-19"></a>[`MEL-19`](detalhes-das-melhorias.md#mel-19) | **Implementada** | Avaliar recuperação progressiva de falhas repetidas | O Qwen recuperou 3/3 tarefas por modalidade em cada integração. A opção consumiu de 1,9% a 2,3% mais tokens. [Evidência](evidencias/mel-19-2026-12-31.json). | — |
+| <a id="mel-41"></a>[`MEL-41`](detalhes-das-melhorias.md#mel-41) | **Implementada** | P1 · Reavaliar a origem da falha após revisar o teste | Nova investigação, revisão limitada e revalidação sobre a candidata preservada. 201 testes selecionados da CLI passaram. | — |
 | <a id="mel-40"></a>[`MEL-40`](detalhes-das-melhorias.md#mel-40) | **Implementada** | P1 · Explicar dúvidas e apoiar a decisão do usuário | Objetivo, critérios, hipótese anterior e rascunhos editáveis. 77 testes selecionados da CLI e 46 da Web passaram. | — |
 | <a id="mel-38"></a>[`MEL-38`](detalhes-das-melhorias.md#mel-38) | **Implementada** | P0 · Recuperar testes de aceite insuficientes | Revisão limitada, diagnóstico parcial na Web e revalidação em cópia da T015 com agente determinístico. 41 testes da Web passaram. | — |
 | <a id="mel-08"></a>[`MEL-08`](detalhes-das-melhorias.md#mel-08) | **Implementada** | Mostrar o plano de tarefas ao montar o comando de execução | Ordem, lote e motivos de plano vazio ou inválido verificados na API e no navegador. | — |
