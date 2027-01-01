@@ -826,3 +826,61 @@ def test_regressed_candidate_gets_independent_diagnosis(tmp_path, isolated, orig
     assert passed == (origin == "test")
     assert len(calls)==4 and not (tmp_path/"unauthorized").exists()
     assert (tmp_path/"value").read_text() == ("new" if passed else "old")
+
+
+@pytest.mark.parametrize("origin", ["test", "unknown", "rejected", "product"])
+def test_inconclusive_across_distinct_trees(tmp_path, isolated, origin):
+    from types import SimpleNamespace
+
+    base = isolated.verifier.snapshot_tree()
+    deliver(tmp_path, "tests/check", "original loader")
+    isolated.config.max_retries = 6
+    isolated.config.verify_suite = "suite"
+    isolated.config.planning_agent_cmd = "authorized"
+    task = Task("T01", "Item", "Item", criteria=[AcceptanceCriterion("C", "C", "check")], acceptance_cmd="check")
+    calls, commands = [], []
+
+    def implement(prompt):
+        calls.append(prompt)
+        return deliver(tmp_path, "value", f"candidate {len(calls)}")
+
+    def check(command):
+        commands.append(command)
+        if origin == "product" and len(calls) == 4:
+            return CheckResult(True, 0, "ok", 0)
+        if (tmp_path / "tests/check").read_text() == "original loader":
+            return CheckResult(False, 2, f"duration {len(commands)} ms\ncode: 'ERR_INVALID_LOCATION'", 0)
+        return CheckResult(True, 0, "ok", 0)
+
+    def inspect(prompt):
+        assert "ERR_INVALID_LOCATION" in prompt
+        return AgentResult(True, 0, json.dumps(dict(
+            origin=origin if origin in ("unknown", "product") else "test", reason="Invalid loader",
+            test_evidence="original loader", product_evidence="candidate 3")), .1)
+
+    def review(*args):
+        deliver(tmp_path, "tests/check", "fixed loader")
+        return None if origin == "rejected" else isolated.verifier.snapshot_tree()
+
+    isolated.runner.run = implement
+    isolated.planning_runner = SimpleNamespace(run=inspect, command_template="authorized")
+    isolated.verifier.run_command = check
+    isolated._review_generated_test = review
+    attempts = []
+    passed = isolated._attempt_round(task, attempts, 0, "", generated_base=base)
+    if origin == "product":
+        assert passed and len(calls) == 4 and "Invalid loader" in calls[-1]
+        assert (tmp_path / "tests/check").read_text() == "original loader"
+        assert (tmp_path / "value").read_text() == "candidate 4"
+        return
+    assert len(calls) == 3
+    assert len({a.tree for a in attempts[:3]}) == 3
+    assert attempts[2].recovery_reason == "inconclusive_repeated"
+    assert attempts[3].phase == "acceptance_investigation"
+    assert passed == (origin == "test")
+    assert (tmp_path / "value").read_text() == "candidate 3"
+    if passed:
+        assert attempts[-1].phase == "revalidation"
+        assert "suite" in commands and commands.count("check") >= 4
+    else:
+        assert (tmp_path / "tests/check").read_text() == "original loader"

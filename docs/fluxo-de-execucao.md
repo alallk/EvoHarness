@@ -259,6 +259,7 @@ flowchart TD
     GV -->|"Tentativas esgotadas"| J
     GC -->|"Aceite recorrente com indícios de teste desconectado e saldo do QA"| QARev["Preservar implementação e revisar apenas o teste novo na base original"]
     GC -->|"Terceira falha equivalente ou alternância, teste gerado elegível e planejador configurado"| INVQA["Investigar teste e produto sem editar"]
+    GC -->|"Três aceites inconclusivos com mesmo código e teste gerado elegível"| INVQA
     INVQA -->|"Evidências apontam o teste"| QARev
     INVQA -->|"Produto e saldo disponível"| GC
     INVQA -->|"Inconclusiva, escopo violado ou sem saldo"| J
@@ -1137,6 +1138,10 @@ No Windows a reserva usa um objeto nomeado global. No Linux usa um endereço abs
 ## Recuperar uma tentativa sem progresso
 
 O EvoHarness [compara a evidência de aceite](recuperacao-por-evidencia.md) antes de repetir uma edição. Três falhas consecutivas com a mesma tarefa, árvore e evidência levam a diagnóstico. Uma mudança de asserção inicia nova comparação.
+
+Se o diário mostrar `inconclusive_repeated`, confira a saída do teste de aceite. Em três tentativas consecutivas de implementação com um único critério inconclusivo, o EvoHarness compara tarefa, reinício, critérios, comandos, código de saída e códigos de erro explícitos. A árvore pode mudar. Um tempo esgotado ou uma saída sem código específico não ativa essa regra.
+
+Em execução isolada com teste gerado elegível e planejamento autorizado, o EvoHarness investiga a origem. Se o diagnóstico apontar o produto e houver saldo, a implementação pode continuar com essa orientação. Sem evidência suficiente, confira o comando e a candidata preservada antes de retomar. A recorrência sozinha não autoriza editar o teste.
 
 Na regressão recorrente de um aceite recém-criado, o perfil de planejamento autorizado compara as saídas da candidata preservada e da rejeitada. Se houver prova de defeito no teste e um único arquivo elegível, o QA revisa o aceite. O EvoHarness verifica os cenários e executa a validação novamente. Se a revisão falhar, recupera a árvore anterior. Uma dúvida pode seguir para o operador quando houver canal e tentativas disponíveis.
 

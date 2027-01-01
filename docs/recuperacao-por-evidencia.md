@@ -18,6 +18,9 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 | --- | --- | --- |
 | MEL-47.1 | MEL-42 | Comparar tarefa, etapa, árvore, critério e asserção. Na terceira repetição idêntica, mudar de etapa. |
 | MEL-47.2 | MEL-47.1 | Conservar a candidata e impedir a quarta edição cega. Uma nova asserção deve permitir prosseguir. |
+| MEL-47.3 | MEL-47.2 e MEL-49 | P0 · Investigar o mesmo erro inconclusivo em três árvores diferentes. Revalidar uma revisão comprovada, orientar a correção do produto ou preservar a candidata sem aprovação. |
+
+**MEL-47.3 · Implementada em 1.52.2**. A [ocorrência da T017](historico-de-problemas.md) revelou que alterações de arquivos ocultavam a recorrência. A simulação de `bd1916822b634d06a45774be80268d8b` passou de nenhuma ação para `inconclusive_repeated` após a tentativa 19. O teste independente `test_inconclusive_across_distinct_trees` passou de seis edições sem diagnóstico para três antes de investigar. Verifica revisão e revalidação, diagnóstico de produto, origem desconhecida e revisão rejeitada.
 
 **MEL-47 · Implementada em 1.43.0**. A regressão com Git passou de dez chamadas a quatro e preservou a candidata. 102 testes de decisões, diário e referências passaram, além da verificação de mudança de árvore, etapa, tarefa e asserção. A repetição é um sinal para diagnóstico, não uma conclusão sobre a causa.
 

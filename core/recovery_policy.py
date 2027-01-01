@@ -16,18 +16,42 @@ def identity(row):
     return row.get("task_id"), row.get("restart"), row["tree"], row.get("restored_tree"), sorted(evidence)
 
 
+def inconclusive_identity(row):
+    from adapters.diagnostic_codes import diagnostic_codes
+
+    if (row.get("phase") != "implementation" or row.get("stage_failed") != "acceptance"
+            or not row.get("tree") or not row.get("task_id")):
+        return None
+    evidence = row.get("criteria_results") or []
+    unresolved = [item for item in evidence if item.get("status") != "PASSED"]
+    if len(unresolved) != 1 or unresolved[0].get("status") != "INCONCLUSIVE":
+        return None
+    item = unresolved[0]
+    codes = diagnostic_codes(item.get("output"))
+    if not codes or not item.get("criterion_id") or not item.get("command") or item.get("exit_code") in (None, 0, 124):
+        return None
+    scope = tuple((c.get("criterion_id"), c.get("command"), c.get("status")) for c in evidence)
+    return row["task_id"], row.get("restart"), scope, item["exit_code"], codes
+
+
 def recurrence(window):
     if len(window) != 3:
         return ""
+    diagnostic = inconclusive_identity(window[-1])
+    if diagnostic and all(inconclusive_identity(row) == diagnostic for row in window[:-1]):
+        return "inconclusive_repeated"
     key = identity(window[-1])
     if key is None or any(identity(row) != key for row in window[:-1]):
         return ""
     return "acceptance_regression" if window[-1].get("restored_tree") else "acceptance_repeated"
 
 
+def attempt_data(row):
+    return dict(vars(row), criteria_results=[vars(c) for c in row.criteria_results])
+
+
 def live_reason(attempts):
-    return recurrence([dict(vars(row), criteria_results=[vars(c) for c in row.criteria_results])
-                       for row in attempts[-3:]])
+    return recurrence([attempt_data(row) for row in attempts[-3:]])
 
 
 def active_seconds(row):

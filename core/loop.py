@@ -1268,7 +1268,8 @@ class OrchestratorLoop:
                            candidate, best, product_paths, internal):
         """Só substitui a candidata anterior após revalidar o produto e o aceite revisado."""
         current = attempts[-1]
-        failed = [c for c in current.criteria_results if c.status == "FAILED"
+        status = "INCONCLUSIVE" if current.recovery_reason == "inconclusive_repeated" else "FAILED"
+        failed = [c for c in current.criteria_results if c.status == status
                   and c.criterion_id in self._required_automated_criteria(task)]
         if not base or not self.config.isolated or not self.config.planning_agent_cmd or len(failed) != 1:
             return False
@@ -1282,8 +1283,9 @@ class OrchestratorLoop:
         if len(paths) != 1 or self.verifier.git_output("--literal-pathspecs", "ls-tree", "-r",
                                                       "--name-only", base, "--", *paths):
             return False
-        feedback = ("Previous candidate: " + best.stage_failed + "\n" + best.error_output[:1800]
-                    + "\nCurrent acceptance: " + current.error_output[:1800])
+        feedback = "Current acceptance: " + current.error_output[:1800]
+        if best is not current:
+            feedback = "Previous candidate: " + best.stage_failed + "\n" + best.error_output[:1800] + "\n" + feedback
         accepted = False
         try:
             self.verifier.restore_tree(candidate)
@@ -1439,6 +1441,7 @@ class OrchestratorLoop:
             generated_base, reused_test = self.reused_acceptance[task.id]
         last_test_error = None
         investigated_products = set()
+        investigated_diagnostics = set()
         known_sites = {}
         recent_failures = []
         stalled_suite = None
@@ -2019,6 +2022,28 @@ class OrchestratorLoop:
                     f"Revalidação pendente em {attempts[-1].stage_failed}. Confira a candidata preservada.",
                     f"Revalidation pending at {attempts[-1].stage_failed}. Check the preserved candidate.",
                 ))
+                return False
+            if current.recovery_reason == "inconclusive_repeated" and not current.restored_tree:
+                self._report(tr("Mesmo erro em três aceites inconclusivos. Verificando a origem.",
+                                "Same error in three inconclusive checks. Checking the cause."))
+                from core.recovery_policy import attempt_data, inconclusive_identity
+                diagnostic_key = inconclusive_identity(attempt_data(current))
+                if diagnostic_key in investigated_diagnostics:
+                    return False
+                investigated_diagnostics.add(diagnostic_key)
+                if self._review_regression(
+                    task, validation_task, attempts, restart, generated_base, reused_test or tree,
+                    candidate, best or current, candidate_paths, internal,
+                ):
+                    return True
+                last = attempts[-1]
+                if (not best and last.phase == "acceptance_investigation" and last.passed
+                        and last.investigation.get("origin") == "product" and attempt_num < max_attempts):
+                    repair_checkpoint, preserved_implementation = tree, candidate
+                    previous_error = current.error_output
+                    next_hint = json.dumps(last.investigation, ensure_ascii=False)
+                    continue
+                last.recovery_reason = current.recovery_reason
                 return False
             if current.restored_tree:
                 if self.on_state:
