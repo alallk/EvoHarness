@@ -131,6 +131,9 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
     max_envelope_text_chars = file_cfg.get("max_envelope_text_chars", RunConfig.max_envelope_text_chars)
     if type(max_envelope_text_chars) is not int or max_envelope_text_chars < 1:
         raise ValueError(tr("max_envelope_text_chars deve ser um inteiro positivo.", "max_envelope_text_chars must be a positive integer."))
+    active_limit = getattr(args, "active_limit", None)
+    if active_limit is not None and not 1 <= active_limit <= 999999:
+        raise ValueError("--active-limit exige de 1 a 999999 segundos.")
     timeout_sec = args.timeout if args.timeout is not None else int(file_cfg.get("timeout_sec", 180))
     extra_timeout = args.extend_timeout if args.extend_timeout is not None else file_cfg.get("extend_timeout_sec", 0)
     if type(extra_timeout) is not int or extra_timeout < 0:
@@ -185,6 +188,7 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         max_envelope_text_chars=max_envelope_text_chars,
         timeout_sec=timeout_sec,
         validation_timeout_sec=validation_timeout,
+        active_limit_sec=active_limit,
         agent_restart=agent_restart,
         max_agent_restarts=max_agent_restarts,
         max_internal_tasks=max_internal_tasks,
@@ -360,6 +364,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError(tr("--batch-size e --plan-only exigem --speckit.", "--batch-size and --plan-only require --speckit."))
     if args.plan_only and args.batch_size is None:
         raise ValueError(tr("--plan-only exige --batch-size.", "--plan-only requires --batch-size."))
+    if args.resume and args.active_limit is not None:
+        raise ValueError("--resume preserva o orçamento original.")
     if args.continue_implementation and not args.resume:
         raise ValueError(tr("--continue-implementation exige --resume.", "--continue-implementation requires --resume."))
     if args.plan_only:
@@ -772,6 +778,8 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--max-restarts", type=int, help="Recomeços após rollback por tarefa (padrão: 3).")
     run_parser.add_argument("--keep-runs", type=int, help="Limite de rodadas arquivadas (padrão: 20).")
     run_parser.add_argument("--max-context-chars", type=int, default=None, help="Orçamento máximo de caracteres no prompt.")
+    run_parser.add_argument("--active-limit", type=int, metavar="SEGUNDOS",
+                            help="Tempo ativo por tarefa. Sem limite por padrão. Um valor positivo impede nova chamada após consumir o saldo.")
     run_parser.add_argument("--timeout", "--timeout-sec", type=int, default=None, help="Timeout por execução em segundos.")
     run_parser.add_argument("--validation-timeout", type=int, help="Timeout independente por comando de validação.")
     run_parser.add_argument(

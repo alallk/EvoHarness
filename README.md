@@ -588,3 +588,5 @@ Execute `evoharness web retention` para revisar a [política de retenção](spec
 Consulte a [recuperação por evidência](docs/recuperacao-por-evidencia.md) para interpretar repetições de aceite e a preservação de candidatas.
 
 Use `evoharness commands --simulate ID` para [simular a recuperação em um histórico](docs/diario-de-comandos.md).
+
+Use `run --active-limit SEGUNDOS` em execuções novas para [limitar o trabalho acumulado por tarefa](docs/compositor.md).

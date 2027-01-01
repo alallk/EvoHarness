@@ -214,6 +214,7 @@ async function preview(p,source,options={}){
   const origins={explicit:t("Escolha nesta execução","This run"),profile:t("Perfil","Profile"),
     project:t("Projeto","Project"),default:t("Padrão","Default")};
   const labels={
+    active:[t("Tempo ativo por tarefa (s)","Active seconds per task"),t("Opcional. Deixe vazio para não limitar. Ao esgotar, o Evo impede outra chamada.","Optional. Leave empty for unlimited. Exhaustion prevents another call.")],
     timeout:[t("Tempo do agente (s)","Agent timeout (s)"),t("Limite por chamada, antes da extensão.","Limit per call before extension.")],
     extend:[t("Extensão (s)","Extension (s)"),t("Soma segundos ao limite do agente. Zero remove o acréscimo.","Adds seconds to the agent limit. Zero removes the extension.")],
     validation:[t("Tempo de validação (s)","Validation timeout (s)"),t("Limite por comando de validação. Por padrão acompanha o total do agente.","Limit per check. Defaults to the total agent timeout.")],
@@ -244,8 +245,14 @@ async function preview(p,source,options={}){
     if(row.minimum!=null && key!=="batch"){
       wrap=el("label",title);
       input=el("input");input.type="number";input.min=row.minimum;input.step=1;input.required=true;
-      input.value=value;wrap.append(input);
-      input.oninput=()=>{changes[key]=input.valueAsNumber;dirty()};
+      if(key==="active"){
+        input.required=false;input.max=row.maximum;input.placeholder=t("Sem limite","Unlimited");
+      }
+      input.value=value??"";wrap.append(input);
+      input.oninput=()=>{
+        if(!input.required&&!input.value)delete changes[key];else changes[key]=input.valueAsNumber;
+        dirty();
+      };
     }else{
       const values=key==="batch"?Object.fromEntries(Array.from({length:row.maximum},(_,i)=>[i+1,i+1])):
         {false:t("Não","No"),true:t("Sim","Yes")};
@@ -638,6 +645,11 @@ function showRuns(p){
       note.setAttribute("role","status");
       bar.after(note);
     }else if(hints[r.guidance])line.append(el("p",hints[r.guidance]));
+    if(r.activity?.budget){
+      const a=r.activity;
+      line.append(el("p",t("Tempo ativo · ","Active time · ")+a.spent+" / "+a.budget+" s · "+a.remaining+t(" s restantes"," s remaining")));
+      if(a.paused)line.append(el("strong",t("Limite ativo atingido. Confira a candidata antes de retomar.","Active limit reached. Review the candidate before resuming.")));
+    }
     if(r.guidance==="weak_acceptance"){
       const last=r.events.at(-1);
       line.append(el("strong",t("Teste de aceite insuficiente","Insufficient acceptance test")));

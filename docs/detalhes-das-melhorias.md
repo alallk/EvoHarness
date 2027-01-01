@@ -1075,7 +1075,7 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-43 · Controlar tempo ativo por tarefa
 
-**Proposta P0 · Após CT01.** A T016 acumulou quase duas horas em 12 chamadas após a revisão. O objetivo é oferecer ao operador um limite previsível sem confundir a espera pela decisão com trabalho do agente.
+**Parcial P0 · Após CT01.** A T016 acumulou quase duas horas em 12 chamadas após a revisão. O objetivo é oferecer ao operador um limite previsível sem confundir a espera pela decisão com trabalho do agente.
 
 | Tarefa | Depende de | Resultado e aceite |
 | --- | --- | --- |
@@ -1126,7 +1126,7 @@ Validação da entrega em 31/12/2026 com 188 testes selecionados da CLI e 48 da 
 
 ## MEL-46 · Compor o comando e concluir a migração funcional para a Web
 
-**P0 · Entrega parcial em 31/12/2026.** Antes da MEL-43 e da MEL-44, permitir que o operador entenda e decida o que executar. A [auditoria dos 38 requisitos](auditoria-desktop-web.md) identifica as obrigações de cada tarefa. A [MEL-34](#mel-34) cobre a prévia e a [MEL-45](#mel-45) registra resultados. A recomendação deve aparecer antes da confirmação e funcionar sem consultar um modelo.
+**P0 · Entrega parcial em 31/12/2026.** A primeira etapa permite que o operador entenda e decida o que executar. A [auditoria dos 38 requisitos](auditoria-desktop-web.md) identifica as obrigações de cada tarefa. A [MEL-34](#mel-34) cobre a prévia e a [MEL-45](#mel-45) registra resultados. A recomendação deve aparecer antes da confirmação e funcionar sem consultar um modelo.
 
 | Ordem proposta | Dependências | Resultado e critério de aceite |
 | --- | --- | --- |
@@ -1165,3 +1165,5 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 **MEL-46.9 · Condicional.** Nenhuma opção de pausa ou calibração aparece no parser de `run` em `1.42.0`. A sugestão editável de extensão não altera o tempo automaticamente. Retomar cada parte quando a CLI anunciar o recurso correspondente.
 
 **MEL-43.1 · Simulação disponível.** O [simulador](diario-de-comandos.md) compara limite ativo com históricos de sucesso e interrupção. A medição usa tempo registrado do agente e das validações. Não definir limite padrão antes da calibração.
+
+**MEL-43.2 · Implementada. MEL-43.3 · Parcial.** A CLI impede outra chamada após consumir o orçamento. A Web permite revisar a opção e acompanha o saldo estimado. Ainda falta demonstrar retomada de todas as fases após uma pausa por orçamento.

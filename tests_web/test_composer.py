@@ -65,3 +65,25 @@ def test_other_database_busy(app, monkeypatch):
         result = post(client, "start", project="ana", preview=plan["preview"], confirm=True)
     assert result.status_code == 409
     assert result.json["error"] == "machine_busy"
+
+
+def test_preview_task_budget(app):
+    client = login(app)
+    response = post(client, "preview", project="ana", source="demo", options={"active":900})
+    assert response.status_code == 200
+    command = response.json["command"]
+    assert command[command.index("--active-limit")+1] == "900"
+    assert post(client, "preview", project="ana", source="demo", options={"active":0}).status_code == 400
+
+
+def test_paused_activity(tmp_path):
+    import json
+    from apps.web.runs import evidence
+    folder = tmp_path / ".harness/state"
+    folder.mkdir(parents=True)
+    data = dict(task={"id":"A"}, phase="implementation", reason="ACTIVE_LIMIT",
+                config={"active_limit_sec":10}, transition="partial",
+                attempts=[dict(agent_duration_sec=8, validation_durations_sec={"suite":3})])
+    (folder/"a.json").write_text(json.dumps(data))
+    info = json.loads(evidence(tmp_path,0)[1])["activity"]
+    assert info["remaining"] == 0 and info["paused"] and info["spent"] == 11

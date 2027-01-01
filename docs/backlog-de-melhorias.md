@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **53 melhorias principais**, [34 estão implementadas](#implementadas), [8 estão parciais](#parciais), [10 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **53 melhorias principais**, [34 estão implementadas](#implementadas), [9 estão parciais](#parciais), [9 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **Próxima entrega · [Recuperação por evidência](recuperacao-por-evidencia.md)** — A MEL-47 foi verificada no histórico do Bomber com a MEL-48.
 
@@ -52,6 +52,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Parcial** | P0 · Controlar tempo ativo por tarefa | Versão `1.47.0`. [Evidências](recuperacao-por-evidencia.md#mel-43). | Validar retomada após pausa nas diferentes fases e calibrar o limite. |
 | <a id="mel-46"></a>[`MEL-46`](detalhes-das-melhorias.md#mel-46) | **Parcial** | P0 · Explicar e recomendar o comando e completar a migração funcional para a Web | [Compositor](compositor.md), recomendação, parada, reserva, perfis, diretórios, retenção e diagnóstico. Testes no Windows e Ubuntu via WSL. | Aceite remoto T017 e MEL-46.9 condicionada à MEL-02.1 e MEL-05. |
 | <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Avaliar ganhos em uso real e concluir MEL-04.1 e MEL-04.2. |
 | <a id="mel-06"></a>[`MEL-06`](detalhes-das-melhorias.md#mel-06) | **Parcial** | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | O leitor reconhece legendas como `[P]` e `[Story]`. | Ignorar checkboxes auxiliares sem ocultar erros nas tarefas. |
@@ -69,7 +70,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 | <a id="mel-51"></a>[`MEL-51`](recuperacao-por-evidencia.md#mel-51) | **Proposta** | P1 · Gerir hipóteses descartadas | — | Identificar estratégias descartadas no contexto da tarefa. |
 | <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Proposta** | P1 · Comparar candidatas | — | Identificar a melhor e a última árvore por critérios e suíte. |
 | <a id="mel-53"></a>[`MEL-53`](recuperacao-por-evidencia.md#mel-53) | **Proposta** | P1 · Verificar o ambiente antes da execução | — | Identificar dependências locais verificáveis pelo adaptador antes de chamar o agente. |
-| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Proposta** | P0 · Controlar tempo ativo por tarefa | O diário registra a duração das chamadas. | Simular limites, orientar na CLI e permitir pausa recuperável. |
 | <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P1 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |

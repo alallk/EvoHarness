@@ -78,3 +78,9 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 **MEL-49 · Implementada em 1.45.0**. 112 testes de recuperação e decisões passaram. O cenário com Git e investigador controlado revalidou a revisão de teste, rejeitou escrita durante diagnóstico e preservou a candidata nas respostas de contrato, ambiente e origem desconhecida. Não houve nova execução do Bomber.
 
 **CT01.1 · Implementada. CT01.2 · Avaliação parcial.** Passaram 68 verificações de contexto, validação de contrato e casos Python e Node. A instrução de equivalência e a preservação do trecho de origem foram verificadas no prompt. Ainda falta medir o efeito sobre a qualidade do teste escrito por modelos reais.
+
+<a id="mel-43"></a>
+
+## MEL-43 · Orçamento por tarefa
+
+**MEL-43 · Parcial em 1.47.0**. Passaram 172 verificações selecionadas e dois testes Web de saldo e prévia. O limite é opcional. A pausa não cancela uma chamada em andamento.

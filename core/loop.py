@@ -67,6 +67,10 @@ def _abbreviate(text: str, limit: int) -> str:
     return text if len(text) <= limit else text[:limit - 1] + "…"
 
 
+class _ActiveLimitReached(Exception):
+    """A próxima chamada excederia a política de trabalho ativo."""
+
+
 class _RestartRequested(Exception):
     """O agente pediu uma nova execução da tarefa antes das verificações."""
 
@@ -590,7 +594,7 @@ class OrchestratorLoop:
         if self.on_state:
             self.on_state("running_agent", phase="acceptance_investigation", attempt_number=number, checkpoint=before)
         with self.command_guard(), self._report_stage(activity):
-            response = self.planning_runner.run(prompt)
+            response = self._call_agent(self.planning_runner, prompt, attempts)
         investigation = None
         if self.verifier.snapshot_tree() != before:
             self.verifier.restore_tree(before)
@@ -649,7 +653,7 @@ class OrchestratorLoop:
                 command_log.stage(task.id, "planning", len(attempts)+1)
                 self._planning = True
                 try:
-                    response = self.planning_runner.run(prompt)
+                    response = self._call_agent(self.planning_runner, prompt, attempts)
                 finally:
                     self._planning = False
             plan = None
@@ -711,11 +715,27 @@ class OrchestratorLoop:
                 break
         return False
 
+    def _call_agent(self, runner, prompt, attempts):
+        limit = self.config.active_limit_sec
+        if limit is None:
+            return runner.run(prompt)
+        # A espera por resposta não faz parte da duração reportada pelo agente.
+        recent = attempts[getattr(self, "_budget_start", 0):]
+        spent = getattr(self, "_agent_seconds", 0) + sum(
+            sum((row.validation_durations_sec or {}).values()) for row in recent)
+        if spent >= limit:
+            raise _ActiveLimitReached
+        response = runner.run(prompt)
+        self._agent_seconds = getattr(self, "_agent_seconds", 0) + response.duration_sec
+        return response
+
     def execute_task(
         self, task: Task, *, implementation_history: list[AttemptRecord] | None = None,
     ) -> TaskResult:
         command_log.stage(task.id, "preflight", 0)
         attempts = list(implementation_history or ())
+        self._agent_seconds = 0
+        self._budget_start = len(attempts)
         try:
             if self.config.isolated and self.config.decompose and implementation_history is None and not self.reused_from:
                 if not self._plan_task(task, attempts):
@@ -723,6 +743,11 @@ class OrchestratorLoop:
                 if task.criteria:
                     task.auto_acceptance = True
             return self._execute_with_followups(task, attempts, resume_implementation=implementation_history is not None)
+        except _ActiveLimitReached:
+            self._report(tr("Limite de tempo ativo atingido. Nova chamada suspensa.",
+                            "Active time limit reached. Next call suspended."))
+            return TaskResult(task.id, task.title, "BLOCKED", attempts, "ACTIVE_LIMIT",
+                              contract=task, criteria_results=attempts[-1].criteria_results if attempts else [])
         except OriginalCheckoutChanged as error:
             error.attempts = attempts
             raise
@@ -1543,7 +1568,7 @@ class OrchestratorLoop:
                         if pending:
                             continue
                     with self.command_guard(), self._report_stage(agent_stage_message):
-                        agent_res = active_runner.run(prompt)
+                        agent_res = self._call_agent(active_runner, prompt, attempts)
                     if channel is None or not agent_res.success:
                         break
                     declaration = extract_envelope(agent_res.output) or {}

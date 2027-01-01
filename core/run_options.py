@@ -15,6 +15,7 @@ EDITABLE = {
     "--prompt-format": ("compact", "standard", None, None, None),
     "--timeout": ("timeout", 180, 1, None, "timeout_sec"),
     "--extend-timeout": ("extend", 0, 0, None, "extend_timeout_sec"),
+    "--active-limit": ("active", None, 1, 999999, None),
     "--validation-timeout": ("validation", None, 1, None, "validation_timeout_sec"),
 }
 
@@ -84,10 +85,11 @@ def resolve(contract, source, project, profile, choices, inactive=()):
             extra = ([flag, "compact"] if key == "compact" else [flag]) if value else []
         else:
             if value is None and origin == "default":
-                continue
-            if type(value) is not int or value < minimum or (maximum is not None and value > maximum):
+                extra = []
+            elif type(value) is not int or value < minimum or (maximum is not None and value > maximum):
                 raise ValueError(flag)
-            extra = [flag, str(value)] if key == "batch" or origin in ("explicit", "profile") else []
+            else:
+                extra = [flag, str(value)] if key == "batch" or origin in ("explicit", "profile") else []
         args.extend(extra)
         rows.append(dict(flag=flag, key=key, value=value, origin=origin, sent=bool(extra),
                          inactive=False, minimum=minimum, maximum=maximum, effect=spec["effect"]))

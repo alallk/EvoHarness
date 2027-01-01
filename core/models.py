@@ -133,6 +133,7 @@ class RunConfig:
     decompose: bool = False
     investigate_acceptance: bool = False
     agent_language: dict[str, str] = field(default_factory=dict)
+    active_limit_sec: int | None = None
 
 
 @dataclass

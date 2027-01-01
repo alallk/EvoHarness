@@ -38,3 +38,11 @@ O modo Skill bloqueia a execução por CLI apenas no projeto selecionado. Confir
 Para manter a identidade do projeto após uma mudança de pasta, siga o [guia da Web](../specs/004-evoharness-web/quickstart.md).
 
 O administrador controla cópias e histórico pelo [guia de retenção](../specs/004-evoharness-web/quickstart.md).
+
+## Limitar o tempo ativo de uma tarefa
+
+Na CLI, em uma execução nova, acrescente `--active-limit 1800` para revisar a cada chamada se 30 minutos de trabalho já foram consumidos. No PowerShell, use `'{"active":1800}' | evoharness capabilities --json --preview-options task` para conferir o efeito sem executar. Escolha entre 1 e 999999 segundos. Sem opção, o EvoHarness continua sem limite acumulado. Na Web, **Tempo ativo por tarefa** pode ficar vazio. Revise a prévia ou cancele sem salvar.
+
+A soma usa o tempo das chamadas do agente e das validações registradas nessa rodada da tarefa. Não inclui espera por resposta nem interrompe uma operação em andamento. Uma chamada pode ultrapassar o saldo. O limite individual de cada processo continua valendo. Ao esgotar o orçamento, o EvoHarness impede a próxima chamada e registra `ACTIVE_LIMIT`. A Web calcula o saldo pelos registros disponíveis. Chamadas internas sem linha própria podem causar diferença na estimativa.
+
+Confira o diário antes de continuar. Uma tarefa isolada com arquivos modificados pode ficar parcial. O limite não torna uma candidata elegível para publicação. A continuação guiada depende de um ponto de recuperação válido, da conferência da CLI e de uma nova janela de orçamento. Não existe retomada universal para todas as etapas.

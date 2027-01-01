@@ -129,6 +129,11 @@ def evidence(root, started, ended=None):
                 and data["checkpoint"] == records[-1].get("tree")
             ),
         }
+        if budget := number(data.get("config", {}).get("active_limit_sec")):
+            from core.recovery_policy import active_seconds
+            spent = round(sum(active_seconds(record) for record in records), 2)
+            activity.update(budget=budget, spent=spent, remaining=max(0, round(budget-spent, 2)),
+                            paused=data.get("reason") == "ACTIVE_LIMIT")
         latest = (task, phase, number(data.get("attempt_number")) or len(records))
         for item in records[-100:]:
             at = None
