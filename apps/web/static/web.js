@@ -481,6 +481,7 @@ function runSummary(r){
 function timelineRows(events){
   const byId=new Map();
   for(const e of events){
+    if(e.event==="state")byId.set(e.id,{...e});
     if(e.event==="start")byId.set(e.id,{...e,status:"incomplete"});
     const row=byId.get(e.id);
     if(!row)continue;
@@ -518,10 +519,17 @@ async function openTimeline(run){
     d.className=eventFailed(row)?"timeline-error":"";
     d.append(el("small",[row.kind,row.ended&&time(row.ended),row.seconds!=null?row.seconds+"s":null,
       row.exit!=null?"exit "+row.exit:null,row.legacy?t("Histórico anterior","Legacy"):null].filter(Boolean).join(" · ")));
+    if(row.action){
+      const actions={none:t("Concluída","Completed"),inspect:t("Revise a evidência e a candidata preservada.","Review evidence and preserved candidate."),
+        answer:t("Responda à pergunta pendente.","Answer the pending question."),wait:t("Aguarde a próxima etapa.","Wait for the next step."),
+        review_resume:t("Revise o diário antes de solicitar a retomada.","Review the journal before requesting recovery.")};
+      d.append(el("p",actions[row.action]||row.action));
+      if(row.reason)d.append(el("pre",row.reason));
+    }
     for(const key of ["prompt","stdout","stderr","rule","evidence","tasks"]){
       const value=row[key];
       if(value==null&&!["stdout","stderr"].includes(key))continue;
-      if(value==null&&["batch","decision"].includes(row.kind))continue;
+      if(value==null&&["batch","decision","state"].includes(row.kind))continue;
       d.append(el("b",key),el("pre",value==null?t("Sem captura","Not captured"):value===""?t("Saída vazia","Empty output"):typeof value==="string"?value:JSON.stringify(value,null,2)));
     }
     return d;

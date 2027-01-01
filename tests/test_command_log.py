@@ -222,3 +222,17 @@ def test_timeline_reopens_after_disconnect_and_detects_loss(tmp_path):
     assert log.timeline(tmp_path,run,2)["gap"] == "expired"
     file.unlink()
     assert log.timeline(tmp_path,run,2)["gap"] == "unavailable"
+
+
+@pytest.mark.parametrize("transition,action",[
+    ("completed","none"),("partial","inspect"),("blocked","inspect"),
+    ("waiting_for_answer","answer"),("revalidating","wait"),("interrupted","inspect")])
+def test_operational_event(tmp_path,transition,action):
+    with log.session(tmp_path) as run:
+        log.transition(dict(transition=transition, phase="implementation", task={"id":"T1"},
+                            config={"agent_cmd":"secret731"},reason="--password secret731",
+                            question="secret731",attempt_number=3))
+    event, = log.timeline(tmp_path,run)["events"]
+    assert event["action"] == action and event["attempt"]==3 and event["task"]=="T1"
+    assert "secret731" not in str(event)
+    assert log.read(tmp_path,run)==[]

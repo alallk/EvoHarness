@@ -306,14 +306,18 @@ def test_command_access(app, tmp_path, monkeypatch):
         for n in (1, 2):
             log.stage("T1", "test", n)
             log.finish(log.begin("agent", "tool", root), 0, f"result{n} --password private")
+        for transition in ("partial","revalidating","waiting_for_answer","blocked","completed"):
+            log.transition(dict(transition=transition,task={"id":"T1"},reason="ACTIVE_LIMIT"))
     b = login(app)
     args = dict(project="ana", run=run)
     summary = post(b, "commands", **args)
     assert summary.status_code == 200 and b"result2" not in summary.data
     listing = post(b, "commands", **args, after=0)
-    assert listing.json["cursor"] == 4 and b"private" not in listing.data
+    assert listing.json["cursor"] == 9 and b"private" not in listing.data
     assert listing.json["events"][1]["stdout"].startswith("result1")
-    assert not post(b, "commands", **args, after=4).json["events"]
+    assert [e["action"] for e in listing.json["events"][4:]] == ["review_resume","wait","answer","inspect","none"]
+    assert not post(b, "commands", **args, after=9).json["events"]
+    assert post(b, "commands", **args, after=0).json == log.timeline(root,run)
     assert post(b, "commands", **args, after=True).status_code == 400
     assert post(login(app,"leo"), "commands", project="leo", run=run, after=0).status_code == 404
     key = summary.json["entries"][-1]["id"]

@@ -224,6 +224,7 @@ class IsolatedLoop(OrchestratorLoop):
                 if key in persisted:
                     persisted[key] = redact_fields(persisted[key])
             write_snapshot(journal, json.dumps(persisted, ensure_ascii=False, indent=2))
+            command_log.transition(state)
 
         def publish_status(status: str, reason: str, action: str, evidence: str) -> None:
             self._report(redact(execution_status(

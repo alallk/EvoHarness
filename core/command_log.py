@@ -414,3 +414,23 @@ def outcomes(results):
     handle = begin("batch", "run", state["root"], tasks=tasks[:100], truncated=len(tasks) > 100,
                    interrupted=any(status == "INTERRUPTED" for _, status in tasks))
     finish(handle, None, status="recorded")
+
+
+def transition(snapshot):
+    """Mesmo estado público para CLI e Web, sem copiar o diário privado."""
+    state = current.get()
+    if not state:
+        return
+    name = snapshot["transition"]
+    action = {"completed":"none", "partial":"inspect", "interrupted":"inspect",
+              "blocked":"inspect", "waiting_for_answer":"answer"}.get(name,"wait")
+    reason = snapshot.get("reason") or ""
+    if name == "partial" and (snapshot.get("validation_pending") or reason == "ACTIVE_LIMIT"):
+        action = "review_resume"
+    write(state, dict(event="state", id=secrets.token_hex(12), kind="state",
+                      command=safe(name,80), action=action,
+                      reason=safe(reason,400) if action in {"inspect","review_resume"} else "",
+                      task=safe(snapshot["task"]["id"],120), phase=safe(snapshot.get("phase") or "",80),
+                      attempt=snapshot.get("attempt_number") or 0,
+                      status={"completed":"passed","blocked":"blocked","interrupted":"cancelled",
+                              "partial":"partial"}.get(name,"recorded")))

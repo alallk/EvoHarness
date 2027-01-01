@@ -83,3 +83,7 @@ Distinguir comando em andamento, comando sem saída e registro sem resultado. Ex
 Na raiz do projeto, execute `evoharness commands` e use um dos identificadores em `evoharness commands --run ID --events`. O JSON de versão 1 informa a ordem em `sequence`, o identificador em `event_id` e a origem em `parent`. Para diários antigos, `legacy` indica sequência reconstruída pela posição. O campo `gap` informa indisponibilidade, limite ou inconsistência.
 
 A linha do tempo tenta se reconectar a cada 2,5 segundos quando a rede falha. A consulta usa a última sequência recebida e não inicia nem retoma a tarefa. Se o histórico desaparecer, a Web limpa os dados e sinaliza a lacuna.
+
+## Entender o próximo passo
+
+A CLI e a Web consultam o mesmo evento `state` nas execuções isoladas. O campo `action` vale `wait` durante o processamento, `answer` para uma pergunta, `inspect` para revisar uma interrupção ou bloqueio, `review_resume` para conferir uma retomada e `none` após concluir. Consulte as decisões da mesma tarefa e tentativa para ver critérios e evidências. Somente a CLI local permite informar comandos livres ou inspecionar arquivos fora do projeto. O backend exige autorização e operações predefinidas.

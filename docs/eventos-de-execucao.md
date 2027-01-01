@@ -67,6 +67,8 @@ Uma atualização ou interrupção pode deixar uma candidata em andamento. O usu
 
 ## MEL-62 · P0 · Garantir paridade operacional entre CLI e Web
 
+**Implementada em `1.57.0`.** Compartilha estados e ações entre CLI e Web. Os eventos de operações isoladas incluem etapa, tentativa, motivo filtrado e ação. Passaram 86 testes da CLI e três da Web, com comparação dos mesmos dados para pausa, revalidação, dúvida, bloqueio e conclusão.
+
 O usuário precisa entender uma falha pela Web sem procurar informações adicionais no terminal.
 
 | Etapa | Depende de | Resultado e critério de aceite |
