@@ -123,7 +123,9 @@ def _check_tests(worker, candidate, base):
         objective = next((c.description for c in candidate.task.criteria
                           if f"{candidate.task.id}-{c.id}" == task_id), candidate.task.objective)
         check = replace(candidate.task, id=task_id, objective=objective, acceptance_cmd=command)
-        passed, *_ = worker._confirm_red(check, changed_paths=paths, candidate_tree=red_tree)
+        deliveries = (candidate.plan or {}).get("deliveries")
+        context = {"deliveries": deliveries} if deliveries else {}
+        passed, *_ = worker._confirm_red(check, changed_paths=paths, candidate_tree=red_tree, **context)
         if not passed:
             return False
         candidate.commands[task_id] = command

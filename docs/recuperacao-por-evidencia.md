@@ -8,7 +8,7 @@ A ordem de entrega é MEL-47, MEL-48, MEL-49, CT01, [MEL-43](detalhes-das-melhor
 
 Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md) à produção. CT01.1 preserva a origem, as restrições e cada obrigação separadas da proposta do agente. CT01.2 exige que representações equivalentes passem e que omissões e contradições não sejam aprovadas. Uma dúvida exige revisão independente. Não ativar o protocolo experimental por padrão sem evidência.
 
-**CT01.1 · Implementada. CT01.2 · Avaliação parcial.** Passaram 68 verificações de contexto, validação de contrato e casos Python e Node. A instrução de equivalência e a preservação do trecho de origem foram verificadas no prompt. Ainda falta medir o efeito sobre a qualidade do teste escrito por modelos reais.
+**CT01.1 · Implementada. CT01.2 · Avaliação parcial.** Passaram 68 verificações de contexto, validação de contrato e casos Python e Node. A instrução de equivalência e a preservação do trecho de origem foram verificadas no prompt. Na versão `1.52.3`, a [verificação de comportamento](contrato-publico-minimo.md#ct01-comportamento) passou a rejeitar padrões de inspeção textual em testes de operações executáveis. Ainda falta medir o efeito sobre a qualidade do teste escrito por modelos reais.
 
 <a id="mel-47"></a>
 

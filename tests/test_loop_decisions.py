@@ -884,3 +884,33 @@ def test_inconclusive_across_distinct_trees(tmp_path, isolated, origin):
         assert "suite" in commands and commands.count("check") >= 4
     else:
         assert (tmp_path / "tests/check").read_text() == "original loader"
+
+
+def test_qa_repairs_source_only_before_implementation(tmp_path, isolated):
+    import shutil
+    if not shutil.which("node"):
+        pytest.skip("Node indisponível")
+    (tmp_path / "counter.js").write_text("exports.next = () => 0;")
+    (tmp_path / "package.json").write_text("{}")
+    isolated.config.max_retries = 2
+    task = Task("T01", "Counter", "Implement next() returning 1", auto_acceptance=True)
+    attempts = [AttemptRecord(1, True, task_id="T01", phase="planning",
+                              decomposition={"deliveries": [dict(row=1, name="next", kind="value",
+                                                                  availability="unknown", target="counter.js")]})]
+    prompts = []
+
+    def qa(prompt):
+        prompts.append(prompt)
+        assertion = ("assert.match(fs.readFileSync('counter.js','utf8'), /return 1/);"
+                     if len(prompts) == 1 else "assert.equal(require('../counter.js').next(), 1);")
+        return deliver(tmp_path, "tests/T01.test.js",
+                       "const test = require('node:test');\nconst assert = require('node:assert/strict');\n"
+                       "const fs = require('node:fs');\ntest('T01: result', () => {\n  " + assertion + "\n});\n")
+
+    isolated.test_runner.run = qa
+    passed = isolated._attempt_round(task, attempts, 0, "", test_first=True)
+    assert passed, [(a.stage_failed, a.error_output[:350]) for a in attempts]
+    assert [a.phase for a in attempts] == ["planning", "test_first", "test_first"]
+    assert [a.red_check_outcome for a in attempts[1:]] == ["INVALID_TEST", "BEHAVIOR_FAILURE"]
+    assert "Replace source matching" in prompts[-1]
+    assert (tmp_path / "counter.js").read_text() == "exports.next = () => 0;"

@@ -285,7 +285,10 @@ flowchart TD
     B -->|"Não, sem teste a gerar"| J["Registrar bloqueio"]
     D -->|"Excesso, temporário, possível cópia ou edição fora de tests/"| DL
     D --> RC["Classificar o resultado do teste executado antes da implementação"]
-    RC --> E{"Teste confirma falha funcional ou ausência do contrato planejado?"}
+    RC -->|"Operação planejada com evidência apenas textual"| CT01["Solicitar teste do comportamento observável"]
+    CT01 -->|"Há tentativas de QA"| D
+    CT01 -->|"Limite atingido"| M
+    RC -->|"Demais resultados"| E{"Teste confirma falha funcional ou ausência do contrato planejado?"}
     D -->|"Erro de formato e diff dentro do escopo"| V["Preservar diff e pedir correção do envelope"]
     D -->|"Timeout do agente sem asserção reconhecida"| Y["Registrar timeout e informar a causa à próxima tentativa"]
     Y -->|"Há tentativa disponível"| D
@@ -445,6 +448,8 @@ A investigação pede apenas leitura. O Evo rejeita alterações detectadas na w
 
 Um **teste de aceite** verifica o comportamento pedido por um critério. O EvoHarness indica onde gravar o teste e como executá-lo com a ferramenta de testes do projeto. Para Node, também indica um teste existente como referência quando encontra um. O agente prepara o estado inicial, chama a operação do projeto e verifica o efeito produzido por essa chamada. Em seguida, o EvoHarness roda o comando.
 
+Quando o teste só verifica texto e a tarefa pede uma operação executável identificada no plano, o EvoHarness pode registrar `INVALID_TEST` e pedir ao agente que exercite a operação. Consulte o [escopo da verificação CT01](contrato-publico-minimo.md#ct01-comportamento). Se faltar uma decisão sobre a API pública, esclareça o contrato antes de retomar.
+
 Se o teste falhar durante a execução, o EvoHarness preserva o arquivo e informa a causa. Quando o erro indica uma operação ausente, a orientação é usar um ponto de entrada já disponível ou registrar qual decisão de produto falta para escrever o teste. Quando o teste consegue rodar e comprova que o comportamento ainda falha, o agente recebe essa evidência para implementar a correção. Depois, o EvoHarness repete o teste sobre os arquivos alterados.
 
 Durante a criação isolada, o Evo verifica por amostragem os arquivos fora de `tests/`. Se detectar uma alteração, interrompe o agente e registra `125`. Quando há uma sessão OpenCode v2 gerenciada, solicita sua interrupção antes do encerramento dos processos locais. A conferência ao final continua valendo para comandos que terminam entre duas amostras. Essa verificação detecta alterações observáveis e atua depois da escrita.
@@ -470,6 +475,7 @@ flowchart TD
     F -->|"Teste não localizado"| PATHS["Informar caminhos observados e convenção do adaptador"]
     PATHS --> K
     F -->|"Formato inválido ou teste ausente"| K["Registrar causa da tentativa"]
+    G -->|"Operação planejada com evidência apenas textual"| K
     G -->|"Falha explícita e incondicional no fim do cenário"| K
     G -->|"Asserção funcional reprovada com cenário apto a passar"| I["Liberar implementação"]
     G -->|"Teste passa antes da implementação"| CTRL{"Arquivo textual, entradas explícitas e asserção reconhecida?"}

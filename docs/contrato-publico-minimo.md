@@ -160,3 +160,15 @@ A [avaliação para produção](recuperacao-por-evidencia.md) segue a revisão i
 ## Orientação do teste de aceite na versão 1.46.0
 
 O agente de testes recebe trechos de origem disponíveis separados dos critérios propostos e uma instrução para aceitar representações equivalentes. O limite é de 400 caracteres por trecho e 1.200 no conjunto. A origem não substitui a validação. Assinatura literal só é obrigação quando especificada. Em caso de conflito, o agente deve declarar informação insuficiente. O protocolo experimental continua fora do caminho de aprovação.
+
+<a id="ct01-comportamento"></a>
+
+## Teste do comportamento observável em produção
+
+Desde a versão `1.52.3`, o agente recebe instruções para usar entradas concretas e verificar saídas ou efeitos. Se a tarefa exigir restauração de estado, o teste deve salvar o estado, avançar, restaurar e repetir a operação para comparar os resultados. Uma lista de operações por si só não exige uma exportação individual por operação.
+
+Depois de executar o teste de aceite, o EvoHarness verifica se o plano contém uma entrega `value` ou `both` citada como chamada no objetivo ou em um critério. Para um único teste reconhecido em JavaScript ou Python, o adaptador procura sinais de leitura do código-fonte com asserções textuais e sem indicação de acesso à implementação. Quando identifica esse padrão em um teste que passou, falhou funcionalmente ou apontou contrato ausente, o EvoHarness marca `INVALID_TEST`. Com tentativas disponíveis, pede ao agente que corrija o teste preservado antes de implementar. Na reutilização, rejeita a candidata que depender desse teste quando o plano registrado contém a entrega.
+
+A detecção é conservadora. Importações adicionais, funções auxiliares em vários arquivos, ausência de plano ou outros formatos podem impedir a classificação. A ausência de um alerta não comprova cobertura funcional. Tipos e declarações continuam sujeitos às verificações estruturais aplicáveis. O runner continua responsável pelo resultado da execução.
+
+**Validação da CT01.** Em `tests/test_runtime_contract.py`, o teste funcional detectou um contador que restaurava a variável errada e passou após a correção. Em `tests/test_loop_decisions.py`, a segunda chamada de QA substituiu uma comparação textual por uma chamada à API antes de liberar a implementação. O registro da T017 foi conferido com a saída anterior simulada, sem executar o agente no Bomber. Ainda falta validar a qualidade do teste escrito pelo modelo real.

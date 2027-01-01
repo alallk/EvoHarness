@@ -20,7 +20,7 @@ from fnmatch import fnmatchcase
 from hashlib import sha256
 from pathlib import Path
 from threading import Event, Thread
-from adapters.acceptance_terminal_failure import disconnected_test, terminal_acceptance_failures
+from adapters.acceptance_terminal_failure import disconnected_test, source_only_test, terminal_acceptance_failures
 from adapters.entry_controls import entry_controls
 from adapters.profile_files import metadata as invocation_metadata
 from adapters.runner import AgentResult, AgentRunner
@@ -2147,7 +2147,13 @@ class OrchestratorLoop:
                 repair_checkpoint = tree
                 self._report(tr(f"Tentativa {attempt_num}/{max_attempts}: aceite inconclusivo. Teste preservado para correção.", f"Attempt {attempt_num}/{max_attempts}: acceptance inconclusive. Test preserved for repair."))
                 paths = ", ".join(sorted(candidate_paths or ()))
-                if acceptance_repair == "weak_control":
+                if acceptance_repair == "source_only":
+                    previous_error = (
+                        f"{error_out}\nRepair only the preserved test in {paths}. "
+                        "Replace source matching with a real call through the public boundary. "
+                        "Keep explicit structural requirements as separate checks. Leave production unchanged."
+                    )
+                elif acceptance_repair == "weak_control":
                     previous_error = (
                         f"{error_out}\nRepair only the preserved test in {paths}. Assert each required entry "
                         "independently using native assertions. Do not change the artifact or force a failure."
@@ -2577,6 +2583,19 @@ class OrchestratorLoop:
                 "The test contains an unconditional failure or expects an empty callback to throw.",
             )
             return False, message + "\n" + "\n".join(failures), durations, "terminal_failure", outcome
+        if deliveries and outcome in {"BEHAVIOR_FAILURE", "CONTRACT_MISSING", "PASSED"}:
+            requirements = " ".join([task.objective, *(c.description for c in task.criteria)])
+            operation = next((item["name"] for item in deliveries
+                              if item.get("kind") in {"value", "both"} and item.get("name")
+                              and re.search(rf"(?<!\w){re.escape(item['name'])}\s*\(", requirements)), None)
+            if operation and (path := source_only_test(self.repo_path, changed_paths or set(), task.id)):
+                message = tr(
+                    f"{path} verifica texto, sem demonstrar a execução de {operation}. "
+                    "Exercite a operação pública e confira o resultado observável.",
+                    f"{path} checks text without demonstrating execution of {operation}. "
+                    "Exercise the public operation and check its observable result.",
+                )
+                return False, message, durations, "source_only", "INVALID_TEST"
         if outcome == "CONTRACT_MISSING":
             self._report(tr(
                 "O teste confirmou a ausência do contrato planejado. Iniciando a implementação.",

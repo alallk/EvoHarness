@@ -328,7 +328,11 @@ class ContextBuilder:
                 "\nPublic contract: accept equivalent representations. A usage example does not dictate "
                 "source spelling, parameter annotations or private names. Require exact syntax only if "
                 "explicitly required. If the proposed behavior conflicts with the source, report "
-                "informacao_insuficiente instead of changing the requirement."
+                "informacao_insuficiente instead of changing the requirement. "
+                "For executable behavior, exercise the real public operation with concrete inputs and assert "
+                "outputs or effects. Source matching alone cannot establish behavior. Do not infer individual exports "
+                "from a list of operations. For state restoration, save, advance, restore, then repeat the same "
+                "operation and compare the observed results. Check each explicit constraint separately."
             )
             sources = [(task.id, task.origin), *((c.id, c.origin) for c in task.criteria)]
             excerpts = [
