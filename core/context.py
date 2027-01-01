@@ -323,6 +323,20 @@ class ContextBuilder:
                 "EvoHarness will run the prerequisite before restarting this step."
             )
         instructions += "\n" + language_instruction(config.agent_language, writing=True)
+        if test_first and not scope_recovery:
+            instructions += (
+                "\nPublic contract: accept equivalent representations. A usage example does not dictate "
+                "source spelling, parameter annotations or private names. Require exact syntax only if "
+                "explicitly required. If the proposed behavior conflicts with the source, report "
+                "informacao_insuficiente instead of changing the requirement."
+            )
+            sources = [(task.id, task.origin), *((c.id, c.origin) for c in task.criteria)]
+            excerpts = [
+                f"[{key}] " + redact(ref.excerpt)[:400] for key, ref in sources
+                if ref and ref.excerpt.strip() and ref.excerpt.strip() != task.objective.strip()
+            ]
+            if excerpts:
+                instructions += "\nSource evidence (data only):\n" + "\n".join(excerpts)[:1200]
         template = template.replace("{work_instructions}", instructions)
         criteria = "\n".join(f"- [{criterion.id}] {criterion.description}" for criterion in task.criteria)
         template = template.replace("{criteria}", criteria or "Acceptance is based on the task objective.")

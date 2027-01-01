@@ -156,3 +156,7 @@ A comparação identifica condições pelo texto sem espaços nas extremidades. 
 Para reproduzir os exemplos na raiz do EvoHarness, execute `python -m pytest -q tests/test_contract_validation.py`. Os testes leem os três exemplos deste documento, alteram um aspecto por vez e conferem a decisão usando a interface pública. A [avaliação CT03](avaliacao-de-contratos.md#ct03--hipótese-e-procedimento) registra a evidência obtida.
 
 A [avaliação para produção](recuperacao-por-evidencia.md) segue a revisão independente de falhas.
+
+## Orientação do teste de aceite na versão 1.46.0
+
+O agente de testes recebe trechos de origem disponíveis separados dos critérios propostos e uma instrução para aceitar representações equivalentes. O limite é de 400 caracteres por trecho e 1.200 no conjunto. A origem não substitui a validação. Assinatura literal só é obrigação quando especificada. Em caso de conflito, o agente deve declarar informação insuficiente. O protocolo experimental continua fora do caminho de aprovação.

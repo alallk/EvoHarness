@@ -114,3 +114,15 @@ def test_agent_instructions_are_english_with_portuguese_user_messages(tmp_path):
     assert "Manter o texto original." in prompt
     assert "mensagem original do runner" in prompt
     assert "status_proposto" in prompt
+
+
+def test_public_contract_is_separate_from_inferred_representation(tmp_path):
+    from core.models import AcceptanceCriterion, SourceReference
+    source = SourceReference("work.md", line=8, excerpt="Return an integer between bounds")
+    task = Task("T01", "Range", "Implement range(low, high)", criteria=[
+        AcceptanceCriterion("C01", "Return a bounded integer", origin=source),
+    ], constraints=["No randomness"])
+    prompt = ContextBuilder(tmp_path).build(task, RunConfig(), test_first=True)
+    assert "C01" in prompt and "Return an integer between bounds" in prompt
+    assert "No randomness" in prompt and "equivalent representations" in prompt
+    assert "Return an integer between bounds" not in ContextBuilder(tmp_path).build(task, RunConfig())

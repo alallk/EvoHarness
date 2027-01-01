@@ -76,3 +76,5 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 **MEL-48 · Implementada em 1.44.0**. Doze testes passaram. No arquivo de 01/01/2027 com final 5b4bb7a0353749f59c0cc5e76bd58c97, a T016 aprovada não gerou intervenção. Na T017 a regra indicou diagnóstico após a tentativa 15. As 142 tentativas posteriores registraram 36.460,627 segundos de agente e validação. Isso não mede economia garantida.
 
 **MEL-49 · Implementada em 1.45.0**. 112 testes de recuperação e decisões passaram. O cenário com Git e investigador controlado revalidou a revisão de teste, rejeitou escrita durante diagnóstico e preservou a candidata nas respostas de contrato, ambiente e origem desconhecida. Não houve nova execução do Bomber.
+
+**CT01.1 · Implementada. CT01.2 · Avaliação parcial.** Passaram 68 verificações de contexto, validação de contrato e casos Python e Node. A instrução de equivalência e a preservação do trecho de origem foram verificadas no prompt. Ainda falta medir o efeito sobre a qualidade do teste escrito por modelos reais.
