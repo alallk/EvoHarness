@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **53 melhorias principais**, [38 estão implementadas](#implementadas), [10 estão parciais](#parciais), [4 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **54 melhorias principais**, [38 estão implementadas](#implementadas), [10 estão parciais](#parciais), [5 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **Próxima entrega · [Recuperação por evidência](recuperacao-por-evidencia.md)** — A MEL-47 foi verificada no histórico do Bomber com a MEL-48.
 
@@ -71,6 +71,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-54"></a>[`MEL-54`](diario-de-comandos.md#mel-54) | **Proposta** | P1 · Acompanhar todos os comandos e suas saídas em uma linha do tempo na Web | A MEL-45 associa comando e resultado no diário. | Percorrer a execução inteira, acompanhar novas saídas e identificar lacunas de coleta. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
