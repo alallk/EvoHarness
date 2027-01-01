@@ -79,6 +79,7 @@ def _run_shell(
                 data.append(text)
                 if split:
                     streams[channel].append(text)
+                    command_log.capture(channel, text)
             except Empty:
                 break
         if final:

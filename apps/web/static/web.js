@@ -478,9 +478,92 @@ function runSummary(r){
   }else panel.append(el("p",live?t("A primeira tentativa ainda não tem resultado registrado.","No completed attempt recorded yet."):t("Sem eventos detalhados disponíveis para esta execução.","Detailed events unavailable for this run.")));
   return panel;
 }
+function timelineRows(events){
+  const byId=new Map();
+  for(const e of events){
+    if(e.event==="start")byId.set(e.id,{...e,status:"incomplete"});
+    const row=byId.get(e.id);
+    if(!row)continue;
+    if(e.event==="output")row[e.stream]=(row[e.stream]||"")+e.text;
+    if(e.event==="end")Object.assign(row,e,{at:row.at});
+  }
+  return [...byId.values()];
+}
+const eventFailed=row=>["error","rejected","timeout","blocked","cancelled"].includes(row.status);
+async function openTimeline(run){
+  const box=el("section",undefined,"timeline"),list=el("div"),notice=el("small");
+  const view=journal={id:run.id,project:run.project,box};
+  const active=()=>journal===view&&box.isConnected&&$("modal").open;
+  const events=[],opened=new Set();
+  let cursor=0,all=false,gap="",busy=false;
+  const [filter,task]=field(t("Tarefa","Task"),{"":t("Todas","All")});
+  const [result,status]=field(t("Resultado","Result"),{"":t("Todos","All"),failed:t("Falhas","Failures")});
+  const controls=el("div",undefined,"timeline-controls");
+  const expand=btn(t("Expandir tudo","Expand all"),()=>{
+    all=!all;opened.clear();expand.textContent=all?t("Recolher tudo","Collapse all"):t("Expandir tudo","Expand all");render();
+  });
+  controls.append(filter,result,expand,btn(t("Ir ao fim","Go to end"),()=>list.lastElementChild?.scrollIntoView()),
+    btn(t("Atualizar","Refresh"),()=>loadPage()),btn(t("Detalhes e comparação","Details and comparison"),()=>openJournal(run)));
+  box.append(controls,notice,list);
+  $("content").replaceChildren(box);
+  const time=at=>at?new Date(at).toLocaleTimeString():"—";
+  function card(row){
+    const d=el("details"),summary=el("summary");
+    d.open=all||opened.has(row.id);
+    d.ontoggle=()=>{if(d.isConnected&&!all)d.open?opened.add(row.id):opened.delete(row.id)};
+    const label=row.status==="incomplete"?(run.ended?t("Sem resultado","Incomplete"):t("Em andamento","In progress")):row.status;
+    summary.append(el("strong",[time(row.at),row.task,phaseName(row.phase)||row.phase,"#"+row.attempt,label].filter(Boolean).join(" · ")),
+      el("code",row.command));
+    d.append(summary);
+    d.className=eventFailed(row)?"timeline-error":"";
+    d.append(el("small",[row.kind,row.ended&&time(row.ended),row.seconds!=null?row.seconds+"s":null,
+      row.exit!=null?"exit "+row.exit:null,row.legacy?t("Histórico anterior","Legacy"):null].filter(Boolean).join(" · ")));
+    for(const key of ["prompt","stdout","stderr","rule","evidence","tasks"]){
+      const value=row[key];
+      if(value==null&&!["stdout","stderr"].includes(key))continue;
+      if(value==null&&["batch","decision"].includes(row.kind))continue;
+      d.append(el("b",key),el("pre",value==null?t("Sem captura","Not captured"):value===""?t("Saída vazia","Empty output"):typeof value==="string"?value:JSON.stringify(value,null,2)));
+    }
+    return d;
+  }
+  function render(){
+    const rows=timelineRows(events);
+    const tasks=new Set(Array.from(task.options,o=>o.value));
+    for(const row of rows)if(row.task&&!tasks.has(row.task)){task.add(new Option(row.task,row.task));tasks.add(row.task)}
+    const visible=rows.filter(row=>(!task.value||row.task===task.value)&&(!status.value||eventFailed(row)));
+    notice.textContent=visible.length+" / "+rows.length+" "+t("operações","operations")+(gap?" · "+t("Histórico limitado","History gap")+" ("+gap+")":"");
+    list.replaceChildren(...visible.map(card));
+  }
+  task.onchange=status.onchange=render;
+  if(!run.ended){
+    view.timer=setInterval(()=>active()?act(loadPage):clearInterval(view.timer),2500);
+  }
+  async function loadPage(){
+    if(!active()||busy)return;
+    busy=true;
+    try{
+      const start=cursor;
+      let page;
+      do{
+        page=await api("commands",{project:run.project,run:run.id,after:cursor});
+        if(!active())return;
+        gap=page.gap||gap;
+        events.push(...page.events);
+        cursor=page.cursor;
+      }while(page.more);
+      if(start!==cursor||gap||!start)render();
+    }catch(error){
+      if(active()){$("modal").close();clearJournal()}
+      throw error;
+    }finally{busy=false}
+  }
+  await loadPage();
+}
+
 let journal;
 const journalTitle=()=>t("Comandos e resultados","Commands and results");
 function clearJournal(){
+  clearInterval(journal?.timer);
   if(journal && journal.box.isConnected)$("content").replaceChildren();
   journal=null;
 }
@@ -501,7 +584,8 @@ async function openJournal(run){
   box.append(el("p",t("Lendo diário…","Reading journal…")));
   const {entries}=await query({});
   if(!active())return;
-  box.replaceChildren(btn(t("Atualizar","Refresh"),()=>openJournal(run)));
+  box.replaceChildren(btn(t("Linha do tempo","Timeline"),()=>openTimeline(run),"primary"),
+    btn(t("Atualizar","Refresh"),()=>openJournal(run)));
   if(!entries.length){
     box.append(el("p",t("Sem registros disponíveis para esta execução.","No records available for this run.")));
     return;

@@ -602,3 +602,5 @@ Para operações públicas executáveis, o EvoHarness pode [pedir ao agente que 
 O [fluxo de execução](docs/fluxo-de-execucao.md) também aceita cenários compactos de Node com uma asserção nativa em uma linha.
 
 Para conferir a [linha do tempo](docs/diario-de-comandos.md), execute `evoharness commands --run ID --events` na raiz do projeto.
+
+Na Web, abra **Comandos e resultados** e escolha **Linha do tempo** para consultar as saídas e filtrar falhas.

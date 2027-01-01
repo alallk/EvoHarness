@@ -64,7 +64,9 @@ Quando o EvoHarness solicita restauração e há registro da árvore anterior na
 
 <a id="mel-54"></a>
 
-## MEL-54 · Linha do tempo de comandos na Web (proposta)
+## MEL-54 · Linha do tempo de comandos na Web
+
+**Implementada em `1.54.0`.** Exibe a linha do tempo de comandos na Web. Em **Comandos e resultados**, abra **Linha do tempo**, filtre tarefas ou falhas e expanda as saídas. A Web lê páginas de 100 eventos e consulta execuções abertas a cada 2,5 segundos. O diário transmite linhas completas filtradas até o limite de captura e associa a saída final ao comando. Passaram 32 verificações da CLI e três da Web, incluindo tela de 360 px e autorização.
 
 A proposta permite reconstruir uma execução do primeiro ao último comando e descobrir qual saída antecedeu uma falha, sem abrir cada registro separadamente. Prioridade P0, após o [contrato de eventos da MEL-55](eventos-de-execucao.md#mel-55). A [MEL-56](eventos-de-execucao.md#mel-56) automatiza a recuperação após queda de conexão. As etapas seguem a ordem abaixo.
 

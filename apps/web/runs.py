@@ -387,14 +387,20 @@ def commands(root, project):
 
     token = g.data.get("run")
     options = set(g.data) - {"project", "run"}
-    if options not in (set(), {"detail"}, {"compare"}) or not isinstance(token, str):
+    if options not in (set(), {"detail"}, {"compare"}, {"after"}) or not isinstance(token, str):
         abort(400)
     if not g.db.execute(
         "SELECT 1 FROM runs WHERE owner=? AND project=? AND id=?", (g.actor, project, token)
     ).fetchone():
         abort(404)
     authorize_path(root, ".")
-    rows = command_log.read(root, token)
+    if "after" in options:
+        after = g.data["after"]
+        if type(after) is not int or not 0 <= after <= 10_000_000:
+            abort(400)
+        page = command_log.timeline(root, token, after, 100)
+    else:
+        rows = command_log.read(root, token)
     # A conta pode perder a sessão ou o projeto enquanto o arquivo é lido.
     if not g.db.execute(
         "SELECT 1 FROM projects p JOIN sessions s ON p.owner=s.owner "
@@ -402,6 +408,8 @@ def commands(root, project):
         (g.actor, project, str(root), g.token, time.time()),
     ).fetchone():
         abort(404)
+    if "after" in options:
+        return page
     if not options:
         keys = ("id", "task", "phase", "attempt", "kind", "status", "seconds", "exit", "limited")
         groups = {}

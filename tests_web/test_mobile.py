@@ -361,3 +361,23 @@ def test_composer_language(dashboard):
         assert text in page.inner_text("#content") and hint in page.inner_text("#content")
         page.tap("#cancel")
         page.tap("#language")
+
+
+def test_timeline_mobile(dashboard):
+    page, run = dashboard
+    page.set_viewport_size({"width":360,"height":760})
+    events = [dict(id="op", event="start", kind="validation", task="T1", phase="test", attempt=2,
+                   sequence=1, command="check public API", at="2027-01-01T12:30:00Z"),
+              dict(id="op", event="end", status="error", sequence=2, exit=1, seconds=2,
+                   stdout="answer " * 250, stderr="broken")]
+    def serve(route):
+        body = route.request.post_data_json
+        route.fulfill(json=dict(events=events[body["after"]:],cursor=2,more=False)
+                      if "after" in body else dict(entries=[]))
+    page.route("**/v1/commands", serve)
+    page.get_by_text("Comandos e resultados", exact=True).first.click()
+    page.get_by_text("Linha do tempo",exact=True).click()
+    page.get_by_text("Expandir tudo",exact=True).click()
+    page.locator(".timeline pre").filter(has_text="broken").first.wait_for(timeout=4000)
+    assert "check public API" in page.inner_text(".timeline")
+    assert page.evaluate("document.querySelector('#content').scrollWidth <= document.querySelector('#content').clientWidth")

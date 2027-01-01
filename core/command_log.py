@@ -241,6 +241,30 @@ def criterion(name):
         validation_context.reset(token)
 
 
+_streams = ContextVar("live_output", default=None)
+
+
+def capture(channel, text):
+    """Só publica linhas completas após filtrar o prefixo acumulado do canal."""
+    pair = _streams.get()
+    if not pair or not text:
+        return
+    handle, buffers = pair
+    state, key, _ = handle
+    buf = buffers[channel]
+    if state.get("full") or len(buf["raw"]) >= 6000:
+        return
+    buf["raw"] += text[:6000-len(buf["raw"])]
+    complete, sep, _ = buf["raw"].rpartition("\n")
+    if not sep or "<think" in complete.lower() or "<analysis" in complete.lower() or "<reasoning" in complete.lower():
+        return
+    filtered = safe(complete + sep)
+    if filtered.startswith(buf["sent"]) and len(filtered) > len(buf["sent"]):
+        write(state, dict(event="output", id=key, stream=("stdout","stderr")[channel],
+                          text=filtered[len(buf["sent"]):]))
+        buf["sent"] = filtered
+
+
 def invoke(command, cwd, timeout, execute):
     if not current.get():
         return execute()
@@ -258,8 +282,12 @@ def invoke(command, cwd, timeout, execute):
     else:
         details["criterion"] = safe(validation_context.get(), 160)
     handle = begin(kind, command, cwd, **details)
+    token = _streams.set((handle, [dict(raw="", sent="") for _ in range(2)]))
     try:
-        result = execute()
+        try:
+            result = execute()
+        finally:
+            _streams.reset(token)
     except BaseException as exc:
         import subprocess
         timed = isinstance(exc, subprocess.TimeoutExpired)

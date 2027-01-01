@@ -188,3 +188,22 @@ def test_ordered_event_contract_and_legacy(tmp_path):
     before = file.read_bytes()
     assert log.timeline(tmp_path, run)["events"][0]["legacy"]
     assert file.read_bytes() == before
+
+
+def test_timeline_pages_keep_streams_separate_and_redact_fragments(tmp_path):
+    with log.session(tmp_path) as run:
+        def execute():
+            log.capture(0,"--password sec")
+            log.capture(0,"ret731\n")
+            log.capture(1,"problem\n")
+            log.capture(0,"<think>secret731\n")
+            log.capture(0,"secret731</think>\n")
+            return subprocess.CompletedProcess([],1,"answer","problem")
+        log.invoke("check",tmp_path,3,execute)
+    page = log.timeline(tmp_path, run, 0, 2)
+    assert page["more"] and page["cursor"] == 2
+    events = page["events"] + log.timeline(tmp_path, run, 2)["events"]
+    assert [e["sequence"] for e in events] == list(range(1,len(events)+1))
+    assert events[1]["stream"] == "stdout" and events[2]["stream"] == "stderr"
+    assert "secret731" not in log.path(tmp_path, run).read_text()
+    assert len(log.read(tmp_path,run)) == 1

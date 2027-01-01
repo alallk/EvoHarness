@@ -310,6 +310,12 @@ def test_command_access(app, tmp_path, monkeypatch):
     args = dict(project="ana", run=run)
     summary = post(b, "commands", **args)
     assert summary.status_code == 200 and b"result2" not in summary.data
+    listing = post(b, "commands", **args, after=0)
+    assert listing.json["cursor"] == 4 and b"private" not in listing.data
+    assert listing.json["events"][1]["stdout"].startswith("result1")
+    assert not post(b, "commands", **args, after=4).json["events"]
+    assert post(b, "commands", **args, after=True).status_code == 400
+    assert post(login(app,"leo"), "commands", project="leo", run=run, after=0).status_code == 404
     key = summary.json["entries"][-1]["id"]
     detail = post(b, "commands", **args, detail=key)
     assert "result2" in detail.json["stdout"] and b"private" not in detail.data
