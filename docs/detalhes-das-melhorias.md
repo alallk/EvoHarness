@@ -1075,7 +1075,7 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-43 · Controlar tempo ativo por tarefa
 
-**Proposta P1 · Ordem 2.** A T016 acumulou quase duas horas em 12 chamadas após a revisão. O objetivo é oferecer ao operador um limite previsível sem confundir a espera pela decisão com trabalho do agente.
+**Proposta P0 · Após CT01.** A T016 acumulou quase duas horas em 12 chamadas após a revisão. O objetivo é oferecer ao operador um limite previsível sem confundir a espera pela decisão com trabalho do agente.
 
 | Tarefa | Depende de | Resultado e aceite |
 | --- | --- | --- |
@@ -1087,7 +1087,7 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-44 · Justificar cada recomendação de recuperação
 
-**Proposta P2 · Ordem 3.** Os rascunhos da MEL-40 não indicam por que uma opção é adequada àquela execução.
+**Proposta P1 · Após MEL-50.** Os rascunhos da MEL-40 não indicam por que uma opção é adequada àquela execução.
 
 | Tarefa | Depende de | Resultado e aceite |
 | --- | --- | --- |

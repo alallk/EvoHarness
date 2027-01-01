@@ -1,0 +1,72 @@
+# Recuperação por evidência
+
+A ocorrência de [146 falhas do mesmo aceite](historico-de-problemas.md) no Bomber motivou esta sequência em 01/01/2027. Priorizar decisões do núcleo independentes de tecnologia, modelo e fonte. O agente pode propor uma correção, mas a prova continua com o runner e o EvoHarness.
+
+A ordem de entrega é MEL-47, MEL-48, MEL-49, CT01, [MEL-43](detalhes-das-melhorias.md#mel-43), MEL-50, [MEL-44](detalhes-das-melhorias.md#mel-44), MEL-51, MEL-52 e MEL-53. As tarefas abaixo são propostas até receberem evidência explícita.
+
+## CT01 · P0 · Contrato público mínimo
+
+Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md) à produção. CT01.1 preserva a origem, as restrições e cada obrigação separadas da proposta do agente. CT01.2 exige que representações equivalentes passem e que omissões e contradições não sejam aprovadas. Uma dúvida exige revisão independente. Não ativar o protocolo experimental por padrão sem evidência.
+
+<a id="mel-47"></a>
+
+## MEL-47 · Detectar estagnação e sinais de contradição
+
+| Etapa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-47.1 | MEL-42 | Comparar tarefa, etapa, árvore, critério e asserção. Na terceira repetição idêntica, mudar de etapa. |
+| MEL-47.2 | MEL-47.1 | Conservar a candidata e impedir a quarta edição cega. Uma nova asserção deve permitir prosseguir. |
+
+<a id="mel-48"></a>
+
+## MEL-48 · Simular decisões sobre diários históricos
+
+| Etapa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-48.1 | MEL-47 | Ler o histórico sem agente e indicar onde a política interviria. |
+| MEL-48.2 | MEL-48.1 | Conferir a T017 e um controle aprovado. Separar custo observado de projeção. |
+
+<a id="mel-49"></a>
+
+## MEL-49 · Revisar falhas com contexto independente
+
+| Etapa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-49.1 | MEL-47 e MEL-48 | Separar evidência do teste, produto, ambiente, contrato e dúvida. Usar somente perfil autorizado. |
+| MEL-49.2 | MEL-49.1 | Revalidar correções com todos os critérios ou encaminhar dúvida. Rejeitar edição durante diagnóstico. |
+
+<a id="mel-50"></a>
+
+## MEL-50 · Explicar transições da execução
+
+| Etapa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-50.1 | MEL-49 e MEL-43 | Registrar regra, etapa, decisão e evidência sanitizada. |
+| MEL-50.2 | MEL-50.1 | Vincular a decisão ao diário e à Web, incluindo reconexão e ausência de prova. |
+
+<a id="mel-51"></a>
+
+## MEL-51 · Gerir hipóteses descartadas
+
+| Etapa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-51.1 | MEL-50 | Identificar estratégias descartadas no contexto da tarefa. |
+| MEL-51.2 | MEL-51.1 | Reutilizar somente evidência relevante. Reabrir hipótese após mudança material. |
+
+<a id="mel-52"></a>
+
+## MEL-52 · Comparar candidatas
+
+| Etapa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-52.1 | MEL-50 e MEL-45 | Identificar a melhor e a última árvore por critérios e suíte. |
+| MEL-52.2 | MEL-52.1 | Exibir diferenças autorizadas e exigir confirmação para restaurar. Revalidar antes de aprovar. |
+
+<a id="mel-53"></a>
+
+## MEL-53 · Verificar o ambiente antes da execução
+
+| Etapa | Depende de | Resultado e aceite |
+| --- | --- | --- |
+| MEL-53.1 | MEL-49 | Identificar dependências locais verificáveis pelo adaptador antes de chamar o agente. |
+| MEL-53.2 | MEL-53.1 | Simular runner ausente, recusa e recuperação. Não instalar dependências automaticamente. |

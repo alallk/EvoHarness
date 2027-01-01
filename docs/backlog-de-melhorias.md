@@ -1,6 +1,8 @@
 # Backlog de melhorias do EvoHarness
 
-Das **46 melhorias principais**, [31 estão implementadas](#implementadas), [8 estão parciais](#parciais), [6 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **53 melhorias principais**, [31 estão implementadas](#implementadas), [8 estão parciais](#parciais), [13 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+
+**Próxima entrega · [Recuperação por evidência](recuperacao-por-evidencia.md)** — Começar pela MEL-47 e validar no histórico do Bomber.
 
 **[MEL-46](#mel-46) · P0 entregue localmente.** O [compositor](compositor.md) e a sugestão justificada estão disponíveis no código. Consulte a [auditoria dos 38 requisitos](auditoria-desktop-web.md) e a matriz de validação.
 
@@ -60,8 +62,15 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Proposta** | P1 · Controlar tempo ativo por tarefa | O diário registra a duração das chamadas. | Simular limites, orientar na CLI e permitir pausa recuperável. |
-| <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P2 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |
+| <a id="mel-47"></a>[`MEL-47`](recuperacao-por-evidencia.md#mel-47) | **Proposta** | P0 · Detectar estagnação e sinais de contradição | — | Comparar tarefa, etapa, árvore, critério e asserção. Na terceira repetição idêntica, mudar de etapa. |
+| <a id="mel-48"></a>[`MEL-48`](recuperacao-por-evidencia.md#mel-48) | **Proposta** | P0 · Simular decisões sobre diários históricos | — | Ler o histórico sem agente e indicar onde a política interviria. |
+| <a id="mel-49"></a>[`MEL-49`](recuperacao-por-evidencia.md#mel-49) | **Proposta** | P0 · Revisar falhas com contexto independente | — | Separar evidência do teste, produto, ambiente, contrato e dúvida. Usar somente perfil autorizado. |
+| <a id="mel-50"></a>[`MEL-50`](recuperacao-por-evidencia.md#mel-50) | **Proposta** | P0 · Explicar transições da execução | — | Registrar regra, etapa, decisão e evidência sanitizada. |
+| <a id="mel-51"></a>[`MEL-51`](recuperacao-por-evidencia.md#mel-51) | **Proposta** | P1 · Gerir hipóteses descartadas | — | Identificar estratégias descartadas no contexto da tarefa. |
+| <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Proposta** | P1 · Comparar candidatas | — | Identificar a melhor e a última árvore por critérios e suíte. |
+| <a id="mel-53"></a>[`MEL-53`](recuperacao-por-evidencia.md#mel-53) | **Proposta** | P1 · Verificar o ambiente antes da execução | — | Identificar dependências locais verificáveis pelo adaptador antes de chamar o agente. |
+| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Proposta** | P0 · Controlar tempo ativo por tarefa | O diário registra a duração das chamadas. | Simular limites, orientar na CLI e permitir pausa recuperável. |
+| <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P1 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |

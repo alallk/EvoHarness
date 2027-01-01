@@ -154,3 +154,5 @@ Para uma pergunta use o formato `C01: Which export style?`. Cada entrada em `inp
 A comparação identifica condições pelo texto sem espaços nas extremidades. Detecta, por exemplo, um retorno e um erro para a mesma condição. Uma paráfrase, uma mudança de nome de operação ou a coexistência de efeito e retorno pode exigir revisão. A validação não resolve sobreposições arbitrárias de intervalos nem infere toda a semântica de texto livre. Uma referência incorreta pode levar a uma decisão incorreta. Se os dados de controle forem inválidos ou a referência falhar nas verificações internas, a função lança `ValueError` para que o avaliador corrija o experimento.
 
 Para reproduzir os exemplos na raiz do EvoHarness, execute `python -m pytest -q tests/test_contract_validation.py`. Os testes leem os três exemplos deste documento, alteram um aspecto por vez e conferem a decisão usando a interface pública. A [avaliação CT03](avaliacao-de-contratos.md#ct03--hipótese-e-procedimento) registra a evidência obtida.
+
+A [avaliação para produção](recuperacao-por-evidencia.md) segue a revisão independente de falhas.
