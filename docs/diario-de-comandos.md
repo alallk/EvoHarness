@@ -57,3 +57,5 @@ O evento `batch` registra até 100 pares de tarefa e resultado final da CLI. A i
 Na raiz do projeto, use `evoharness commands --simulate ID`. Use o nome do arquivo de `.harness/runs` sem a extensão `.json`. Para selecionar uma tarefa e simular uma pausa depois de 30 minutos ativos, acrescente `--task T017 --active-limit 1800`. A simulação usa somente os registros já gravados. Não chama agentes nem aplica alterações.
 
 `after_attempt` identifica a primeira intervenção antes de outra tentativa. `observed_active_seconds` soma o tempo registrado de agente e validações, sem espera do operador. Durações ausentes não entram na soma. `observed_later_seconds` é o tempo registrado após essa decisão hipotética. Uma nova estratégia também custa tempo. O resultado não prevê a aprovação nem mede economia real.
+
+Em cada decisão nova, `rule` registra o motivo conhecido e `evidence` inclui até 20 critérios com três nomes de casos por critério. Consulte `next` para distinguir a próxima ação observada de uma orientação. Se não há evento posterior, a próxima ação permanece indisponível.

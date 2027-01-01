@@ -145,3 +145,19 @@ def test_batch_outcomes(tmp_path):
         log.outcomes([SimpleNamespace(task_id="T1", status="PASSED"),
                       SimpleNamespace(task_id="T2", status="INTERRUPTED")])
     assert log.read(tmp_path, run)[0]["tasks"] == [["T1", "PASSED"], ["T2", "INTERRUPTED"]]
+
+
+def test_recovery_links_decision_to_evidence(tmp_path):
+    from core.models import AttemptRecord, CriterionEvidence
+    attempt = AttemptRecord(4, False, "acceptance", "private", .1, task_id="T1", tree="b"*40,
+                            restored_tree="a"*40, recovery_reason="acceptance_regression",
+                            criteria_results=[CriterionEvidence("C", "FAILED", failed_cases=["wrong"])])
+    with log.session(tmp_path) as run:
+        log.decision(attempt)
+        log.stage("T1", "acceptance_investigation", 5)
+        log.finish(log.begin("agent", "review", tmp_path), 0)
+    decision = log.read(tmp_path, run)[0]
+    assert decision["rule"] == "acceptance_regression"
+    assert decision["next"] == ["acceptance_investigation", 5, "agent"]
+    assert decision["evidence"] == [["C", "FAILED", ["wrong"]]]
+    assert "private" not in str(decision)

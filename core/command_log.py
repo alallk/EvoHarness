@@ -227,10 +227,18 @@ def decision(attempt, files=()):
         return
     stage(attempt.task_id, attempt.phase, attempt.attempt)
     criteria = [[safe(c.criterion_id, 100), c.status] for c in attempt.criteria_results]
+    evidence = [[safe(c.criterion_id, 100), c.status,
+                 [safe(name, 140) for name in (getattr(c, "failed_cases", None) or [])[:3]]]
+                for c in attempt.criteria_results[:20]]
+    rule = (getattr(attempt, "recovery_reason", "") or attempt.suite_origin or
+            ("restore_progress" if attempt.restored_tree else "") or
+            ("phase_passed" if attempt.passed else attempt.stage_failed or "unverified"))
     names = sorted(files or ())
     handle = begin("decision", attempt.stage_failed or ("passed" if attempt.passed else "unverified"),
                    state["root"], criteria=criteria[:100], files=[safe(name, 240) for name in names[:100]],
-                   truncated=len(names)>100 or len(criteria)>100, origin=safe(attempt.suite_origin or ""),
+                   rule=safe(rule, 120), evidence=evidence,
+                   truncated=len(names)>100 or len(criteria)>20 or any(
+                       len(getattr(c, "failed_cases", None) or []) > 3 for c in attempt.criteria_results), origin=safe(attempt.suite_origin or ""),
                    recovery=getattr(attempt, "recovery_reason", ""), restored=bool(attempt.restored_tree))
     finish(handle, None, status="passed" if attempt.passed else "rejected")
 

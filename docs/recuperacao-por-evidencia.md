@@ -84,3 +84,5 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 ## MEL-43 · Orçamento por tarefa
 
 **MEL-43 · Parcial em 1.47.0**. Passaram 172 verificações selecionadas e dois testes Web de saldo e prévia. O limite é opcional. A pausa não cancela uma chamada em andamento.
+
+**MEL-50 · Implementada em 1.48.0**. O diário registra regra, critérios e casos com próxima etapa observada ou indisponível. Trinta verificações da CLI e referências e dois testes Web de acesso, reconexão e tela móvel passaram.
