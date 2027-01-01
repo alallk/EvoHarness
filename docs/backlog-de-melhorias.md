@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **53 melhorias principais**, [33 estão implementadas](#implementadas), [8 estão parciais](#parciais), [11 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **53 melhorias principais**, [34 estão implementadas](#implementadas), [8 estão parciais](#parciais), [10 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **Próxima entrega · [Recuperação por evidência](recuperacao-por-evidencia.md)** — A MEL-47 foi verificada no histórico do Bomber com a MEL-48.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-49"></a>[`MEL-49`](recuperacao-por-evidencia.md#mel-49) | **Implementada** | P0 · Revisar falhas com contexto independente | Versão `1.45.0`. [Evidências](recuperacao-por-evidencia.md#mel-49). | — |
 | <a id="mel-48"></a>[`MEL-48`](recuperacao-por-evidencia.md#mel-48) | **Implementada** | P0 · Simular decisões sobre diários históricos | Versão `1.44.0`. [Evidências](recuperacao-por-evidencia.md#mel-48). | — |
 | <a id="mel-47"></a>[`MEL-47`](recuperacao-por-evidencia.md#mel-47) | **Implementada** | P0 · Detectar estagnação e sinais de contradição | Versão `1.43.0`. [Evidências](recuperacao-por-evidencia.md#mel-47). | — |
 | <a id="mel-043"></a>[`MEL-04.3`](detalhes-das-melhorias.md#mel-043) | **Implementada** | P1 · Memória estruturada entre tentativas da mesma etapa | O agente recebe um resumo das tentativas da etapa. | — |
@@ -64,7 +65,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-49"></a>[`MEL-49`](recuperacao-por-evidencia.md#mel-49) | **Proposta** | P0 · Revisar falhas com contexto independente | — | Separar evidência do teste, produto, ambiente, contrato e dúvida. Usar somente perfil autorizado. |
 | <a id="mel-50"></a>[`MEL-50`](recuperacao-por-evidencia.md#mel-50) | **Proposta** | P0 · Explicar transições da execução | — | Registrar regra, etapa, decisão e evidência sanitizada. |
 | <a id="mel-51"></a>[`MEL-51`](recuperacao-por-evidencia.md#mel-51) | **Proposta** | P1 · Gerir hipóteses descartadas | — | Identificar estratégias descartadas no contexto da tarefa. |
 | <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Proposta** | P1 · Comparar candidatas | — | Identificar a melhor e a última árvore por critérios e suíte. |

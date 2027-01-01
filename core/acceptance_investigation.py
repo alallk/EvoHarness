@@ -177,8 +177,8 @@ def parse_investigation(output: str, repo: Path) -> dict:
 def parse_failure_origin(output: str, test_source: str, product_source: str) -> dict[str, str]:
     """Valida as citações do planejador antes de permitir uma revisão do teste."""
     data = extract_envelope(output) or {}
-    if data.get("origin") not in ("test", "product", "unknown"):
-        raise ValueError("Informe a origem da falha em origin: test, product ou unknown.")
+    if data.get("origin") not in ("test", "product", "contract", "environment", "unknown"):
+        raise ValueError("Informe a origem da falha em origin: test, product, contract, environment ou unknown.")
     for field in ("reason", "test_evidence", "product_evidence"):
         value = data.get(field)
         if not isinstance(value, str) or not value.strip() or len(value) > 1000:
@@ -200,14 +200,14 @@ def failure_origin_prompt(objective: str, paths: str, output: str, test_source: 
     footer = (
         "\nCheck the exact required behavior against the product first, then how the test observes it. "
         "If the product meets the failing requirement but the test misreads it, choose test. "
-        "If the product violates the requirement, choose product. Otherwise choose unknown. "
+        "If the product violates the requirement, choose product. For incompatible requirements choose contract. For a missing prerequisite choose environment. Otherwise choose unknown. "
         "Return one JSON object only. Each evidence field must contain ONLY a verbatim substring of "
         "one line in its respective source, copied exactly (escape backslashes in JSON). "
         "No prose, labels, markdown or backticks in evidence fields. Explanations belong ONLY in reason. "
         "Never quote Failure or Requirement. For test_evidence copy code ONLY from Test: "
         "the expression that reads or checks the value. For product_evidence copy code ONLY from Product. "
         "Give a concise reason in one sentence. Decide the origin last.\n"
-        '{"test_evidence":"...", "product_evidence":"...", "reason":"...", "origin":"test|product|unknown"}'
+        '{"test_evidence":"...", "product_evidence":"...", "reason":"...", "origin":"test|product|contract|environment|unknown"}'
     )
     sections = {"Files": paths, "Requirement": objective, "Failure": output,
                 "Test": test_source, "Product": product_source}

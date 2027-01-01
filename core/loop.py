@@ -605,7 +605,7 @@ class OrchestratorLoop:
             else:
                 error = investigation.get("missing_contract", "")
                 stage = "investigation_missing_contract" if error else ""
-                if investigation.get("origin") == "unknown":
+                if investigation.get("origin") in ("unknown", "contract", "environment"):
                     stage, error = "investigation_inconclusive", investigation["reason"]
         attempt = AttemptRecord(
             number, not stage, stage, error, response.duration_sec, phase="acceptance_investigation",
@@ -1214,6 +1214,50 @@ class OrchestratorLoop:
             candidate=candidate, restart=restart,
         )
         return record.investigation if record.passed else None
+
+    def _review_regression(self, task, validation_task, attempts, restart, base, tests,
+                           candidate, best, product_paths, internal):
+        """Só substitui a candidata anterior após revalidar o produto e o aceite revisado."""
+        current = attempts[-1]
+        failed = [c for c in current.criteria_results if c.status == "FAILED"
+                  and c.criterion_id in self._required_automated_criteria(task)]
+        if not base or not self.config.isolated or not self.config.planning_agent_cmd or len(failed) != 1:
+            return False
+        generated = self.verifier.changed_paths(base, tests)
+        if not generated or not generated.isdisjoint(product_paths) or not all(p.startswith("tests/") for p in generated):
+            return False
+        paths = generated if len(generated) == 1 else {
+            p for p in generated if select_acceptance(self.repo_path, task.id, paths={p},
+                                                     trace_assertions=True).command == task.acceptance_cmd
+        }
+        if len(paths) != 1 or self.verifier.git_output("--literal-pathspecs", "ls-tree", "-r",
+                                                      "--name-only", base, "--", *paths):
+            return False
+        feedback = ("Previous candidate: " + best.stage_failed + "\n" + best.error_output[:1800]
+                    + "\nCurrent acceptance: " + current.error_output[:1800])
+        accepted = False
+        try:
+            self.verifier.restore_tree(candidate)
+            finding = self._investigate_recurring_failure(task, attempts, restart, base, tests, candidate, feedback)
+            if not finding or finding["origin"] != "test":
+                return False
+            reviewed = self._review_generated_test(
+                task, attempts, restart, base, tests, candidate, paths,
+                json.dumps(finding, ensure_ascii=False) + "\n" + feedback,
+            )
+            if not reviewed:
+                return False
+            check, _ = self._validate_review(validation_task, attempts, restart, candidate, product_paths,
+                                             failed[0], current.criteria_results, internal=internal)
+            accepted = check.passed
+            return accepted
+        finally:
+            if not accepted:
+                self.verifier.restore_tree(best.tree)
+                if self.on_state:
+                    self.on_state("restoring_step", checkpoint=best.tree)
+                if self.verifier.snapshot_tree() != best.tree:
+                    raise ValueError("A restauração divergiu da candidata registrada.")
 
     def _retry_rejected_review(self, step, attempts, baseline, checkpoint, prior, previous):
         rejected = attempts[-2]
@@ -1945,6 +1989,27 @@ class OrchestratorLoop:
                 if current.recovery_reason:
                     self._report(tr("Mesma regressão de aceite três vezes. Candidata anterior preservada para diagnóstico.",
                                     "Same acceptance regression three times. Previous candidate kept for diagnosis."))
+                    if self._review_regression(
+                        task, validation_task, attempts, restart, generated_base, reused_test or tree,
+                        candidate, best, candidate_paths, internal,
+                    ):
+                        return True
+                    last = attempts[-1]
+                    last.recovery_reason = current.recovery_reason
+                    if (channel and attempt_num < max_attempts and signature not in investigated_products
+                            and last.stage_failed not in {"investigation_scope", "agent_scope", "validation_timeout"}):
+                        investigated_products.add(signature)
+                        detail = review_decision(task, current.criteria_results, last.investigation,
+                                                 self.config.max_envelope_text_chars, before=best.criteria_results)
+                        channel.publish(
+                            task.id, phase, len(attempts)+1,
+                            tr("A correção da suíte voltou a falhar no aceite. Qual comportamento deve ser preservado?",
+                               "The suite fix repeatedly failed acceptance. Which behavior must be preserved?"),
+                            redact(best.error_output[:750] + "\n" + current.error_output[:750]),
+                            task.objective, decision=detail,
+                        )
+                        previous_error = current.error_output
+                        continue
                     return False
                 if signature in investigated_products:
                     return False

@@ -784,3 +784,45 @@ def test_repeated_regression_preserves_accepted_candidate(tmp_path, isolated):
     assert attempts[-1].recovery_reason == "acceptance_regression"
     assert attempts[-1].restored_tree == attempts[0].tree
     assert (tmp_path / "value").read_text() == "old"
+
+
+@pytest.mark.parametrize("origin", ["test", "unknown", "edit", "environment", "contract"])
+def test_regressed_candidate_gets_independent_diagnosis(tmp_path, isolated, origin):
+    base = isolated.verifier.snapshot_tree()
+    deliver(tmp_path, "tests/check", "assert original")
+    isolated.config.max_retries = 8
+    isolated.config.verify_suite = "suite"
+    isolated.config.planning_agent_cmd = "authorized"
+    task = Task("T01", "Item", "Item", criteria=[AcceptanceCriterion("C", "C", "check")], acceptance_cmd="check")
+    calls = []
+    def implement(prompt):
+        calls.append(prompt)
+        return deliver(tmp_path, "value", "old" if len(calls) == 1 else "new")
+
+    def check(command):
+        old = (tmp_path / "value").read_text() == "old"
+        passed = (old or (tmp_path / "tests/check").read_text() == "assert equivalent") if command=="check" else not old
+        return CheckResult(passed, int(not passed), "ok" if passed else "invalid " + command, 0)
+
+    def inspect(prompt):
+        assert "invalid suite" in prompt and "invalid check" in prompt
+        if origin == "edit":
+            return deliver(tmp_path, "unauthorized")
+        return AgentResult(True, 0, json.dumps(dict(origin=origin, reason="Representation",
+                           test_evidence="assert original", product_evidence="new")), .1)
+
+    def review(*args):
+        deliver(tmp_path, "tests/check", "assert equivalent")
+        return isolated.verifier.snapshot_tree()
+
+    isolated.runner.run = implement
+    from types import SimpleNamespace
+    isolated.planning_runner = SimpleNamespace(run=inspect, command_template="authorized")
+    isolated.verifier.run_command = check
+    isolated._review_generated_test = review
+    attempts = []
+    passed = isolated._attempt_round(task, attempts, 0, "", generated_base=base)
+    assert "acceptance_investigation" in [a.phase for a in attempts]
+    assert passed == (origin == "test")
+    assert len(calls)==4 and not (tmp_path/"unauthorized").exists()
+    assert (tmp_path/"value").read_text() == ("new" if passed else "old")

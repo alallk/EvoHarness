@@ -1137,3 +1137,18 @@ No Windows a reserva usa um objeto nomeado global. No Linux usa um endereço abs
 ## Recuperar uma tentativa sem progresso
 
 O EvoHarness [compara a evidência de aceite](recuperacao-por-evidencia.md) antes de repetir uma edição. Três falhas consecutivas com a mesma tarefa, árvore e evidência levam a diagnóstico. Uma mudança de asserção inicia nova comparação.
+
+Na regressão recorrente de um aceite recém-criado, o perfil de planejamento autorizado compara as saídas da candidata preservada e da rejeitada. Se houver prova de defeito no teste e um único arquivo elegível, o QA revisa o aceite. O EvoHarness verifica os cenários e executa a validação novamente. Se a revisão falhar, recupera a árvore anterior. Uma dúvida pode seguir para o operador quando houver canal e tentativas disponíveis.
+
+```mermaid
+flowchart TD
+  A[Três regressões iguais] --> B[Restaurar candidata anterior]
+  B --> C{Há perfil e teste elegíveis?}
+  C -->|Sim| D[Investigar com leitura e conferir citações]
+  D -->|Defeito no aceite| E[Revisar teste e revalidar]
+  E -->|Aprovada| F[Continuar]
+  E -->|Recusada| G[Preservar candidata anterior]
+  C -->|Não| G
+  D -->|Sem prova de defeito no teste| G
+  G --> H[Consultar operador quando possível ou bloquear]
+```
