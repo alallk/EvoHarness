@@ -491,6 +491,17 @@ function timelineRows(events){
   return [...byId.values()];
 }
 const eventFailed=row=>["error","rejected","timeout","blocked","cancelled"].includes(row.status);
+function timelineGroups(rows){
+  const groups=[];
+  for(const row of rows){
+    const group=groups.at(-1),last=group?.at(-1);
+    if(last&&row.status==="ok"&&last.status==="ok"&&["validation","git","agent"].includes(row.kind)&&
+       ["kind","task","phase","attempt","command","criterion","prompt_id","cwd"].every(key=>last[key]===row[key]))
+      group.push(row);
+    else groups.push([row]);
+  }
+  return groups;
+}
 async function openTimeline(run){
   const box=el("section",undefined,"timeline"),list=el("div"),notice=el("small");
   const view=journal={id:run.id,project:run.project,box,timeline:true};
@@ -540,7 +551,19 @@ async function openTimeline(run){
     for(const row of rows)if(row.task&&!tasks.has(row.task)){task.add(new Option(row.task,row.task));tasks.add(row.task)}
     const visible=rows.filter(row=>(!task.value||row.task===task.value)&&(!status.value||eventFailed(row)));
     notice.textContent=visible.length+" / "+rows.length+" "+t("operações","operations")+(gap?" · "+t("Histórico limitado","History gap")+" ("+gap+")":"");
-    list.replaceChildren(...visible.map(card));
+    const selected=new Set(visible),items=[];
+    for(const group of timelineGroups(rows)){
+      if(!selected.has(group[0]))continue;
+      if(group.length===1||all){items.push(...group.map(card));continue}
+      const first=group[0],wrap=el("details",undefined,"timeline-group");
+      const key="group-"+first.id;
+      wrap.open=opened.has(key);
+      wrap.ontoggle=()=>{if(wrap.isConnected)wrap.open?opened.add(key):opened.delete(key)};
+      wrap.append(el("summary",group.length+" × "+first.command+" · "+first.task+" #"+first.attempt),
+        ...group.map(card));
+      items.push(wrap);
+    }
+    list.replaceChildren(...items);
   }
   task.onchange=status.onchange=render;
   function retry(){

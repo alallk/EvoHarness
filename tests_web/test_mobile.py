@@ -409,3 +409,23 @@ def test_timeline_reconnect(dashboard):
     assert after[:3] == [0,1,1] and page.locator(".timeline summary").count()==1
     page.locator("#modal").wait_for(state="hidden",timeout=6000)
     assert not page.locator(".timeline").count()
+
+
+@pytest.mark.parametrize("width",[360,1200])
+def test_timeline_groups(dashboard,width):
+    page,run=dashboard
+    page.set_viewport_size({"width":width,"height":760})
+    events=[]
+    for i,status in enumerate(["ok","ok","error","ok","ok","ok"]):
+        events.extend([dict(event="start",id=str(i),command="same",task="T1",phase="qa",
+                            attempt=1 if i<5 else 2,kind="validation",sequence=i*2+1),
+                       dict(event="end",id=str(i),status=status,stdout=f"output{i}",sequence=i*2+2)])
+    page.route("**/v1/commands",lambda r:r.fulfill(json=dict(events=events,cursor=12,entries=[])))
+    page.get_by_text("Comandos e resultados",exact=True).first.click()
+    page.get_by_text("Linha do tempo",exact=True).click()
+    page.locator(".timeline-group").first.wait_for(timeout=2000)
+    assert page.locator(".timeline-group").count()==2
+    page.get_by_text("Expandir tudo",exact=True).click()
+    assert page.locator(".timeline details[open] pre").filter(has_text="output").all_text_contents()==[f"output{i}" for i in range(6)]
+    page.locator(".timeline select").nth(1).select_option("failed")
+    assert page.locator(".timeline details").count()==1

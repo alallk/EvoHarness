@@ -80,6 +80,8 @@ O usuário precisa entender uma falha pela Web sem procurar informações adicio
 
 ## MEL-57 · P1 · Agrupar operações repetidas na linha do tempo
 
+**Implementada em `1.58.0`.** Agrupa operações equivalentes na Web. A linha do tempo reúne operações consecutivas bem-sucedidas com mesmo comando, perfil, tarefa, fase, tentativa e critério. Falhas e decisões separam grupos. Expandir tudo restaura a sequência original. Passaram 20 testes da CLI e quatro da Web, incluindo filtros em 360 e 1200 px.
+
 Muitas operações consecutivas dificultam localizar a primeira falha na tela do celular.
 
 | Etapa | Depende de | Resultado e critério de aceite |
