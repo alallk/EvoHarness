@@ -610,3 +610,13 @@ A saída sintética de raciocínio em JSON aparecia no diário. `test_redact_str
 **31/12/2026 · MEL-46.7b.** A primeira simulação de retenção tentou editar o perfil enquanto uma execução estava ativa. O bloqueio impediu a criação de cópias. A simulação agora encerra a rodada após verificar a preservação do registro ativo e confere a resposta de cada edição. O teste passou.
 
 **31/12/2026 · MEL-46.8.** A inicialização conferia apenas a versão do contrato. A simulação de executável ausente, tempo excedido e produto incorreto agora produz diagnóstico distinto antes da abertura da base. No Ubuntu via WSL faltavam o instalador de pacotes do ambiente virtual, Node e bibliotecas do navegador. As dependências foram isoladas em uma pasta temporária. O teste antes ignorado por ausência de Node e o navegador antes impedido de iniciar passaram na repetição.
+
+## 01/01/2027 · Bomber T017 repete o mesmo aceite incompatível com a compilação
+
+O EvoHarness `1.32.0` encerrou o lote `5b4bb7a0353749f59c0cc5e76bd58c97` às 09h04 de Fortaleza. A T016 foi integrada em `d5a3073`. A T017 ficou pendente com interrupção registrada pelo usuário e 157 tentativas no diário `c586713c2d994ebc8bad878d96a1d39b`.
+
+Nas tentativas 9 e 11 de T017-C02, a suíte indicou `TS7006` por parâmetros sem tipo em `src/shared/rng.ts`. A expressão regular em `tests/T017-C02.test.js:71` exige `min, max` sem anotações. As tentativas 12 a 157 falharam na mesma asserção com o mesmo identificador de localização. As últimas 145 repetiram a árvore `d89bed1d`. A soma das durações das 146 tentativas foi 37.885 segundos. A última chamada retornou zero e o aceite reprovou a assinatura tipada.
+
+O contador chegou a 146 sem registro de investigação nem revisão do teste. O orçamento de 150 tentativas permitiu a repetição. O diário não identifica qual condição de elegibilidade impediu a revisão. A recuperação progressiva estava desativada, sem evidência de que ativá-la resolveria o conflito. A [MEL-42](detalhes-das-melhorias.md#mel-42) distinguiu corretamente a identidade da asserção neste caso.
+
+Estado aberto. Reproduzir com uma tarefa mínima independente, revisar o teste preservando o contrato e verificar que a mesma árvore com a mesma falha leva a diagnóstico antes de outra edição. Confirmar aceite e suíte separadamente. Nenhum arquivo do Bomber foi alterado pela análise.
