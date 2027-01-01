@@ -264,6 +264,12 @@ def compare(rows, before, after):
 
 def command(args):
     filters = {"task": args.task, "phase": args.phase, "attempt": args.attempt}
+    if args.simulate is not None or args.active_limit is not None:
+        from core.recovery_policy import simulate
+        if not args.simulate or args.run or args.compare or args.phase or args.attempt is not None:
+            raise ValueError("Use --simulate ID com --task e --active-limit opcionais.")
+        print(json.dumps(simulate(args.repo, args.simulate, args.task, args.active_limit), indent=2))
+        return 0
     if args.run is None:
         if args.compare or any(v is not None for v in filters.values()):
             raise ValueError("Informe --run para filtrar ou comparar.")

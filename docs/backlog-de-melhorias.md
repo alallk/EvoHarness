@@ -1,8 +1,8 @@
 # Backlog de melhorias do EvoHarness
 
-Das **53 melhorias principais**, [32 estão implementadas](#implementadas), [8 estão parciais](#parciais), [12 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **53 melhorias principais**, [33 estão implementadas](#implementadas), [8 estão parciais](#parciais), [11 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
-**Próxima entrega · [Recuperação por evidência](recuperacao-por-evidencia.md)** — Começar pela MEL-47 e validar no histórico do Bomber.
+**Próxima entrega · [Recuperação por evidência](recuperacao-por-evidencia.md)** — A MEL-47 foi verificada no histórico do Bomber com a MEL-48.
 
 **[MEL-46](#mel-46) · P0 entregue localmente.** O [compositor](compositor.md) e a sugestão justificada estão disponíveis no código. Consulte a [auditoria dos 38 requisitos](auditoria-desktop-web.md) e a matriz de validação.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-48"></a>[`MEL-48`](recuperacao-por-evidencia.md#mel-48) | **Implementada** | P0 · Simular decisões sobre diários históricos | Versão `1.44.0`. [Evidências](recuperacao-por-evidencia.md#mel-48). | — |
 | <a id="mel-47"></a>[`MEL-47`](recuperacao-por-evidencia.md#mel-47) | **Implementada** | P0 · Detectar estagnação e sinais de contradição | Versão `1.43.0`. [Evidências](recuperacao-por-evidencia.md#mel-47). | — |
 | <a id="mel-043"></a>[`MEL-04.3`](detalhes-das-melhorias.md#mel-043) | **Implementada** | P1 · Memória estruturada entre tentativas da mesma etapa | O agente recebe um resumo das tentativas da etapa. | — |
 | <a id="mel-11"></a><a id="mel-11--decompor-tarefas-e-avaliar-um-protocolo-compacto-para-modelos-pequenos"></a>[`MEL-11`](detalhes-das-melhorias.md#mel-11) | **Implementada** | Decompor tarefas e avaliar um protocolo compacto para modelos pequenos | Decomposição e comparação com Qwen validadas. Com ferramenta de edição, os dois formatos aprovaram 3/3 e o compacto usou 5,2% menos tokens. [Evidência](evidencias/mel-11-2026-12-31.json). | — |
@@ -63,7 +64,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-48"></a>[`MEL-48`](recuperacao-por-evidencia.md#mel-48) | **Proposta** | P0 · Simular decisões sobre diários históricos | — | Ler o histórico sem agente e indicar onde a política interviria. |
 | <a id="mel-49"></a>[`MEL-49`](recuperacao-por-evidencia.md#mel-49) | **Proposta** | P0 · Revisar falhas com contexto independente | — | Separar evidência do teste, produto, ambiente, contrato e dúvida. Usar somente perfil autorizado. |
 | <a id="mel-50"></a>[`MEL-50`](recuperacao-por-evidencia.md#mel-50) | **Proposta** | P0 · Explicar transições da execução | — | Registrar regra, etapa, decisão e evidência sanitizada. |
 | <a id="mel-51"></a>[`MEL-51`](recuperacao-por-evidencia.md#mel-51) | **Proposta** | P1 · Gerir hipóteses descartadas | — | Identificar estratégias descartadas no contexto da tarefa. |

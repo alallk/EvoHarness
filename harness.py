@@ -670,6 +670,8 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--answers", help="Arquivo de respostas JSON ou - para stdin.")
     commands = subparsers.add_parser("commands", allow_abbrev=False, help="Consulta o diário de comandos e resultados.")
     commands.add_argument("--repo", type=Path, default=Path.cwd())
+    commands.add_argument("--simulate", metavar="ID", help="Simula decisões no histórico de .harness/runs, sem executar.")
+    commands.add_argument("--active-limit", type=int, metavar="SEGUNDOS", help="Simula limite de tempo ativo por tarefa.")
     commands.add_argument("--run", help="Identificador da execução")
     commands.add_argument("--task")
     commands.add_argument("--phase")

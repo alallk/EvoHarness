@@ -586,3 +586,5 @@ A partir de `1.38.0`, uma execução de tarefas ocupa a máquina até terminar. 
 Execute `evoharness web retention` para revisar a [política de retenção](specs/004-evoharness-web/quickstart.md) sem gravar mudanças.
 
 Consulte a [recuperação por evidência](docs/recuperacao-por-evidencia.md) para interpretar repetições de aceite e a preservação de candidatas.
+
+Use `evoharness commands --simulate ID` para [simular a recuperação em um histórico](docs/diario-de-comandos.md).

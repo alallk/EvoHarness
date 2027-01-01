@@ -72,3 +72,5 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 | MEL-53.2 | MEL-53.1 | Simular runner ausente, recusa e recuperação. Não instalar dependências automaticamente. |
 
 **MEL-47 · Implementada em 1.43.0**. A regressão com Git passou de dez chamadas a quatro e preservou a candidata. 102 testes de decisões, diário e referências passaram, além da verificação de mudança de árvore, etapa, tarefa e asserção. A repetição é um sinal para diagnóstico, não uma conclusão sobre a causa.
+
+**MEL-48 · Implementada em 1.44.0**. Doze testes passaram. No arquivo de 01/01/2027 com final 5b4bb7a0353749f59c0cc5e76bd58c97, a T016 aprovada não gerou intervenção. Na T017 a regra indicou diagnóstico após a tentativa 15. As 142 tentativas posteriores registraram 36.460,627 segundos de agente e validação. Isso não mede economia garantida.
