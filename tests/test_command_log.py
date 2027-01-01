@@ -236,3 +236,12 @@ def test_operational_event(tmp_path,transition,action):
     assert event["action"] == action and event["attempt"]==3 and event["task"]=="T1"
     assert "secret731" not in str(event)
     assert log.read(tmp_path,run)==[]
+
+
+def test_metrics_use_current_window_without_environment(tmp_path):
+    with log.session(tmp_path) as run:
+        log.transition(dict(transition="validating",phase="test",task={"id":"A"},
+            config=dict(active_limit_sec=90,agent_cmd="private731"),budget_start=1,
+            attempts=[dict(agent_duration_sec=400),dict(agent_duration_sec=2,validation_durations_sec={"check":3})]))
+    row, = log.timeline(tmp_path,run)["events"]
+    assert row["budget"] == 90 and row["spent"] == 5 and "private731" not in str(row)

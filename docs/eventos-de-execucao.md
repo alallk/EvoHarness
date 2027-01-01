@@ -93,6 +93,8 @@ Muitas operações consecutivas dificultam localizar a primeira falha na tela do
 
 ## MEL-59 · P1 · Exibir consumo e desempenho por etapa
 
+**Implementada em `1.59.0`.** Mostra consumo por execução, tarefa e etapa. O painel mede o período entre eventos e une intervalos simultâneos por categoria. Exibe recorrências, contexto em caracteres, saldo da última tarefa com orçamento e somas dos tokens e custos disponíveis. Passaram 23 testes da CLI e cinco da Web com valores ausentes, zero, tempo sobreposto e saldo renovado.
+
 Distinguir espera, validação e trabalho do agente ajuda a localizar desperdício e avaliar modelos locais.
 
 | Etapa | Depende de | Resultado e critério de aceite |

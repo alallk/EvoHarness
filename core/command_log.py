@@ -340,6 +340,7 @@ def decision(attempt, files=()):
     handle = begin("decision", attempt.stage_failed or ("passed" if attempt.passed else "unverified"),
                    state["root"], criteria=criteria[:100], files=[safe(name, 240) for name in names[:100]],
                    rule=safe(rule, 120), evidence=evidence,
+                   tokens=getattr(attempt,"tokens",None), cost=getattr(attempt,"cost",None),
                    candidate=safe(getattr(attempt, "tree", "") or "", 64),
                    restore_target=safe(attempt.restored_tree or "", 64),
                    truncated=len(names)>100 or len(criteria)>20 or any(
@@ -427,7 +428,14 @@ def transition(snapshot):
     reason = snapshot.get("reason") or ""
     if name == "partial" and (snapshot.get("validation_pending") or reason == "ACTIVE_LIMIT"):
         action = "review_resume"
-    write(state, dict(event="state", id=secrets.token_hex(12), kind="state",
+    from core.recovery_policy import active_seconds
+    records = snapshot.get("attempts") or []
+    start = snapshot.get("budget_start", 0)
+    if type(start) is not int or not 0 <= start <= len(records):
+        start = 0
+    write(state, dict(event="state", budget=snapshot.get("config", {}).get("active_limit_sec"),
+                      spent=round(sum(active_seconds(a) for a in records[start:]), 3),
+                      context_chars=snapshot.get("context_chars"), id=secrets.token_hex(12), kind="state",
                       command=safe(name,80), action=action,
                       reason=safe(reason,400) if action in {"inspect","review_resume"} else "",
                       task=safe(snapshot["task"]["id"],120), phase=safe(snapshot.get("phase") or "",80),

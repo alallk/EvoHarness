@@ -406,7 +406,7 @@ def test_timeline_reconnect(dashboard):
     page.get_by_text("Comandos e resultados",exact=True).first.click()
     page.get_by_text("Linha do tempo",exact=True).click()
     page.locator(".timeline pre").filter(has_text="reconnected").wait_for(state="attached",timeout=6000)
-    assert after[:3] == [0,1,1] and page.locator(".timeline summary").count()==1
+    assert after[:3] == [0,1,1] and page.locator(".timeline-entry summary").count()==1
     page.locator("#modal").wait_for(state="hidden",timeout=6000)
     assert not page.locator(".timeline").count()
 
@@ -428,4 +428,21 @@ def test_timeline_groups(dashboard,width):
     page.get_by_text("Expandir tudo",exact=True).click()
     assert page.locator(".timeline details[open] pre").filter(has_text="output").all_text_contents()==[f"output{i}" for i in range(6)]
     page.locator(".timeline select").nth(1).select_option("failed")
-    assert page.locator(".timeline details").count()==1
+    assert page.locator(".timeline-entry").count()==1 and page.locator(".timeline-error").count()==1
+
+
+def test_timeline_metrics(dashboard):
+    page,_=dashboard
+    values = page.evaluate("""() => {
+      const rows=[
+        {kind:"state",command:"waiting_for_answer",at:"2027-01-01T00:00:00Z",task:"A"},
+        {kind:"state",command:"running_agent",at:"2027-01-01T00:00:05Z",task:"A",budget:10,spent:3},
+        {kind:"agent",started:"2027-01-01T00:00:05Z",ended:"2027-01-01T00:00:09Z",id:"a"},
+        {kind:"agent",started:"2027-01-01T00:00:07Z",ended:"2027-01-01T00:00:10Z",id:"b"},
+        {kind:"decision",tokens:0,cost:0,rule:"inconclusive_repeated"}
+      ];return timelineMetrics([...rows,rows[2]])
+    }""")
+    assert values["calls"]==2 and values["agent"]==5 and values["wait"]==5
+    assert values["tokens"]==values["cost"]==0 and values["stalled"]==1
+    assert values["total"]==10 and values["remaining"]==7
+    assert page.evaluate("timelineMetrics([]).tokens") is None

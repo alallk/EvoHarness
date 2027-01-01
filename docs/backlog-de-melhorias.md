@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [44 estão implementadas](#implementadas), [10 estão parciais](#parciais), [8 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [45 estão implementadas](#implementadas), [10 estão parciais](#parciais), [7 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-59"></a>[`MEL-59`](eventos-de-execucao.md#mel-59) | **Implementada** | P1 · Exibir consumo e desempenho por etapa | Versão `1.59.0`. [Entrega e testes](eventos-de-execucao.md#mel-59). | — |
 | <a id="mel-57"></a>[`MEL-57`](eventos-de-execucao.md#mel-57) | **Implementada** | P1 · Agrupar operações repetidas na linha do tempo | Versão `1.58.0`. [Entrega e testes](eventos-de-execucao.md#mel-57). | — |
 | <a id="mel-62"></a>[`MEL-62`](eventos-de-execucao.md#mel-62) | **Implementada** | P0 · Garantir paridade operacional entre CLI e Web | Versão `1.57.0`. [Entrega e testes](eventos-de-execucao.md#mel-62). | — |
 | <a id="mel-58"></a>[`MEL-58`](eventos-de-execucao.md#mel-58) | **Implementada** | P0 · Validar recuperação e compatibilidade entre versões | Versão `1.56.0`. [Entrega e testes](eventos-de-execucao.md#mel-58). | — |
@@ -77,7 +78,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-59"></a>[`MEL-59`](eventos-de-execucao.md#mel-59) | **Proposta** | P1 · Exibir consumo e desempenho por etapa | A MEL-43 mostra o saldo de tempo ativo. | Detalhar tempo, chamadas e consumo informado pelo agente. |
 | <a id="mel-60"></a>[`MEL-60`](eventos-de-execucao.md#mel-60) | **Proposta** | P1 · Reproduzir visualmente uma execução histórica | A MEL-48 simula decisões em históricos. | Navegar pelos eventos sem executar comandos. |
 | <a id="mel-61"></a>[`MEL-61`](eventos-de-execucao.md#mel-61) | **Proposta** | P1 · Comparar execuções, modelos e configurações | A MEL-52 compara candidatas de uma tarefa. | Comparar resultados e consumo entre execuções. |
 | <a id="mel-63"></a>[`MEL-63`](detalhes-das-melhorias.md#mel-63) | **Proposta** | P1 · Selecionar skills por etapa e controlar o consumo de contexto | A MEL-20 configura perfis e a MEL-30 limita ferramentas. | Configurar a seleção na CLI e na Web, limitar tokens e distinguir seleção de carregamento confirmado. |

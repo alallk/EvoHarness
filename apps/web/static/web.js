@@ -491,6 +491,58 @@ function timelineRows(events){
   return [...byId.values()];
 }
 const eventFailed=row=>["error","rejected","timeout","blocked","cancelled"].includes(row.status);
+function timelineMetrics(rows){
+  const intervals={agent:[],validation:[],wait:[]},seen=new Set(),waiting=new Map();
+  const info={total:0,calls:0,attempts:0,stalled:0,tokens:null,cost:null,context:null,remaining:null};
+  let first=Infinity,last=-Infinity;
+  for(const row of rows){
+    if(row.id&&seen.has(row.id))continue;
+    if(row.id)seen.add(row.id);
+    const start=Date.parse(row.started||row.at),end=Date.parse(row.ended);
+    if(Number.isFinite(start)){first=Math.min(first,start);last=Math.max(last,start)}
+    if(Number.isFinite(end))last=Math.max(last,end);
+    if(row.kind==="state"){
+      if(waiting.has(row.task)&&row.command!=="waiting_for_answer"){
+        intervals.wait.push([waiting.get(row.task),start]);waiting.delete(row.task);
+      }
+      if(row.command==="waiting_for_answer"&&!waiting.has(row.task))waiting.set(row.task,start);
+      if(row.budget>0){
+        info.budget=row.budget;info.spent=row.spent;
+        info.remaining=Math.max(0,row.budget-row.spent);
+        info.budgetTask=row.task;
+      }
+      if(Number.isFinite(row.context_chars))info.context=row.context_chars;
+    }
+    if(row.kind==="agent")info.calls++;
+    if(row.kind==="agent"||row.kind==="validation")intervals[row.kind].push([start,end]);
+    if(row.kind==="decision"){
+      info.attempts++;
+      if(["inconclusive_repeated","acceptance_regression","acceptance_repeated","SUITE_NO_PROGRESS"].includes(row.rule))info.stalled++;
+      for(const key of ["cost","tokens"])if(Number.isFinite(row[key]))info[key]=(info[key]??0)+row[key];
+    }
+  }
+  for(const start of waiting.values())intervals.wait.push([start,last]);
+  for(const [key,values] of Object.entries(intervals)){
+    let until=-Infinity,ms=0;
+    for(const [start,end] of values.sort((a,b)=>a[0]-b[0])){
+      if(!Number.isFinite(start))continue;
+      const stop=Number.isFinite(end)?end:last;
+      ms+=Math.max(0,stop-Math.max(start,until));until=Math.max(until,stop);
+    }
+    info[key]=ms/1000;
+  }
+  info.total=Math.max(0,last-first)/1000;
+  return info;
+}
+function usageText(m){
+  return [t("Total ","Total ")+duration(m.total), t("Agente ","Agent ")+duration(m.agent)+" ("+m.calls+")",
+    t("Validação ","Validation ")+duration(m.validation),t("Espera ","Wait ")+duration(m.wait),
+    t("Tentativas ","Attempts ")+m.attempts,t("Recorrências ","Recurrences ")+m.stalled,
+    m.budget&&m.budgetTask+" · "+Math.round(m.spent/m.budget*100)+"% · "+duration(m.remaining)+t(" restantes"," remaining"),
+    m.context!=null&&m.context+t(" caracteres no último contexto"," characters in last context"),
+    m.tokens!=null&&m.tokens+" tokens",m.cost!=null&&t("Custo informado ","Reported cost ")+m.cost.toFixed(4)
+  ].filter(Boolean).join(" · ");
+}
 function timelineGroups(rows){
   const groups=[];
   for(const row of rows){
@@ -516,7 +568,10 @@ async function openTimeline(run){
   });
   controls.append(filter,result,expand,btn(t("Ir ao fim","Go to end"),()=>list.lastElementChild?.scrollIntoView()),
     btn(t("Atualizar","Refresh"),()=>loadPage()),btn(t("Detalhes e comparação","Details and comparison"),()=>openJournal(run)));
-  box.append(controls,notice,list);
+  const usage=el("p",undefined,"usage");
+  const stages=el("details"),breakdown=el("div");
+  stages.append(el("summary",t("Consumo por etapa","Usage by phase")),breakdown);
+  box.append(controls,notice,usage,stages,list);
   $("content").replaceChildren(box);
   const time=at=>at?new Date(at).toLocaleTimeString():"—";
   function card(row){
@@ -527,7 +582,7 @@ async function openTimeline(run){
     summary.append(el("strong",[time(row.at),row.task,phaseName(row.phase)||row.phase,"#"+row.attempt,label].filter(Boolean).join(" · ")),
       el("code",row.command));
     d.append(summary);
-    d.className=eventFailed(row)?"timeline-error":"";
+    d.className="timeline-entry"+(eventFailed(row)?" timeline-error":"");
     d.append(el("small",[row.kind,row.ended&&time(row.ended),row.seconds!=null?row.seconds+"s":null,
       row.exit!=null?"exit "+row.exit:null,row.legacy?t("Histórico anterior","Legacy"):null].filter(Boolean).join(" · ")));
     if(row.action){
@@ -547,6 +602,15 @@ async function openTimeline(run){
   }
   function render(){
     const rows=timelineRows(events);
+    const measured=rows.filter(row=>!task.value||row.task===task.value);
+    usage.textContent=usageText(timelineMetrics(measured));
+    const phases=new Map();
+    for(const row of measured){
+      if(!row.phase)continue;
+      if(!phases.has(row.phase))phases.set(row.phase,[]);
+      phases.get(row.phase).push(row);
+    }
+    breakdown.replaceChildren(...[...phases].map(([phase,part])=>el("p",phaseName(phase)+" · "+usageText(timelineMetrics(part)))));
     const tasks=new Set(Array.from(task.options,o=>o.value));
     for(const row of rows)if(row.task&&!tasks.has(row.task)){task.add(new Option(row.task,row.task));tasks.add(row.task)}
     const visible=rows.filter(row=>(!task.value||row.task===task.value)&&(!status.value||eventFailed(row)));

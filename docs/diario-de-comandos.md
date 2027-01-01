@@ -87,3 +87,5 @@ A linha do tempo tenta se reconectar a cada 2,5 segundos quando a rede falha. A 
 ## Entender o próximo passo
 
 A CLI e a Web consultam o mesmo evento `state` nas execuções isoladas. O campo `action` vale `wait` durante o processamento, `answer` para uma pergunta, `inspect` para revisar uma interrupção ou bloqueio, `review_resume` para conferir uma retomada e `none` após concluir. Consulte as decisões da mesma tarefa e tentativa para ver critérios e evidências. Somente a CLI local permite informar comandos livres ou inspecionar arquivos fora do projeto. O backend exige autorização e operações predefinidas.
+
+Na linha do tempo, consulte **Consumo por etapa**. O total é o intervalo entre os registros extremos, incluindo lacunas entre chamadas. Os tempos de agente e validação podem se sobrepor. O saldo considera a janela atual da tarefa indicada. Os totais de tokens e custo incluem apenas as decisões com dados informados. O tamanho do prompt em caracteres não mede a ocupação interna do modelo.
