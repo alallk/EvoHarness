@@ -307,6 +307,8 @@ async function preview(p,source,options={}){
 }
 function questionDetails(q,input){
   const detail=q.decision||{},nodes=[],buttons=[];
+  const activity=data?.runs.find(r=>r.questions?.some(item=>item.id===q.id))?.activity;
+  if(activity?.budget)nodes.push(el("p",activity.remaining+t(" s de tempo ativo restantes"," s active time remaining")));
   if(detail.objective)nodes.push(el("h4",t("Objetivo da tarefa","Task objective")),el("p",detail.objective));
   if(detail.criteria?.length){
     nodes.push(el("h4",t("Resultado após a revisão","Result after review")));
@@ -315,6 +317,7 @@ function questionDetails(q,input){
       const box=el("section",undefined,"criterion");
       const state=statuses[criterion.status]||statuses.INCONCLUSIVE;
       box.append(el("strong",criterion.id+" · "+state,criterion.status==="PASSED"?"good":"run-warning"));
+      if(criterion.previous_status)box.append(el("small",t("Antes · ","Before · ")+(statuses[criterion.previous_status]||criterion.previous_status)));
       if(criterion.description&&criterion.description!==detail.objective)box.append(el("p",criterion.description));
       if(criterion.cases.length){
         const list=el("ul");
@@ -339,7 +342,7 @@ function questionDetails(q,input){
     nodes.push(el("h4",t("Como orientar o agente","How to guide the agent")),
       el("p",t("Escolha um rascunho ou escreva sua resposta. O teste de aceite continua obrigatório.",
         "Choose a draft or write your own answer. The acceptance test is still required.")));
-    for(const text of detail.suggestions){
+    for(const [index,text] of detail.suggestions.entries()){
       const box=el("section",undefined,"suggestion");
       const use=btn("",()=>{
         input.value=text;
@@ -347,6 +350,10 @@ function questionDetails(q,input){
         input.focus();
       });
       buttons.push(use);
+      const reason=detail.alternatives?.[index];
+      if(reason){
+        box.append(el("small",reason.criteria.join(", ")+" · "+reason.consequence));
+      }
       box.append(el("p",text),use);
       nodes.push(box);
     }

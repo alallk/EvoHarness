@@ -1087,7 +1087,7 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-44 · Justificar cada recomendação de recuperação
 
-**Proposta P1 · Após MEL-50.** Os rascunhos da MEL-40 não indicam por que uma opção é adequada àquela execução.
+**Implementada P1 · Após MEL-50.** A decisão compara os critérios atuais e anteriores, indica as consequências de cada rascunho e mantém a origem da falha como não confirmada.
 
 | Tarefa | Depende de | Resultado e aceite |
 | --- | --- | --- |

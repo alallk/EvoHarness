@@ -242,6 +242,7 @@ def test_review_drafts_require_explicit_send(dashboard):
                 },
                 {"id": "B", "description": "Unidade", "status": "PASSED", "cases": []},
             ],
+            "alternatives": [{"criteria":["A"],"consequence":"Manter todos os casos"}],
             "suggestions": ["Permitir equivalentes", "Corrigir o produto"],
         },
     }
@@ -263,6 +264,7 @@ def test_review_drafts_require_explicit_send(dashboard):
         "Total igual a 1",
         "Unidade",
         "O cálculo pode descartar",
+        "Manter todos os casos",
         "<b>total</b>",
         "mais 2",
         "Já falhava",

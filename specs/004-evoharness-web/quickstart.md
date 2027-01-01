@@ -189,3 +189,5 @@ A política em `retention.json` vale para todos os projetos e contas da base. Ca
 ## Diagnosticar a CLI antes de abrir a Web
 
 Na conta que executa o servidor, use `Get-Command evoharness` no Windows ou `command -v evoharness` no Linux. Se não houver caminho, ajuste o `PATH` ou instale o pacote no ambiente do serviço. Execute `evoharness capabilities --json`. Uma falha de invocação pede revisão de permissões e do ambiente. Uma resposta incompatível exige conferir o produto, a versão, o contrato `1` e a capacidade `init-repo:1`. A Web verifica a CLI antes de abrir a base.
+
+Ao responder uma dúvida sobre o aceite, compare os estados anteriores e atuais e a consequência de cada alternativa. O saldo aparece quando houver orçamento registrado. Escolha um rascunho ou escreva a orientação. A resposta só é enviada ao confirmar.

@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **53 melhorias principais**, [35 estão implementadas](#implementadas), [9 estão parciais](#parciais), [8 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **53 melhorias principais**, [36 estão implementadas](#implementadas), [9 estão parciais](#parciais), [7 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **Próxima entrega · [Recuperação por evidência](recuperacao-por-evidencia.md)** — A MEL-47 foi verificada no histórico do Bomber com a MEL-48.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Implementada** | P1 · Justificar cada recomendação de recuperação | Versão `1.49.0`. [Evidências](recuperacao-por-evidencia.md#mel-44). | — |
 | <a id="mel-50"></a>[`MEL-50`](recuperacao-por-evidencia.md#mel-50) | **Implementada** | P0 · Explicar transições da execução | Versão `1.48.0`. [Evidências](recuperacao-por-evidencia.md#mel-50). | — |
 | <a id="mel-49"></a>[`MEL-49`](recuperacao-por-evidencia.md#mel-49) | **Implementada** | P0 · Revisar falhas com contexto independente | Versão `1.45.0`. [Evidências](recuperacao-por-evidencia.md#mel-49). | — |
 | <a id="mel-48"></a>[`MEL-48`](recuperacao-por-evidencia.md#mel-48) | **Implementada** | P0 · Simular decisões sobre diários históricos | Versão `1.44.0`. [Evidências](recuperacao-por-evidencia.md#mel-48). | — |
@@ -70,7 +71,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 | <a id="mel-51"></a>[`MEL-51`](recuperacao-por-evidencia.md#mel-51) | **Proposta** | P1 · Gerir hipóteses descartadas | — | Identificar estratégias descartadas no contexto da tarefa. |
 | <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Proposta** | P1 · Comparar candidatas | — | Identificar a melhor e a última árvore por critérios e suíte. |
 | <a id="mel-53"></a>[`MEL-53`](recuperacao-por-evidencia.md#mel-53) | **Proposta** | P1 · Verificar o ambiente antes da execução | — | Identificar dependências locais verificáveis pelo adaptador antes de chamar o agente. |
-| <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Proposta** | P1 · Justificar cada recomendação de recuperação | A MEL-40 oferece sugestões editáveis. | Vincular recomendação e alternativas à nova evidência. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |

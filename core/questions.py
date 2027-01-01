@@ -73,6 +73,7 @@ def _excerpt(text, limit):
 def review_decision(task, results, finding, limit, *, before):
     """Keep the prior investigation separate from the new runner evidence."""
     descriptions = {c.id: c.description for c in task.acceptance_criteria()}
+    prior_status = {c.criterion_id: c.status for c in before}
     previous = {c.criterion_id: set(c.failed_cases) for c in before if c.failed_cases}
     criteria = []
     for result in results:
@@ -82,6 +83,7 @@ def review_decision(task, results, finding, limit, *, before):
             "id": _excerpt(result.criterion_id, limit),
             "description": _excerpt(descriptions.get(result.criterion_id, ""), limit),
             "status": result.status,
+            "previous_status": prior_status.get(result.criterion_id),
             "cases": [_excerpt(name, min(200, limit)) for name in cases[:10]],
             "repeated": [name in prior if prior else None for name in cases[:10]],
             "omitted": max(0, len(cases) - 10),
@@ -89,6 +91,15 @@ def review_decision(task, results, finding, limit, *, before):
     return {
         "objective": _excerpt(task.objective, limit),
         "criteria": criteria,
+        "cause": "unconfirmed",
+        "alternatives": [
+            {"criteria": [c["id"] for c in criteria if c["status"] != "PASSED"],
+             "consequence": tr("Revisar o aceite exige provar que uma forma equivalente foi recusada e manter todos os cenários.",
+                               "Review requires evidence that an equivalent form was rejected and preservation of all cases.")},
+            {"criteria": [c["id"] for c in criteria if c["status"] == "FAILED"],
+             "consequence": tr("Corrigir o produto mantém as asserções e exige repetir o aceite e a suíte.",
+                               "Repair keeps assertions and requires acceptance and regression checks.")},
+        ],
         "previous_hypothesis": _excerpt((finding or {}).get("reason", ""), limit),
         "suggestions": [
             tr("Aceite formas equivalentes que cumpram o contrato. Confira cada requisito que falhou e preserve os que já passaram. Não exija uma forma específica sem previsão na tarefa.",

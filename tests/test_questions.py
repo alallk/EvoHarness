@@ -318,3 +318,15 @@ def test_review_explains_evidence_without_choosing_or_leaking(tmp_path):
     assert ch.events("T01", "implementation", 3, task.objective) == [event]
     assert ch.read(event["id"]) is None
     assert ch.pending() == [event]
+
+
+def test_review_explains_new_regression_and_uncertainty():
+    from core.models import AcceptanceCriterion, CriterionEvidence, Task
+    from core.questions import review_decision
+    task = Task("T", "Test", "Example", criteria=[AcceptanceCriterion("C", "Bound")])
+    before = [CriterionEvidence("C", "PASSED")]
+    detail = review_decision(task, [CriterionEvidence("C", "FAILED")], None, 400, before=before)
+    assert detail["criteria"][0]["previous_status"] == "PASSED"
+    assert detail["alternatives"][0]["criteria"] == ["C"]
+    assert all(a["consequence"] for a in detail["alternatives"])
+    assert detail["cause"] == "unconfirmed"

@@ -86,3 +86,9 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 **MEL-43 · Parcial em 1.47.0**. Passaram 172 verificações selecionadas e dois testes Web de saldo e prévia. O limite é opcional. A pausa não cancela uma chamada em andamento.
 
 **MEL-50 · Implementada em 1.48.0**. O diário registra regra, critérios e casos com próxima etapa observada ou indisponível. Trinta verificações da CLI e referências e dois testes Web de acesso, reconexão e tela móvel passaram.
+
+<a id="mel-44"></a>
+
+## MEL-44 · Explicar alternativas
+
+**MEL-44 · Implementada em 1.49.0**. 19 testes de dúvidas na CLI e três na Web passaram. O evento inclui tentativa, critério afetado, mudança de estado e consequências das alternativas. O usuário pode editar ou ignorar o rascunho. O envio é explícito e único.
