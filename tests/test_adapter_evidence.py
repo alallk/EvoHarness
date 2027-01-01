@@ -159,3 +159,17 @@ def test_trace_only_counts_assertion_events_from_selected_source(tmp_path, monke
     monkeypatch.setattr(python_acceptance.runpy, "run_path", execute)
     assert python_acceptance.main(target) == 1
     assert callbacks[-1] is None
+
+
+@pytest.mark.parametrize("body", [
+    "assert.ok(true);", "assert.equal(1, 1);", "assert.equal(actual, actual);",
+    "// assert.ok(value);", "const s = 'assert.ok(value)';",
+])
+def test_compact_test_ignores_fake_assertions(body):
+    source = "test('T01: sample', () => { " + body + " });"
+    assert not node_runner.assertion("tests/T01.test.js", source, "T01")
+
+
+def test_compact_assertion_stays_in_the_selected_case():
+    source = "test('T01: one', () => {}); test('T02: two', () => { assert.ok(value); });"
+    assert not node_runner.assertion("tests/T01.test.js", source, "T01")

@@ -598,3 +598,5 @@ Depois de uma pausa por `ACTIVE_LIMIT` durante a implementação isolada por cri
 O EvoHarness detecta [erros recorrentes na execução do teste de aceite](docs/fluxo-de-execucao.md#recuperar-uma-tentativa-sem-progresso) mesmo quando o agente modifica arquivos a cada tentativa. Consulte o diário para identificar a regra `inconclusive_repeated`.
 
 Para operações públicas executáveis, o EvoHarness pode [pedir ao agente que substitua verificações apenas textuais por testes do comportamento](docs/contrato-publico-minimo.md#ct01-comportamento) antes de liberar a implementação.
+
+O [fluxo de execução](docs/fluxo-de-execucao.md) também aceita cenários compactos de Node com uma asserção nativa em uma linha.

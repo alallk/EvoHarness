@@ -121,6 +121,15 @@ def assertion(name: str, content: str, task_id: str) -> bool:
         return False
     if task_id and (not name.endswith(".test.js") or not re.search(r"['\"`]" + case_pattern(task_id), content)):
         return False
+    # Isole a asserção do fechamento do cenário antes de comparar os operandos.
+    label = case_pattern(task_id) if task_id else ""
+    compact = (
+        r"""^[ \t]*(?:test|it)[ \t]*\([ \t]*(?P<quote>['"\x60])""" + label
+        + r"""(?:(?!(?P=quote))[^\r\n])*(?P=quote)[ \t]*,[ \t]*(?:async[ \t]+)?\([^()\r\n]*\)"""
+        r"[ \t]*=>[ \t]*\{[ \t]*(?P<statement>assert(?:\.[A-Za-z]+)?[ \t]*\([^;\r\n]*\))"
+        r"[ \t]*;?[ \t]*\}[ \t]*\)[ \t]*;?[ \t]*\r?$"
+    )
+    content = re.sub(compact, r"\g<statement>", content, flags=re.MULTILINE)
     assertions = re.finditer(
         r"^(?P<indent>[ \t]*)assert(?:\.[A-Za-z]+)?[ \t]*\("
         r"(?:(?P<single>[^\r\n]+)\)|(?P<multi>[^\r\n]*\r?\n(?s:.*?))^(?P=indent)\))",

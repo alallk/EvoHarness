@@ -886,7 +886,8 @@ def test_inconclusive_across_distinct_trees(tmp_path, isolated, origin):
         assert (tmp_path / "tests/check").read_text() == "original loader"
 
 
-def test_qa_repairs_source_only_before_implementation(tmp_path, isolated):
+@pytest.mark.parametrize("compact", [False, True])
+def test_qa_repairs_source_only_before_implementation(tmp_path, isolated, compact):
     import shutil
     if not shutil.which("node"):
         pytest.skip("Node indisponível")
@@ -903,9 +904,10 @@ def test_qa_repairs_source_only_before_implementation(tmp_path, isolated):
         prompts.append(prompt)
         assertion = ("assert.match(fs.readFileSync('counter.js','utf8'), /return 1/);"
                      if len(prompts) == 1 else "assert.equal(require('../counter.js').next(), 1);")
+        line = " " if compact else "\n"
         return deliver(tmp_path, "tests/T01.test.js",
                        "const test = require('node:test');\nconst assert = require('node:assert/strict');\n"
-                       "const fs = require('node:fs');\ntest('T01: result', () => {\n  " + assertion + "\n});\n")
+                       "const fs = require('node:fs');\ntest('T01: result', () => {" + line + assertion + line + "});\n")
 
     isolated.test_runner.run = qa
     passed = isolated._attempt_round(task, attempts, 0, "", test_first=True)
