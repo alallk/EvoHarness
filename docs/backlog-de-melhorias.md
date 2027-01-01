@@ -1,8 +1,8 @@
 # Backlog de melhorias do EvoHarness
 
-Das **54 melhorias principais**, [38 estão implementadas](#implementadas), [10 estão parciais](#parciais), [5 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **62 melhorias principais**, [38 estão implementadas](#implementadas), [10 estão parciais](#parciais), [13 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
-**Próxima entrega · [Recuperação por evidência](recuperacao-por-evidencia.md)** — A MEL-47 foi verificada no histórico do Bomber com a MEL-48.
+**Próxima entrega proposta · [MEL-55 e sequência de implementação](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
 **[MEL-46](#mel-46) · P0 entregue localmente.** O [compositor](compositor.md) e a sugestão justificada estão disponíveis no código. Consulte a [auditoria dos 38 requisitos](auditoria-desktop-web.md) e a matriz de validação.
 
@@ -71,7 +71,15 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-54"></a>[`MEL-54`](diario-de-comandos.md#mel-54) | **Proposta** | P1 · Acompanhar todos os comandos e suas saídas em uma linha do tempo na Web | A MEL-45 associa comando e resultado no diário. | Percorrer a execução inteira, acompanhar novas saídas e identificar lacunas de coleta. |
+| <a id="mel-55"></a>[`MEL-55`](eventos-de-execucao.md#mel-55) | **Proposta** | P0 · Unificar o contrato de eventos de execução | A MEL-45 registra comandos e a MEL-50 explica decisões. | Correlacionar eventos em um formato versionado. |
+| <a id="mel-54"></a>[`MEL-54`](diario-de-comandos.md#mel-54) | **Proposta** | P0 · Acompanhar todos os comandos e suas saídas em uma linha do tempo na Web | A MEL-45 associa comando e resultado no diário. | Após a MEL-55, percorrer a execução inteira, acompanhar novas saídas e identificar lacunas de coleta. |
+| <a id="mel-56"></a>[`MEL-56`](eventos-de-execucao.md#mel-56) | **Proposta** | P0 · Recuperar eventos após desconexão | A Web permite consultar novamente o diário. | Reconectar automaticamente pelo último evento recebido. |
+| <a id="mel-58"></a>[`MEL-58`](eventos-de-execucao.md#mel-58) | **Proposta** | P0 · Validar recuperação e compatibilidade entre versões | A CLI retoma execuções isoladas elegíveis. | Manter uma matriz de interrupções e versões. |
+| <a id="mel-62"></a>[`MEL-62`](eventos-de-execucao.md#mel-62) | **Proposta** | P0 · Garantir paridade operacional entre CLI e Web | O compositor reutiliza opções da CLI. | Verificar equivalência dos dados e ações permitidas. |
+| <a id="mel-57"></a>[`MEL-57`](eventos-de-execucao.md#mel-57) | **Proposta** | P1 · Agrupar operações repetidas na linha do tempo | O diário identifica operações individuais. | Resumir repetições sem perder detalhes. |
+| <a id="mel-59"></a>[`MEL-59`](eventos-de-execucao.md#mel-59) | **Proposta** | P1 · Exibir consumo e desempenho por etapa | A MEL-43 mostra o saldo de tempo ativo. | Detalhar tempo, chamadas e consumo informado pelo agente. |
+| <a id="mel-60"></a>[`MEL-60`](eventos-de-execucao.md#mel-60) | **Proposta** | P1 · Reproduzir visualmente uma execução histórica | A MEL-48 simula decisões em históricos. | Navegar pelos eventos sem executar comandos. |
+| <a id="mel-61"></a>[`MEL-61`](eventos-de-execucao.md#mel-61) | **Proposta** | P1 · Comparar execuções, modelos e configurações | A MEL-52 compara candidatas de uma tarefa. | Comparar resultados e consumo entre execuções. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |

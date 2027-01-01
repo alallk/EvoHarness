@@ -66,12 +66,12 @@ Quando o EvoHarness solicita restauração e há registro da árvore anterior na
 
 ## MEL-54 · Linha do tempo de comandos na Web (proposta)
 
-A proposta permite reconstruir uma execução do primeiro ao último comando e descobrir qual saída antecedeu uma falha, sem abrir cada registro separadamente. Prioridade P1, após a [MEL-45](backlog-de-melhorias.md#mel-45). As etapas seguem a ordem abaixo.
+A proposta permite reconstruir uma execução do primeiro ao último comando e descobrir qual saída antecedeu uma falha, sem abrir cada registro separadamente. Prioridade P0, após o [contrato de eventos da MEL-55](eventos-de-execucao.md#mel-55). A [MEL-56](eventos-de-execucao.md#mel-56) automatiza a recuperação após queda de conexão. As etapas seguem a ordem abaixo.
 
 | Etapa | Depende de | Resultado esperado e critério de aceite |
 | --- | --- | --- |
-| MEL-54.1 | MEL-45 | Registrar em sequência o início, os trechos de saída e o fim de cada comando observado pelo EvoHarness. Associar cada evento ao comando por identificador. Testar comandos simultâneos com horários iguais e término em ordem inversa. |
-| MEL-54.2 | MEL-54.1 | Permitir ao usuário autorizado percorrer todo o histórico disponível por execução e acompanhar eventos novos. Paginar e reconectar sem lacunas nem duplicação. Interromper o acesso após revogação. Preservar a ocultação de segredos e indicar dados truncados, omitidos ou expirados. |
+| MEL-54.1 | MEL-55 | Registrar em sequência o início, os trechos de saída e o fim de cada comando observado pelo EvoHarness. Associar cada evento ao comando por identificador. Testar comandos simultâneos com horários iguais e término em ordem inversa. |
+| MEL-54.2 | MEL-54.1 | Permitir ao usuário autorizado percorrer todo o histórico disponível por execução e acompanhar eventos novos. Paginar e atualizar manualmente sem lacunas nem duplicação. Interromper o acesso após revogação. Preservar a ocultação de segredos e indicar dados truncados, omitidos ou expirados. |
 | MEL-54.3 | MEL-54.2 | Exibir na Web, do mais antigo ao mais recente, horário, tarefa, etapa, tentativa, comando, saída padrão (`stdout`), erros (`stderr`), duração, código de saída e decisão. Permitir expandir todas as saídas, filtrar por tarefa e falha e voltar ao fim sem perder a posição de leitura. Validar no celular e no computador, ao vivo e após a conclusão. |
 
 Distinguir comando em andamento, comando sem saída e registro sem resultado. Exibir a ordem de captura quando os fluxos se intercalarem. Nos diários antigos, mostrar apenas a sequência e as saídas disponíveis. Sinalizar os limites de coleta sem inventar comandos internos do agente ou recuperar conteúdo descartado.
