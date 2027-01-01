@@ -75,3 +75,7 @@ A proposta permite reconstruir uma execução do primeiro ao último comando e d
 | MEL-54.3 | MEL-54.2 | Exibir na Web, do mais antigo ao mais recente, horário, tarefa, etapa, tentativa, comando, saída padrão (`stdout`), erros (`stderr`), duração, código de saída e decisão. Permitir expandir todas as saídas, filtrar por tarefa e falha e voltar ao fim sem perder a posição de leitura. Validar no celular e no computador, ao vivo e após a conclusão. |
 
 Distinguir comando em andamento, comando sem saída e registro sem resultado. Exibir a ordem de captura quando os fluxos se intercalarem. Nos diários antigos, mostrar apenas a sequência e as saídas disponíveis. Sinalizar os limites de coleta sem inventar comandos internos do agente ou recuperar conteúdo descartado.
+
+## Consultar a sequência capturada
+
+Na raiz do projeto, execute `evoharness commands` e use um dos identificadores em `evoharness commands --run ID --events`. O JSON de versão 1 informa a ordem em `sequence`, o identificador em `event_id` e a origem em `parent`. Para diários antigos, `legacy` indica sequência reconstruída pela posição. O campo `gap` informa indisponibilidade, limite ou inconsistência.

@@ -1,8 +1,8 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [38 estão implementadas](#implementadas), [10 estão parciais](#parciais), [14 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [39 estão implementadas](#implementadas), [10 estão parciais](#parciais), [13 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
-**Próxima entrega proposta · [MEL-55 e sequência de implementação](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
+**[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
 **[MEL-46](#mel-46) · P0 entregue localmente.** O [compositor](compositor.md) e a sugestão justificada estão disponíveis no código. Consulte a [auditoria dos 38 requisitos](auditoria-desktop-web.md) e a matriz de validação.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-55"></a>[`MEL-55`](eventos-de-execucao.md#mel-55) | **Implementada** | P0 · Unificar o contrato de eventos de execução | Versão `1.53.0`. [Entrega e testes](eventos-de-execucao.md#mel-55). | — |
 | <a id="mel-53"></a>[`MEL-53`](recuperacao-por-evidencia.md#mel-53) | **Implementada** | P1 · Verificar o ambiente antes da execução | Versão `1.52.0`. [Evidências](recuperacao-por-evidencia.md#mel-53). | — |
 | <a id="mel-51"></a>[`MEL-51`](recuperacao-por-evidencia.md#mel-51) | **Implementada** | P1 · Gerir hipóteses descartadas | Versão `1.50.0`. [Evidências](recuperacao-por-evidencia.md#mel-51). | — |
 | <a id="mel-44"></a>[`MEL-44`](detalhes-das-melhorias.md#mel-44) | **Implementada** | P1 · Justificar cada recomendação de recuperação | Versão `1.49.0`. [Evidências](recuperacao-por-evidencia.md#mel-44). | — |
@@ -71,7 +72,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-55"></a>[`MEL-55`](eventos-de-execucao.md#mel-55) | **Proposta** | P0 · Unificar o contrato de eventos de execução | A MEL-45 registra comandos e a MEL-50 explica decisões. | Correlacionar eventos em um formato versionado. |
 | <a id="mel-54"></a>[`MEL-54`](diario-de-comandos.md#mel-54) | **Proposta** | P0 · Acompanhar todos os comandos e suas saídas em uma linha do tempo na Web | A MEL-45 associa comando e resultado no diário. | Após a MEL-55, percorrer a execução inteira, acompanhar novas saídas e identificar lacunas de coleta. |
 | <a id="mel-56"></a>[`MEL-56`](eventos-de-execucao.md#mel-56) | **Proposta** | P0 · Recuperar eventos após desconexão | A Web permite consultar novamente o diário. | Reconectar automaticamente pelo último evento recebido. |
 | <a id="mel-58"></a>[`MEL-58`](eventos-de-execucao.md#mel-58) | **Proposta** | P0 · Validar recuperação e compatibilidade entre versões | A CLI retoma execuções isoladas elegíveis. | Manter uma matriz de interrupções e versões. |

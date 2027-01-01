@@ -161,3 +161,30 @@ def test_recovery_links_decision_to_evidence(tmp_path):
     assert decision["next"] == ["acceptance_investigation", 5, "agent"]
     assert decision["evidence"] == [["C", "FAILED", ["wrong"]]]
     assert "private" not in str(decision)
+
+
+def test_ordered_event_contract_and_legacy(tmp_path):
+    from harness import main
+    with log.session(tmp_path) as run:
+        log.stage("A", "implementation", 1)
+        a = log.begin("agent", "tool --password secret731", tmp_path)
+        b = log.begin("validation", "check", tmp_path)
+        log.finish(b, 1, "token=secret731")
+        log.finish(a, 0)
+    file = log.path(tmp_path, run)
+    events = log.timeline(tmp_path, run)["events"]
+    assert [x["sequence"] for x in events] == [1,2,3,4]
+    assert len({x["event_id"] for x in events}) == 4
+    assert events[2]["parent"] == events[1]["event_id"]
+    assert events[3]["parent"] == events[0]["event_id"]
+    assert events[2]["task"] == "A" and events[2]["kind"] == "validation"
+    assert "secret731" not in str(events) + file.read_text()
+    assert main(["commands","--repo",str(tmp_path),"--run",run,"--events"]) == 0
+    legacy = [json.loads(line) for line in file.read_text().splitlines()]
+    for item in legacy:
+        for key in ("event_id","sequence","at","parent"):
+            item.pop(key,None)
+    file.write_text("".join(json.dumps(x)+"\n" for x in legacy))
+    before = file.read_bytes()
+    assert log.timeline(tmp_path, run)["events"][0]["legacy"]
+    assert file.read_bytes() == before

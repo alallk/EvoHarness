@@ -600,3 +600,5 @@ O EvoHarness detecta [erros recorrentes na execução do teste de aceite](docs/f
 Para operações públicas executáveis, o EvoHarness pode [pedir ao agente que substitua verificações apenas textuais por testes do comportamento](docs/contrato-publico-minimo.md#ct01-comportamento) antes de liberar a implementação.
 
 O [fluxo de execução](docs/fluxo-de-execucao.md) também aceita cenários compactos de Node com uma asserção nativa em uma linha.
+
+Para conferir a [linha do tempo](docs/diario-de-comandos.md), execute `evoharness commands --run ID --events` na raiz do projeto.

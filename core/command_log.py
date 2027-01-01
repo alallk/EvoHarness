@@ -4,6 +4,7 @@ from contextvars import ContextVar
 from datetime import datetime, timezone
 from hashlib import sha256
 import json
+from threading import Lock
 import os
 from pathlib import Path
 import re
@@ -57,7 +58,7 @@ def session(root, run=None):
         return
     run = run or secrets.token_hex(16)
     file = path(root, run)
-    state = dict(run=run, file=file, root=Path(root).resolve(), stage=dict(task="", phase="cli", attempt=0))
+    state = dict(run=run, lock=Lock(), sequence=0, file=file, root=Path(root).resolve(), stage=dict(task="", phase="cli", attempt=0))
     try:
         file.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
         with open(os.open(file, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600), "w"):
@@ -75,13 +76,23 @@ def session(root, run=None):
 
 
 def write(state, event):
-    if not state or state.get("full"):
+    if not state:
+        return
+    with state["lock"]:
+        _append(state, event)
+
+
+def _append(state, event):
+    if state.get("full"):
         return
     try:
         file = state["file"]
         if file.stat().st_size >= LIMIT:
             event = {"event": "limit"}
             state["full"] = True
+        state["sequence"] += 1
+        event = dict(event, sequence=state["sequence"], at=now(),
+                     event_id=f"{state['run']}:{state['sequence']}")
         with file.open("a", encoding="utf8") as stream:
             stream.write(json.dumps(dict(version=1, run=state["run"], **event), ensure_ascii=False) + "\n")
     except (OSError, UnicodeError):
@@ -112,6 +123,50 @@ def finish(handle, code, stdout=None, stderr=None, status=None):
                           stderr=None if stderr is None else safe(stderr)))
 
 
+def timeline(root, run, after=0, size=None):
+    """Projeta eventos na ordem de gravação. Não incorpora resultados futuros."""
+    file = path(root, run)
+    result = dict(version=1, run=run, events=[], cursor=after, more=False, gap=None)
+    if not file.is_file() or file.is_symlink():
+        return dict(result, gap="unavailable")
+    parents = {}
+    last = 0
+    with file.open(encoding="utf8") as stream:
+        for index, line in enumerate(stream, 1):
+            if not line.endswith("\n"):
+                break
+            try:
+                item = json.loads(line)
+            except ValueError:
+                result["gap"] = "invalid"
+                break
+            if (not isinstance(item, dict) or item.get("version") != 1 or item.get("run") != run
+                    or item.get("sequence", index) != index):
+                result["gap"] = "invalid"
+                break
+            if size and len(result["events"]) >= size:
+                result["more"] = True
+                break
+            last = index
+            key = item.get("id")
+            source = parents.get(key, {})
+            if item.get("event") == "start":
+                parents[key] = dict(parent=f"{run}:{index}", **{
+                    k:item.get(k) for k in ("task", "phase", "attempt", "kind")
+                })
+            if item.get("event") == "limit":
+                result["gap"] = "limit"
+            if index <= after:
+                continue
+            result["events"].append({**source, **item, "legacy": "sequence" not in item,
+                                    "sequence": index, "event_id": f"{run}:{index}",
+                                    "at": item.get("at") or item.get("started") or item.get("ended")})
+            result["cursor"] = index
+    if last < after:
+        result["gap"] = "expired"
+    return result
+
+
 def read(root, run):
     file = path(root, run)
     if not file.is_file() or file.is_symlink():
@@ -125,6 +180,8 @@ def read(root, run):
                 break
             if event.get("run") != run or event.get("version") != 1:
                 continue
+            for field in ("sequence", "at", "event_id"):
+                event.pop(field, None)
             key = event.get("id")
             if event["event"] == "start":
                 rows[key] = dict(event, status="incomplete")
@@ -292,6 +349,12 @@ def compare(rows, before, after):
 
 def command(args):
     filters = {"task": args.task, "phase": args.phase, "attempt": args.attempt}
+    if getattr(args, "events", False):
+        if (not args.run or args.compare or args.simulate or args.active_limit is not None
+                or any(value is not None for value in filters.values())):
+            raise ValueError("Use --events com --run ID sem filtros.")
+        print(json.dumps(timeline(args.repo, args.run), ensure_ascii=False))
+        return 0
     if args.simulate is not None or args.active_limit is not None:
         from core.recovery_policy import simulate
         if not args.simulate or args.run or args.compare or args.phase or args.attempt is not None:

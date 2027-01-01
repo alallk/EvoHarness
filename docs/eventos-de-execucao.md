@@ -1,6 +1,6 @@
 # Eventos de execução na CLI e na Web
 
-O objetivo é permitir que o usuário descubra o que aconteceu, por que o EvoHarness tomou uma decisão e como continuar sem repetir trabalho. Todas as etapas abaixo são **propostas**. A coluna de funcionalidades existentes no [backlog](backlog-de-melhorias.md#propostas) registra o ponto de partida.
+O objetivo é permitir que o usuário descubra o que aconteceu, por que o EvoHarness tomou uma decisão e como continuar sem repetir trabalho. As entregas estão indicadas em cada seção. Etapas sem evidência permanecem propostas. A coluna de funcionalidades existentes no [backlog](backlog-de-melhorias.md#propostas) registra o ponto de partida.
 
 ## Ordem de entrega proposta
 
@@ -17,6 +17,8 @@ As referências de projeto são o [agrupamento de operações](https://github.co
 <a id="mel-55"></a>
 
 ## MEL-55 · P0 · Unificar o contrato de eventos de execução
+
+**Implementada em `1.53.0`.** Unifica o histórico ordenado da CLI. O comando `evoharness commands --run ID --events` consulta eventos com sequência, horário e vínculo à operação inicial. Os 12 testes do diário passaram, incluindo conclusão fora de ordem, sigilo e leitura de formato anterior.
 
 Uma falha pode envolver vários comandos e decisões. O usuário precisa seguir essa cadeia mesmo quando os horários coincidem.
 

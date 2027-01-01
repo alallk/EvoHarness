@@ -678,6 +678,7 @@ def build_parser() -> argparse.ArgumentParser:
     commands.add_argument("--repo", type=Path, default=Path.cwd())
     commands.add_argument("--simulate", metavar="ID", help="Simula decisões no histórico de .harness/runs, sem executar.")
     commands.add_argument("--active-limit", type=int, metavar="SEGUNDOS", help="Simula limite de tempo ativo por tarefa.")
+    commands.add_argument("--events", action="store_true", help="Exibe os eventos de --run em ordem de captura.")
     commands.add_argument("--run", help="Identificador da execução")
     commands.add_argument("--task")
     commands.add_argument("--phase")
