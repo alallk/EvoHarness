@@ -584,3 +584,5 @@ Para conferir valores antes de executar, use `capabilities --json --preview-opti
 A partir de `1.38.0`, uma execução de tarefas ocupa a máquina até terminar. A CLI e a Web compartilham a [reserva de execução](docs/fluxo-de-execucao.md).
 
 Execute `evoharness web retention` para revisar a [política de retenção](specs/004-evoharness-web/quickstart.md) sem gravar mudanças.
+
+Consulte a [recuperação por evidência](docs/recuperacao-por-evidencia.md) para interpretar repetições de aceite e a preservação de candidatas.

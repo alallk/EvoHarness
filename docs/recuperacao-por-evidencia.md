@@ -70,3 +70,5 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 | --- | --- | --- |
 | MEL-53.1 | MEL-49 | Identificar dependências locais verificáveis pelo adaptador antes de chamar o agente. |
 | MEL-53.2 | MEL-53.1 | Simular runner ausente, recusa e recuperação. Não instalar dependências automaticamente. |
+
+**MEL-47 · Implementada em 1.43.0**. A regressão com Git passou de dez chamadas a quatro e preservou a candidata. 102 testes de decisões, diário e referências passaram, além da verificação de mudança de árvore, etapa, tarefa e asserção. A repetição é um sinal para diagnóstico, não uma conclusão sobre a causa.

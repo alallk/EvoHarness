@@ -231,7 +231,7 @@ def decision(attempt, files=()):
     handle = begin("decision", attempt.stage_failed or ("passed" if attempt.passed else "unverified"),
                    state["root"], criteria=criteria[:100], files=[safe(name, 240) for name in names[:100]],
                    truncated=len(names)>100 or len(criteria)>100, origin=safe(attempt.suite_origin or ""),
-                   restored=bool(attempt.restored_tree))
+                   recovery=getattr(attempt, "recovery_reason", ""), restored=bool(attempt.restored_tree))
     finish(handle, None, status="passed" if attempt.passed else "rejected")
 
 

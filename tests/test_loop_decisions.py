@@ -761,3 +761,26 @@ def test_review_records_validation_task(tmp_path, isolated, monkeypatch):
         with pytest.raises(RuntimeError, match="snapshot"):
             isolated._validate_review(task, [], 0, None, [], None, [])
         assert command_log.current.get()["stage"] == dict(task="T01", phase="revalidation", attempt=1)
+
+
+def test_repeated_regression_preserves_accepted_candidate(tmp_path, isolated):
+    isolated.config.max_retries = 10
+    isolated.config.verify_suite = "suite"
+    task = Task("T01", "Item", "Item", criteria=[AcceptanceCriterion("C", "C", "check")])
+    calls = []
+    def implement(prompt):
+        calls.append(prompt)
+        return deliver(tmp_path, "value", "old" if len(calls) == 1 else "new")
+
+    def check(command):
+        passed = command == "check" and (tmp_path / "value").read_text() == "old"
+        return CheckResult(passed, int(not passed), "ok" if passed else "invalid " + command, 0)
+
+    isolated.runner.run = implement
+    isolated.verifier.run_command = check
+    attempts = []
+    assert not isolated._attempt_round(task, attempts, 0, "")
+    assert [a.stage_failed for a in attempts] == ["verify_suite"] + ["acceptance"] * 3
+    assert attempts[-1].recovery_reason == "acceptance_regression"
+    assert attempts[-1].restored_tree == attempts[0].tree
+    assert (tmp_path / "value").read_text() == "old"

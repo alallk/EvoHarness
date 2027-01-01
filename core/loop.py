@@ -1152,6 +1152,9 @@ class OrchestratorLoop:
                 )
 
             last = attempts[-1]
+            if last.recovery_reason:
+                return TaskResult(task.id, task.title, "BLOCKED", attempts, "ACCEPTANCE_NO_PROGRESS",
+                                  restarts=restart, contract=task, criteria_results=last.criteria_results)
             if last.suite_origin in EXTERNAL_FAILURES or last.suite_origin == "SUITE_NO_PROGRESS" or last.stage_failed == "validation_timeout":
                 return TaskResult(
                     task.id, task.title, "BLOCKED", attempts, last.suite_origin or "VALIDATION_TIMEOUT",
@@ -1905,6 +1908,9 @@ class OrchestratorLoop:
             if (best and tree and phase == "implementation" and failed_stage == "acceptance"
                     and _lost_progress(best, current, required_ids)):
                 current.restored_tree = best.tree
+            if failed_stage == "acceptance" and tree:
+                from core.recovery_policy import live_reason
+                current.recovery_reason = live_reason(attempts)
             command_log.decision(current, candidate_paths)
             memory.record(current, agent_res.output, candidate_paths)
             if self.on_state:
@@ -1936,6 +1942,10 @@ class OrchestratorLoop:
                     "and was reverted. Keep tests unchanged. Declare all paths in the existing diff. "
                     f"Repair {best.stage_failed} from attempt {best.attempt}.\n" + best.error_output
                 )
+                if current.recovery_reason:
+                    self._report(tr("Mesma regressão de aceite três vezes. Candidata anterior preservada para diagnóstico.",
+                                    "Same acceptance regression three times. Previous candidate kept for diagnosis."))
+                    return False
                 if signature in investigated_products:
                     return False
                 continue
@@ -2235,6 +2245,10 @@ class OrchestratorLoop:
                                               "Declare all paths in the existing diff.\n" + check.error)
                             continue
                     if weak:
+                        return False
+                    if current.recovery_reason:
+                        self._report(tr("Mesma candidata e asserção em três tentativas. Revise a evidência antes de editar.",
+                                        "Same candidate and assertion three times. Review evidence before editing."))
                         return False
                     if candidate in failed_implementation_trees:
                         self._report(self._activity(task.id, tr(

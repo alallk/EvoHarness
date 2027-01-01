@@ -30,6 +30,8 @@ def classify_failure(attempts: list[AttemptRecord]) -> str:
     if not attempts:
         return "NO_ATTEMPTS"
 
+    if attempts[-1].recovery_reason and not attempts[-1].passed:
+        return "ACCEPTANCE_NO_PROGRESS"
     if all(attempt.passed for attempt in attempts):
         return ""
 

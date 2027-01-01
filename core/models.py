@@ -193,6 +193,7 @@ class AttemptRecord:
     planning_rejection: dict | None = None
     retry_memory: dict | None = None
     restored_tree: str = ""
+    recovery_reason: str = ""
     reconciled_paths: list[str] = field(default_factory=list)
 
 
