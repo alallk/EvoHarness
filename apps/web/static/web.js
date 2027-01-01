@@ -554,7 +554,7 @@ function timelineGroups(rows){
   }
   return groups;
 }
-async function openTimeline(run){
+async function openTimeline(run,initial=null){
   const box=el("section",undefined,"timeline"),list=el("div"),notice=el("small");
   const view=journal={id:run.id,project:run.project,box,timeline:true};
   const active=()=>journal===view&&box.isConnected&&$("modal").open;
@@ -569,7 +569,7 @@ async function openTimeline(run){
   controls.append(filter,result,expand,btn(t("Ir ao fim","Go to end"),()=>list.lastElementChild?.scrollIntoView()),
     btn(t("Atualizar","Refresh"),()=>loadPage()),btn(t("Detalhes e comparação","Details and comparison"),()=>openJournal(run)));
   const replay=el("div",undefined,"timeline-controls"),position=el("output"),slider=el("input");
-  let point=null;
+  let point=initial;
   const index=()=>point??events.length;
   slider.type="range";slider.min="0";slider.setAttribute("aria-label",t("Posição no histórico","History position"));
   function pause(){
@@ -602,6 +602,52 @@ async function openTimeline(run){
   stages.append(el("summary",t("Consumo por etapa","Usage by phase")),breakdown);
   box.append(controls,replay,notice,usage,stages,list);
   $("content").replaceChildren(box);
+  const comparison=el("div");
+  const others=data.runs.filter(r=>r.id!==run.id&&r.project===run.project);
+  if(others.length){
+    const [choose,other]=field(t("Outra execução","Other run"),Object.fromEntries(others.map(r=>[r.id,
+      new Date(r.started*1000).toLocaleString()+" · "+r.id.slice(0,8)])));
+    const diff=el("div",undefined,"run-diff");
+    const compare=async()=>{
+      const id=other.value,remote=[],target=others.find(r=>r.id===id);
+      view.compare=id;diff.replaceChildren();
+      try{
+        let page,after=0;
+        do{
+          page=await api("commands",{project:run.project,run:id,after});
+          if(!active()||view.compare!==id)return;
+          remote.push(...page.events);after=page.cursor;
+        }while(page.more);
+        await api("commands",{project:run.project,run:run.id,after:cursor});
+        if(!active()||view.compare!==id)return;
+        const rows=[timelineRows(events),timelineRows(remote)];
+        const bases=rows.map(items=>[...new Set(items.map(r=>r.base).filter(Boolean))].join(", "));
+        const hint=!bases[0]||!bases[1]?t("Base indisponível","Base unavailable"):
+            bases[0]!==bases[1]?t("Bases diferentes","Different revisions"):t("Mesma base","Same revision");
+        const grid=el("div",undefined,"run-columns");
+        diff.append(el("strong",hint),grid);
+        rows.forEach((items,i)=>{
+          const source=i?target:run,section=el("section");
+          const settings=items.find(row=>row.settings)?.settings;
+          section.append(el("h4",source.id.slice(0,8)),el("small",bases[i]||"—"),
+            el("p",usageText(timelineMetrics(items))),
+            el("pre",settings?JSON.stringify(settings,null,2):t("Configuração ausente","Settings unavailable")));
+          if(i?page.gap:gap)section.append(el("p",t("Histórico limitado","Limited history")));
+          for(const row of items.filter(x=>x.kind==="decision")){
+            const entry=el("details"),key=row.sequence;
+            entry.append(el("summary",[row.task,row.phase,"#"+row.attempt,row.model||t("Modelo ausente","Unknown model"),row.status].join(" · ")),
+              el("pre",JSON.stringify(row.evidence||row.criteria||[],null,2)),
+              btn(t("Ver evento ","View event ")+key,()=>openTimeline(source,key)));
+            section.append(entry);
+          }
+          grid.append(section);
+        });
+      }catch(err){if(active()){$("modal").close();clearJournal()}throw err}
+    };
+    other.onchange=()=>{view.compare=null;diff.replaceChildren()};
+    comparison.append(choose,btn(t("Comparar execuções","Compare runs"),compare),diff);
+    box.append(comparison);
+  }
   const time=at=>at?new Date(at).toLocaleTimeString():"—";
   function card(row){
     const d=el("details"),summary=el("summary");
@@ -630,6 +676,8 @@ async function openTimeline(run){
     return d;
   }
   function render(){
+    comparison.hidden=point!==null;
+    if(point!==null){comparison.querySelector(".run-diff")?.replaceChildren();view.compare=null}
     replay.hidden=!events.length;
     slider.max=String(events.length);slider.value=String(index());
     position.textContent=index()+" / "+events.length;
@@ -923,6 +971,9 @@ function showRuns(p){
   return [current,history];
 }
 function render(){
+  if(journal?.compare&&!data.runs.some(r=>r.id===journal.compare&&r.project===journal.project)){
+    $("modal").close();clearJournal();
+  }
   if(journal && ((!connected&&!journal.timeline) || !data.runs.some(r=>r.id===journal.id && r.project===journal.project))){
     $("modal").close();
     clearJournal();

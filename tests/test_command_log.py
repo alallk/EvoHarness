@@ -245,3 +245,12 @@ def test_metrics_use_current_window_without_environment(tmp_path):
             attempts=[dict(agent_duration_sec=400),dict(agent_duration_sec=2,validation_durations_sec={"check":3})]))
     row, = log.timeline(tmp_path,run)["events"]
     assert row["budget"] == 90 and row["spent"] == 5 and "private731" not in str(row)
+
+
+def test_timeline_exposes_only_safe_comparison_settings(tmp_path):
+    with log.session(tmp_path) as run:
+        log.transition(dict(transition="completed", task={"id":"A"},base="a"*40,
+            config={"agent_cmd":"hidden731","max_retries":8,"timeout_sec":42}))
+    row,=log.timeline(tmp_path,run)["events"]
+    assert row["base"]=="a"*40 and row["settings"]=={"max_retries":8,"timeout_sec":42}
+    assert "hidden731" not in str(row)

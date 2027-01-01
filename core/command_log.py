@@ -340,6 +340,7 @@ def decision(attempt, files=()):
     handle = begin("decision", attempt.stage_failed or ("passed" if attempt.passed else "unverified"),
                    state["root"], criteria=criteria[:100], files=[safe(name, 240) for name in names[:100]],
                    rule=safe(rule, 120), evidence=evidence,
+                   model=safe(getattr(attempt,"reported_model","") or getattr(attempt,"configured_model","") or "",120),
                    tokens=getattr(attempt,"tokens",None), cost=getattr(attempt,"cost",None),
                    candidate=safe(getattr(attempt, "tree", "") or "", 64),
                    restore_target=safe(attempt.restored_tree or "", 64),
@@ -433,7 +434,13 @@ def transition(snapshot):
     start = snapshot.get("budget_start", 0)
     if type(start) is not int or not 0 <= start <= len(records):
         start = 0
-    write(state, dict(event="state", budget=snapshot.get("config", {}).get("active_limit_sec"),
+    config = snapshot.get("config", {})
+    settings = {key:config[key] for key in ("max_retries","timeout_sec","active_limit_sec","decompose","isolated")
+                if type(config.get(key)) in (int, bool)}
+    base = snapshot.get("base")
+    write(state, dict(event="state", settings=settings,
+                      base=base if isinstance(base,str) and re.fullmatch("[0-9a-f]{40}|[0-9a-f]{64}",base) else None,
+                      budget=snapshot.get("config", {}).get("active_limit_sec"),
                       spent=round(sum(active_seconds(a) for a in records[start:]), 3),
                       context_chars=snapshot.get("context_chars"), id=secrets.token_hex(12), kind="state",
                       command=safe(name,80), action=action,

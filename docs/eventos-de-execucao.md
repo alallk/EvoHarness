@@ -119,6 +119,8 @@ Investigar uma regressão exige reconstruir o que já era conhecido no momento d
 
 ## MEL-61 · P1 · Comparar execuções, modelos e configurações
 
+**Implementada em `1.61.0`.** Compara duas execuções autorizadas do projeto. A Web mostra base, parâmetros permitidos, modelo, decisões, critérios, consumo e vínculos para reprodução. Indica bases diferentes ou ausentes sem produzir classificação. Passaram 22 testes da CLI e sete do navegador, incluindo revogação e tela pequena.
+
 O usuário precisa distinguir diferenças de modelo e configuração de mudanças na tarefa ou no código inicial.
 
 | Etapa | Depende de | Resultado e critério de aceite |

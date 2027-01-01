@@ -187,3 +187,7 @@ dialog:has(.composer){width:min(780px,94vw)}
 .timeline summary code,.timeline b{display:block;margin:.4rem 0;white-space:pre-wrap}
 .timeline pre{white-space:pre-wrap;max-height:22rem;overflow:auto}
 .timeline .timeline-error{border-left:4px solid #d65c43}
+
+.run-columns{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.75rem}
+.run-columns section{min-width:0;overflow-wrap:anywhere}
+@media(max-width:540px){.run-columns{grid-template-columns:minmax(0,1fr)}}

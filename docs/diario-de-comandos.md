@@ -91,3 +91,5 @@ A CLI e a Web consultam o mesmo evento `state` nas execuções isoladas. O campo
 Na linha do tempo, consulte **Consumo por etapa**. O total é o intervalo entre os registros extremos, incluindo lacunas entre chamadas. Os tempos de agente e validação podem se sobrepor. O saldo considera a janela atual da tarefa indicada. Os totais de tokens e custo incluem apenas as decisões com dados informados. O tamanho do prompt em caracteres não mede a ocupação interna do modelo.
 
 Para investigar um resultado na Web, abra **Linha do tempo** e use **Evento anterior**, **Reproduzir** ou **Próxima falha**. O navegador usa apenas o histórico recebido. **Voltar ao presente** restaura a visão atual.
+
+Quando houver outra execução do projeto, selecione **Outra execução** na linha do tempo e escolha **Comparar execuções**. Expanda uma decisão e use **Ver evento** para abrir o histórico no ponto correspondente. Registros antigos podem não conter a base ou o modelo.

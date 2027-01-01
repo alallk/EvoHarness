@@ -464,3 +464,25 @@ def test_timeline_replay_hides_future(dashboard):
     page.get_by_text("Evento anterior",exact=True).click()
     page.get_by_text("Reproduzir",exact=True).click()
     page.locator(".timeline pre").filter(has_text="final output").wait_for(state="attached",timeout=4000)
+
+
+def test_compare_history(dashboard):
+    page,run=dashboard
+    page.evaluate("""() => {clearTimeout(tick);data.runs.push({...data.runs[0],id:"other123"})}""")
+    def serve(route):
+        body=route.request.post_data_json
+        key=body["run"]
+        route.fulfill(json=dict(entries=[],events=[
+            dict(id="A",event="state",sequence=1,kind="state",command="completed",task="T1",base=key),
+            dict(id="B",event="start",sequence=2,kind="decision",command="check",model=key+"-model",
+                 criteria=[["C01","PASSED"]],task="T1",phase="implementation",attempt=1),
+            dict(id="B",event="end",sequence=3,status="passed")],cursor=3))
+    page.route("**/v1/commands",serve)
+    page.get_by_text("Comandos e resultados",exact=True).first.click()
+    page.get_by_text("Linha do tempo",exact=True).click()
+    page.get_by_text("Comparar execuções",exact=True).click()
+    page.locator(".run-diff").filter(has_text="other123-model").wait_for()
+    assert "Bases diferentes" in page.inner_text(".run-diff")
+    assert "12345678-model" in page.inner_text(".run-diff")
+    page.evaluate("data.runs.pop();render()")
+    assert not page.locator(".run-diff").count()
