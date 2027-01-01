@@ -67,3 +67,16 @@ Consulte [processos](../apps/web/runs.py), [inicialização](../apps/web/__main_
 ## Evidência da auditoria
 
 A revisão do código em `05d91dd` foi acompanhada de 17 testes aprovados da CLI em `test_cli_capabilities.py`, `test_web_commands.py` e `test_command_log.py`, seguidos por 21 testes aprovados da Web em `test_projects.py`, `test_features.py`, `test_runs.py` e `test_recovery.py`. A inspeção dos testes de navegador não repetiu a matriz remota da `T017`. Os testes existentes não comprovam as obrigações pendentes. A `T009` e a MEL-34 permanecem concluídas no escopo da prévia já entregue.
+
+## Revisão após a implementação em 31/12/2026
+
+As tabelas acima preservam o diagnóstico original da versão `1.32.0`. Consulte a [MEL-46](detalhes-das-melhorias.md#mel-46) para as evidências por tarefa até `1.42.0`.
+
+| Requisitos | Resultado atual |
+| --- | --- |
+| 001 RF-16 e 002 RF-02 a RF-06 | O catálogo e o compositor permitem revisar as sete opções editáveis conforme a fonte. A recomendação inicial cobre extensão do tempo. O lote é a opção persistida no perfil. |
+| 002 RF-10, RF-12, RF-13, RF-15 e RF-18 | Reserva compartilhada, confirmação por lote e recuperação do diário ao reiniciar. A prova positiva de retomada cobriu a etapa de limpeza. O teste de lote interrompido usou evidência simulada. |
+| 001 RF-04 e RF-05 | Modo separado do perfil e aviso de indisponibilidade da Skill. A Web não recebeu uma fonte de telemetria da Skill. |
+| 001 RF-07, RF-08, RF-11, RF-12, RF-15 e 002 RF-19 | Identidade da pasta no mesmo volume, categorias de exclusão, reversão transacional, migração e retenção revisável. A limpeza de histórico exige escolha explícita. |
+| 001 RF-03, RF-18 e 002 RF-20 | Diagnóstico da CLI e validação local em Windows e Ubuntu via WSL. O navegador confirmou português e inglês no compositor. O acesso por outro dispositivo continua na T017. |
+| 002 RF-08, RF-09 e RF-14 | Continuam condicionais. A CLI ainda não oferece calibração nem pausa entre tarefas. |

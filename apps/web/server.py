@@ -152,6 +152,30 @@ def revoke(app, user, key):
         db.execute("DELETE FROM previews WHERE owner=? AND project=?", (user, key))
 
 
+def detect_cli():
+    """Consulta a CLI sem escrever na base nem expor a saída de programas desconhecidos."""
+    try:
+        result = subprocess.run(["evoharness", "capabilities", "--json"],
+                                capture_output=True, timeout=15, check=True)
+    except FileNotFoundError as exc:
+        raise ValueError("CLI não encontrada. Confira Get-Command evoharness no Windows ou "
+                         "command -v evoharness no Linux e ajuste o PATH do servidor.") from exc
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ValueError("A CLI não respondeu corretamente. Teste evoharness capabilities --json "
+                         "com a conta do serviço e confira as permissões.") from exc
+    try:
+        data = json.loads(result.stdout)
+    except ValueError:
+        data = None
+    if (not isinstance(data, dict) or data.get("product") != "evoharness"
+            or type(data.get("contract_version")) is not int or data["contract_version"] != 1
+            or not re.fullmatch(r"[0-9]+[.][0-9]+[.][0-9]+", str(data.get("version")))
+            or not isinstance(data.get("capabilities"), list)
+            or "init-repo:1" not in data["capabilities"]):
+        raise ValueError("CLI incompatível. Confira evoharness --version e instale a versão do backend.")
+    return data
+
+
 def create_app(database, origin, *, bind=None):
     import socket
     from ipaddress import IPv4Address
@@ -168,6 +192,7 @@ def create_app(database, origin, *, bind=None):
         or origin != url.scheme + "://" + url.netloc
     ):
         raise ValueError("Informe a origem HTTPS sem caminho.")
+    capabilities = detect_cli()
     app = Flask(__name__)
     app.config.update(
         DATABASE=str(database),
@@ -201,15 +226,7 @@ def create_app(database, origin, *, bind=None):
                 raise ValueError("Falha ao validar a migração da base Web.")
             db.execute("PRAGMA user_version=1")
     questions.initialize(app.config["QUESTIONS"])
-    cli = subprocess.run(
-        ["evoharness", "capabilities", "--json"],
-        capture_output=True,
-        timeout=15,
-        check=True,
-    )
-    app.capabilities = json.loads(cli.stdout)
-    if app.capabilities.get("contract_version") != 1:
-        raise ValueError("CLI incompatível com a API v1.")
+    app.capabilities = capabilities
     # O worker isolado importa o mesmo pacote que o backend.
     from harness import build_parser
     from core.run_options import catalog

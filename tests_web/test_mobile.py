@@ -342,3 +342,20 @@ def test_suggestion_requires_new_preview(dashboard):
     page.fill("[name=extend]", "17")
     assert page.is_disabled("#accept")
     page.tap("#cancel")
+
+
+def test_composer_language(dashboard):
+    page, _ = dashboard
+    page.route("**/v1/preview", lambda req: req.fulfill(json={
+        "kind":"task","tasks":["T01"],"items":[],"source":"demo","command":["run"],
+        "options":[dict(flag="--timeout", key="timeout", value=180, minimum=1, origin="project", sent=False)],
+        "advice":{"reason":"insufficient"},
+    }))
+    for lang, text, hint in (("pt-BR","Tempo do agente","Faltam duas execuções"),
+                             ("en","Agent timeout","Two comparable runs")):
+        assert page.locator("html").get_attribute("lang") == lang
+        page.tap("#details .primary")
+        page.wait_for_selector("[name=timeout]")
+        assert text in page.inner_text("#content") and hint in page.inner_text("#content")
+        page.tap("#cancel")
+        page.tap("#language")

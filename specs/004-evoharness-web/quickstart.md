@@ -185,3 +185,7 @@ No servidor, execute `evoharness web retention` para consultar os valores atuais
 Execute `evoharness web retention --days 90 --backups 10` para revisar a proposta. Troque um valor e repita para voltar ou ajustar. Para cancelar, encerre sem aplicar. Para gravar, repita o comando com `--apply REVISAO`, substituindo `REVISAO` por `revision` da mesma proposta. A operação não exige interação nem acesso à Web.
 
 A política em `retention.json` vale para todos os projetos e contas da base. Cada valor zero desativa sua limpeza. Por padrão o servidor guarda dez cópias de perfil por projeto e mantém o histórico sem prazo até a primeira escolha explícita. A recomendação de 90 dias limita o crescimento do histórico. Salvar um perfil elimina cópias acima do limite. Após uma execução, o servidor exclui registros encerrados que ultrapassaram o prazo, inclusive eventos e perguntas. A política não exclui auditoria, cópias integrais do banco, exportações ou diários da CLI. Uma política inválida suspende as duas limpezas.
+
+## Diagnosticar a CLI antes de abrir a Web
+
+Na conta que executa o servidor, use `Get-Command evoharness` no Windows ou `command -v evoharness` no Linux. Se não houver caminho, ajuste o `PATH` ou instale o pacote no ambiente do serviço. Execute `evoharness capabilities --json`. Uma falha de invocação pede revisão de permissões e do ambiente. Uma resposta incompatível exige conferir o produto, a versão, o contrato `1` e a capacidade `init-repo:1`. A Web verifica a CLI antes de abrir a base.

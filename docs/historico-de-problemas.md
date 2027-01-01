@@ -608,3 +608,5 @@ A saída sintética de raciocínio em JSON aparecia no diário. `test_redact_str
 **31/12/2026 · MEL-46.7a.** Os testes reproduziram a aceitação de uma pasta substituta e a ausência de cópia geral ao atualizar uma base sem versão. A Web passou a conferir a identidade do diretório e a proteger a migração. Testes cobriram recusa sem alterar a base futura e reversão de remoção com falha simulada.
 
 **31/12/2026 · MEL-46.7b.** A primeira simulação de retenção tentou editar o perfil enquanto uma execução estava ativa. O bloqueio impediu a criação de cópias. A simulação agora encerra a rodada após verificar a preservação do registro ativo e confere a resposta de cada edição. O teste passou.
+
+**31/12/2026 · MEL-46.8.** A inicialização conferia apenas a versão do contrato. A simulação de executável ausente, tempo excedido e produto incorreto agora produz diagnóstico distinto antes da abertura da base. No Ubuntu via WSL faltavam o instalador de pacotes do ambiente virtual, Node e bibliotecas do navegador. As dependências foram isoladas em uma pasta temporária. O teste antes ignorado por ausência de Node e o navegador antes impedido de iniciar passaram na repetição.

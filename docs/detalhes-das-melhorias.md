@@ -1126,7 +1126,7 @@ Validação da entrega em 31/12/2026 com 188 testes selecionados da CLI e 48 da 
 
 ## MEL-46 · Compor o comando e concluir a migração funcional para a Web
 
-**P0 · Proposta de 31/12/2026.** Antes da MEL-43 e da MEL-44, permitir que o operador entenda e decida o que executar. A [auditoria dos 38 requisitos](auditoria-desktop-web.md) identifica as obrigações de cada tarefa. A [MEL-34](#mel-34) cobre a prévia e a [MEL-45](#mel-45) registra resultados. A recomendação deve aparecer antes da confirmação e funcionar sem consultar um modelo.
+**P0 · Entrega parcial em 31/12/2026.** Antes da MEL-43 e da MEL-44, permitir que o operador entenda e decida o que executar. A [auditoria dos 38 requisitos](auditoria-desktop-web.md) identifica as obrigações de cada tarefa. A [MEL-34](#mel-34) cobre a prévia e a [MEL-45](#mel-45) registra resultados. A recomendação deve aparecer antes da confirmação e funcionar sem consultar um modelo.
 
 | Ordem proposta | Dependências | Resultado e critério de aceite |
 | --- | --- | --- |
@@ -1159,3 +1159,7 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 **MEL-46.7a.** Implementada após 46.6. Oito testes da CLI e 22 Web passaram. Os dois testes novos passaram novamente após validar integridade e restringir a criação da cópia. A confirmação enumera categorias e o perfil avisa sobre arquivos sensíveis. Políticas de retenção seguem na 7b.
 
 **MEL-46.7b.** Implementada após 7a. A CLI v1 de retenção cobre revisão, aplicação e recusa de revisão antiga. A suíte de 24 verificações Web teve 23 aprovações imediatas e uma simulação corrigida e revalidada. O histórico preserva execuções ativas e desativa exclusão por padrão para proteger bases prévias.
+
+**MEL-46.8 · Validação local implementada.** A identificação da CLI verifica produto, versão, contrato e suporte a inicialização antes de abrir a base. Os testes distinguiram ausência, falha de execução e resposta incompatível. No Windows passaram 24 testes de CLI, 60 da Web e o teste adicional de idioma. No Ubuntu via WSL passaram 24 testes de CLI e 40 da Web, incluindo navegador em dois idiomas, parada e retomada. O [aceite remoto T017](../specs/004-evoharness-web/tasks.md) permanece pendente, conforme a escolha do operador de validar localmente.
+
+**MEL-46.9 · Condicional.** Nenhuma opção de pausa ou calibração aparece no parser de `run` em `1.42.0`. A sugestão editável de extensão não altera o tempo automaticamente. Retomar cada parte quando a CLI anunciar o recurso correspondente.

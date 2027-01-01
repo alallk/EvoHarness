@@ -202,3 +202,26 @@ def test_direct_start_options(app, tmp_path, monkeypatch, args, address):
     monkeypatch.setattr(sys, "argv", ["apps.web", "--home", str(tmp_path), *args])
     cli.main()
     assert server.call_args.args[0] == address
+
+
+def test_cli_diagnostic(monkeypatch):
+    import subprocess
+    from apps.web.server import detect_cli
+    from types import SimpleNamespace
+
+    def missing(*args, **kwargs):
+        raise FileNotFoundError()
+
+    def failure(*args, **kwargs):
+        raise subprocess.TimeoutExpired("cli", 15)
+
+    monkeypatch.setattr(subprocess, "run", missing)
+    with pytest.raises(ValueError, match="não encontrada"):
+        detect_cli()
+    monkeypatch.setattr(subprocess, "run", failure)
+    with pytest.raises(ValueError, match="respondeu"):
+        detect_cli()
+    for data in ("invalid", "[]", '{"contract_version":1,"product":"other","version":"1.0.0"}'):
+        monkeypatch.setattr(subprocess, "run", lambda *args, **kwargs: SimpleNamespace(stdout=data))
+        with pytest.raises(ValueError, match="incompatível"):
+            detect_cli()
