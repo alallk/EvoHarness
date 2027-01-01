@@ -568,17 +568,46 @@ async function openTimeline(run){
   });
   controls.append(filter,result,expand,btn(t("Ir ao fim","Go to end"),()=>list.lastElementChild?.scrollIntoView()),
     btn(t("Atualizar","Refresh"),()=>loadPage()),btn(t("Detalhes e comparação","Details and comparison"),()=>openJournal(run)));
+  const replay=el("div",undefined,"timeline-controls"),position=el("output"),slider=el("input");
+  let point=null;
+  const index=()=>point??events.length;
+  slider.type="range";slider.min="0";slider.setAttribute("aria-label",t("Posição no histórico","History position"));
+  function pause(){
+    clearInterval(view.play);view.play=null;play.textContent=t("Reproduzir","Play");
+  }
+  function seek(n){
+    pause();point=Math.min(events.length,Math.max(0,n));render();
+  }
+  const play=btn(t("Reproduzir","Play"),()=>{
+    if(view.play)return pause();
+    if(index()===events.length)point=0;
+    render();play.textContent=t("Pausar","Pause");
+    view.play=setInterval(()=>{
+      if(!active())return pause();
+      point=Math.min(index()+1,events.length);
+      if(point>=events.length)pause();
+      render();
+    },600);
+  });
+  slider.oninput=()=>seek(Number(slider.value));
+  replay.append(slider,position,btn(t("Evento anterior","Previous event"),()=>seek(index()-1)),play,
+    btn(t("Avançar","Step forward"),()=>seek(index()+1)),
+    btn(t("Próxima falha","Next failure"),()=>{
+      const n=events.findIndex((e,i)=>i>=index()&&eventFailed(e));
+      if(n>=0)seek(n+1);else message(t("Nenhuma falha posterior.","No later failure."));
+    }),
+    btn(t("Voltar ao presente","Return to latest"),()=>{pause();point=null;render()}));
   const usage=el("p",undefined,"usage");
   const stages=el("details"),breakdown=el("div");
   stages.append(el("summary",t("Consumo por etapa","Usage by phase")),breakdown);
-  box.append(controls,notice,usage,stages,list);
+  box.append(controls,replay,notice,usage,stages,list);
   $("content").replaceChildren(box);
   const time=at=>at?new Date(at).toLocaleTimeString():"—";
   function card(row){
     const d=el("details"),summary=el("summary");
     d.open=all||opened.has(row.id);
     d.ontoggle=()=>{if(d.isConnected&&!all)d.open?opened.add(row.id):opened.delete(row.id)};
-    const label=row.status==="incomplete"?(run.ended?t("Sem resultado","Incomplete"):t("Em andamento","In progress")):row.status;
+    const label=row.status==="incomplete"?(run.ended&&point===null?t("Sem resultado","Incomplete"):t("Em andamento","In progress")):row.status;
     summary.append(el("strong",[time(row.at),row.task,phaseName(row.phase)||row.phase,"#"+row.attempt,label].filter(Boolean).join(" · ")),
       el("code",row.command));
     d.append(summary);
@@ -601,7 +630,15 @@ async function openTimeline(run){
     return d;
   }
   function render(){
-    const rows=timelineRows(events);
+    replay.hidden=!events.length;
+    slider.max=String(events.length);slider.value=String(index());
+    position.textContent=index()+" / "+events.length;
+    const rows=timelineRows(events.slice(0,index()));
+    if(point!=null){
+      const selected=task.value;
+      task.replaceChildren(new Option(t("Todas","All"),""));
+      if(selected&&rows.some(row=>row.task===selected))task.add(new Option(selected,selected,true,true));
+    }
     const measured=rows.filter(row=>!task.value||row.task===task.value);
     usage.textContent=usageText(timelineMetrics(measured));
     const phases=new Map();
@@ -648,7 +685,7 @@ async function openTimeline(run){
         cursor=page.cursor;
       }while(page.more);
       if(gap==="expired"||gap==="unavailable"){
-        events.length=0;cursor=0;opened.clear();
+        pause();point=null;events.length=0;cursor=0;opened.clear();
       }
       if(start!==cursor||gap||!start||view.offline)render();
       view.offline=false;
@@ -670,6 +707,7 @@ let journal;
 const journalTitle=()=>t("Comandos e resultados","Commands and results");
 function clearJournal(){
   clearInterval(journal?.timer);
+  clearInterval(journal?.play);
   if(journal && journal.box.isConnected)$("content").replaceChildren();
   journal=null;
 }

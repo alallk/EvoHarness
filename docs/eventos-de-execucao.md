@@ -106,6 +106,8 @@ Distinguir espera, validação e trabalho do agente ajuda a localizar desperdíc
 
 ## MEL-60 · P1 · Reproduzir visualmente uma execução histórica
 
+**Implementada em `1.60.0`.** Reproduz os eventos disponíveis sem iniciar comandos. O controle de posição reconstrói apenas o trecho selecionado e permite avançar, pausar ou saltar à próxima falha. Passaram 21 testes da CLI e seis da Web, incluindo retorno à saída parcial sem revelar o resultado final.
+
 Investigar uma regressão exige reconstruir o que já era conhecido no momento da decisão.
 
 | Etapa | Depende de | Resultado e critério de aceite |

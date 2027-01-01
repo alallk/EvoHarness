@@ -446,3 +446,21 @@ def test_timeline_metrics(dashboard):
     assert values["tokens"]==values["cost"]==0 and values["stalled"]==1
     assert values["total"]==10 and values["remaining"]==7
     assert page.evaluate("timelineMetrics([]).tokens") is None
+
+
+def test_timeline_replay_hides_future(dashboard):
+    page,_=dashboard
+    events=[dict(id="A",sequence=1,event="start",kind="validation",task="T1",command="validate",attempt=1),
+            dict(id="A",sequence=2,event="output",stream="stdout",text="first fragment"),
+            dict(id="A",sequence=3,event="end",status="error",exit=1,stdout="final output")]
+    page.route("**/v1/commands",lambda r:r.fulfill(json=dict(events=events,cursor=3,entries=[])))
+    page.get_by_text("Comandos e resultados",exact=True).first.click()
+    page.get_by_text("Linha do tempo",exact=True).click()
+    page.get_by_text("Evento anterior",exact=True).click(timeout=2500)
+    assert "first fragment" in page.locator(".timeline").text_content()
+    assert "final output" not in page.locator(".timeline").text_content()
+    page.get_by_text("Próxima falha",exact=True).click()
+    assert "final output" in page.locator(".timeline").text_content()
+    page.get_by_text("Evento anterior",exact=True).click()
+    page.get_by_text("Reproduzir",exact=True).click()
+    page.locator(".timeline pre").filter(has_text="final output").wait_for(state="attached",timeout=4000)
