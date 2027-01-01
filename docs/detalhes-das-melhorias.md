@@ -25,7 +25,7 @@ Cada adaptador declara as capacidades disponíveis para descobrir o comando nati
 
 ## MEL-20 · Configuração guiada de perfis por etapa
 
-A [MEL-30](#mel-30) limita ferramentas dos perfis gerenciados. A [MEL-29](#mel-29) usa o mesmo contrato de configuração para idiomas.
+A [MEL-30](#mel-30) limita ferramentas dos perfis gerenciados. A [MEL-63](#mel-63) propõe selecionar skills nesses perfis. A [MEL-29](#mel-29) usa o mesmo contrato de configuração para idiomas.
 
 **Dependências e referências.** CLI 0.22.1 e assistente do Desktop. [Guia](fluxo-de-execucao.md#perfis-por-etapa).
 
@@ -1169,3 +1169,28 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 **MEL-43.2 · Implementada. MEL-43.3 · Parcial.** A CLI impede outra chamada após consumir o orçamento. A Web permite revisar a opção e acompanha o saldo estimado. Ainda falta demonstrar retomada de todas as fases após uma pausa por orçamento.
 
 **MEL-43.3 · Parcial.** O caso de implementação isolada por critério com falha de aceite agora cobre retomada com nova janela, preservação dos testes e repetição de `--resume` após conclusão. As demais fases ainda exigem validação específica.
+
+<a id="mel-63"></a>
+
+## MEL-63 · Skills por etapa e orçamento de contexto (proposta P1)
+
+O usuário poderá escolher quais instruções reutilizáveis (skills) oferecer ao agente durante planejamento, criação de testes, implementação e diagnóstico. A seleção por etapa busca reduzir o consumo de contexto e evitar instruções conflitantes. Uma skill instalada pode estar indisponível para o perfil. A presença no catálogo ou no prompt não comprova que o agente a carregou.
+
+Entregar após os perfis da [MEL-20](#mel-20) e as restrições da [MEL-30](#mel-30). Preservar os comandos e o comportamento de projetos sem configuração explícita. O núcleo descreve a política. Cada adaptador informa suas capacidades e limitações, sem ampliar permissões após uma recusa.
+
+| Modo proposto | Efeito solicitado |
+| --- | --- |
+| `disabled` | Solicitar a desativação de skills e informar se o adaptador consegue garanti-la. |
+| `inherit` | Usar a configuração do agente e indicar o que ele permite observar. |
+| `explicit` | Restringir a seleção à lista aprovada para a etapa. Avisar se o agente puder incluir outras skills. |
+| `automatic` | Selecionar entre skills previamente autorizadas por regras de tarefa e etapa, explicar a escolha e respeitar o orçamento. |
+
+| Etapa | Depende de | Resultado esperado e critério de aceite |
+| --- | --- | --- |
+| MEL-63.1 | MEL-20 e MEL-30 | Definir contrato versionado de descoberta e controle por adaptador. Testar um agente com suporte e outro sem suporte. Distinguir recurso indisponível, bloqueado e desconhecido. |
+| MEL-63.2 | MEL-63.1 | Orientar a configuração na CLI sem LLM. Mostrar origem, versão disponível, valor atual, recomendação e consequências. Validar revisão, retorno, cancelamento, diferenças sem segredos e aplicação não interativa sem perder personalizações. |
+| MEL-63.3 | MEL-63.2 | Montar um prompt novo por fase. Testar os quatro modos, ausência de skill, recusa e limite de tokens. Explicar exclusões e sinalizar estimativas ou consumo desconhecido. Verificar que instruções de implementação não passam para a criação de testes. |
+| MEL-63.4 | MEL-63.3 | Registrar por chamada as skills disponíveis, selecionadas e confirmadas pelo adaptador, com motivo e consumo quando observável. Sem confirmação, mostrar carregamento desconhecido. Testar a omissão de segredos e do conteúdo integral das skills. |
+| MEL-63.5 | MEL-63.4 | Reutilizar o contrato na Web para habilitar ou desabilitar skills por etapa e consultar o histórico autorizado. Validar paridade com a CLI, acesso revogado e uso no celular. |
+
+Ao avaliar os projetos listados em `docs/projeto-para-avaliar.md`, identificar quais instruções podem ser reutilizadas como skills e quais recursos exigem ferramentas externas. A inclusão na lista não autoriza instalação nem carregamento.
