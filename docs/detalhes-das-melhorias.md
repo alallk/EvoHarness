@@ -1167,3 +1167,5 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 **MEL-43.1 · Simulação disponível.** O [simulador](diario-de-comandos.md) compara limite ativo com históricos de sucesso e interrupção. A medição usa tempo registrado do agente e das validações. Não definir limite padrão antes da calibração.
 
 **MEL-43.2 · Implementada. MEL-43.3 · Parcial.** A CLI impede outra chamada após consumir o orçamento. A Web permite revisar a opção e acompanha o saldo estimado. Ainda falta demonstrar retomada de todas as fases após uma pausa por orçamento.
+
+**MEL-43.3 · Parcial.** O caso de implementação isolada por critério com falha de aceite agora cobre retomada com nova janela, preservação dos testes e repetição de `--resume` após conclusão. As demais fases ainda exigem validação específica.

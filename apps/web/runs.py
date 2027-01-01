@@ -131,7 +131,10 @@ def evidence(root, started, ended=None):
         }
         if budget := number(data.get("config", {}).get("active_limit_sec")):
             from core.recovery_policy import active_seconds
-            spent = round(sum(active_seconds(record) for record in records), 2)
+            start = data.get("budget_start", 0)
+            if type(start) is not int or not 0 <= start <= len(records):
+                start = 0
+            spent = round(sum(active_seconds(record) for record in records[start:]), 2)
             activity.update(budget=budget, spent=spent, remaining=max(0, round(budget-spent, 2)),
                             paused=data.get("reason") == "ACTIVE_LIMIT")
         latest = (task, phase, number(data.get("attempt_number")) or len(records))

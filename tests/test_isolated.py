@@ -1514,7 +1514,7 @@ def test_guided_criterion_repairs_project_regression_before_next_criterion(tmp_p
     assert (tmp_path / "second.txt").read_text(encoding="utf-8") == "done"
 
 
-@pytest.mark.parametrize("outcome", ["publish", "next_pending", "changed_tree"])
+@pytest.mark.parametrize("outcome", ["publish", "next_pending", "changed_tree", "budget"])
 def test_resume_guided_implementation_after_original_checkout_changed(tmp_path, outcome):
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
@@ -1556,23 +1556,33 @@ def test_resume_guided_implementation_after_original_checkout_changed(tmp_path, 
         "hipotese_ou_duvida=None)))\n",
         encoding="utf-8",
     )
+    if outcome == "budget":
+        script = tmp_path / ".agent.py"
+        script.write_text(script.read_text().replace("path.write_text('preserved')",
+                          "path.write_text('preserved'); import time; time.sleep(2)"))
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
     assert main([
         "run", "--repo", str(tmp_path), "--no-decompose", "--speckit", "tasks.md", "--isolated", "--non-interactive",
+        *(["--active-limit", "2"] if outcome == "budget" else []),
         "--max-retries", "2", "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"',
     ]) == 1
     journal, = (tmp_path / ".harness/state").glob("*.json")
     before = json.loads(journal.read_text(encoding="utf-8"))
-    assert before["result"]["diagnosis"] == "ORIGINAL_CHECKOUT_CHANGED"
-    assert [item["phase"] for item in before["attempts"]] == ["test_first", "implementation", "implementation"]
     tree = Path(before["worktree"])
-    (tmp_path / "outside.txt").unlink()
+    if outcome == "budget":
+        assert before["result"]["diagnosis"] == "ACTIVE_LIMIT"
+        assert [a["phase"] for a in before["attempts"]] == ["test_first","implementation"]
+        (tmp_path / ".harness/checkout-interrupted").touch()
+    else:
+        assert before["result"]["diagnosis"] == "ORIGINAL_CHECKOUT_CHANGED"
+        assert [item["phase"] for item in before["attempts"]] == ["test_first", "implementation", "implementation"]
+        (tmp_path / "outside.txt").unlink()
     if outcome == "changed_tree":
         (tree / "first").write_text("changed")
 
-    assert main(["run", "--repo", str(tmp_path), "--resume", journal.stem, "--continue-implementation"]) == (
-        0 if outcome == "publish" else 1
+    assert main(["run", "--repo", str(tmp_path), "--resume", journal.stem, *([] if outcome == "budget" else ["--continue-implementation"])]) == (
+        0 if outcome in ("publish", "budget") else 1
     )
     after = json.loads(journal.read_text(encoding="utf-8"))
     if outcome == "changed_tree":
@@ -1593,6 +1603,13 @@ def test_resume_guided_implementation_after_original_checkout_changed(tmp_path, 
         assert (tmp_path / "first").read_text() == "preserved"
         assert (tmp_path / "second").read_text() == "completed"
         assert (tmp_path / "tasks.md").read_text(encoding="utf-8") == tasks.replace("[ ]", "[x]")
+
+    if outcome == "budget":
+        assert after["budget_start"] == 2
+        assert sum(a["phase"] == "test_first" for a in after["attempts"]) == 1
+        head = _git(tmp_path, "rev-parse", "HEAD")
+        assert main(["run", "--repo", str(tmp_path), "--resume", journal.stem]) == 0
+        assert _git(tmp_path, "rev-parse", "HEAD") == head
 
 
 def test_envelope_extracted_from_agent_transcript():

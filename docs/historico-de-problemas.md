@@ -630,3 +630,7 @@ Estado aberto. Reproduzir com uma tarefa mínima independente, revisar o teste p
 ## 2027-01-01 · Diagnóstico sem executável (MEL-53)
 
 Durante a validação da MEL-53, `test_speckit_blocks_when_one_criterion_has_no_evidence` revelou que o bloqueio antecipado descartava a evidência da validação inicial ao tentar diagnosticar um critério inconclusivo. Causa confirmada na captura da exceção. O bloqueio agora preserva os critérios e registra a tentativa de diagnóstico com `agent_called=false`.
+
+## 2027-01-01 · Retomada após pausa de orçamento (MEL-43.3)
+
+O teste `test_resume_guided_implementation_after_original_checkout_changed[budget]` registrou retorno à criação de testes e `AGENT_FORMAT_ERROR` após a pausa. A retomada genérica ignorava a implementação com falha de aceite. Em `test_paused_activity`, a Web somava o histórico inteiro e mostrava zero em vez de oito segundos restantes. Corrigidos o encaminhamento da implementação guiada e o início da contagem no diário.

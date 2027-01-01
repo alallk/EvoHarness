@@ -603,7 +603,13 @@ def resume_execution(
     state = json.loads(journal.read_text(encoding="utf-8"))
     if state["schema_version"] != 1:
         raise ValueError(tr("Versão do registro de execução incompatível.", "Incompatible execution record version."))
-    if continue_implementation:
+    budget_resume = (
+        state["transition"] == "partial" and state.get("reason") == "ACTIVE_LIMIT"
+        and state.get("phase") == "implementation" and state.get("attempts")
+        and state["attempts"][-1].get("stage_failed") in {"acceptance", "verify_suite"}
+        and state.get("task", {}).get("auto_acceptance")
+    )
+    if continue_implementation or budget_resume:
         if state["transition"] not in {"blocked", "partial", "interrupted"} or state.get("phase") != "implementation":
             raise ValueError("O registro não contém uma implementação por critério que possa continuar.")
         return _resume_partial(
@@ -773,7 +779,7 @@ def _resume_partial(
             for attempt in state["attempts"]
         ]
         options["implementation_history"] = history
-        state = {**state, "validation_pending": False}
+        state = {**state, "validation_pending": False, "budget_start": len(history), "reason": ""}
     if Verifier(worktree).snapshot_tree() != checkpoint:
         raise ValueError("Os arquivos da tarefa divergiram do checkpoint registrado.")
     loop = IsolatedLoop(

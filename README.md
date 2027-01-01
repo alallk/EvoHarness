@@ -592,3 +592,5 @@ Use `evoharness commands --simulate ID` para [simular a recuperação em um hist
 Use `run --active-limit SEGUNDOS` em execuções novas para [limitar o trabalho acumulado por tarefa](docs/compositor.md).
 
 Antes de chamar o agente local, o EvoHarness verifica se encontra os executáveis simples configurados. Se aparecer `ENVIRONMENT_UNAVAILABLE`, revise o caminho do programa e o `PATH` do processo. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).
+
+Depois de uma pausa por `ACTIVE_LIMIT` durante a implementação isolada por critério, [revise a candidata antes de retomar](docs/compositor.md). A retomada pode chamar o agente novamente.

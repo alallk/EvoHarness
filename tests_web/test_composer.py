@@ -87,3 +87,8 @@ def test_paused_activity(tmp_path):
     (folder/"a.json").write_text(json.dumps(data))
     info = json.loads(evidence(tmp_path,0)[1])["activity"]
     assert info["remaining"] == 0 and info["paused"] and info["spent"] == 11
+    data.update(budget_start=1, reason="", transition="validating")
+    data["attempts"].append(dict(agent_duration_sec=2))
+    (folder/"a.json").write_text(json.dumps(data))
+    info = json.loads(evidence(tmp_path,0)[1])["activity"]
+    assert info["remaining"] == 8 and not info["paused"] and info["spent"] == 2
