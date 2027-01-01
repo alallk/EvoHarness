@@ -381,3 +381,31 @@ def test_timeline_mobile(dashboard):
     page.locator(".timeline pre").filter(has_text="broken").first.wait_for(timeout=4000)
     assert "check public API" in page.inner_text(".timeline")
     assert page.evaluate("document.querySelector('#content').scrollWidth <= document.querySelector('#content').clientWidth")
+
+
+def test_timeline_reconnect(dashboard):
+    page, run = dashboard
+    run["ended"] = None
+    page.evaluate("refresh()")
+    after = []
+    def serve(route):
+        body = route.request.post_data_json
+        if "after" not in body:
+            return route.fulfill(json=dict(entries=[]))
+        after.append(body["after"])
+        if len(after)==2:
+            return route.abort()
+        if len(after)==1:
+            return route.fulfill(json=dict(events=[dict(event="start",sequence=1,kind="agent",
+                task="A",phase="planning",attempt=1,command="once",id="x")], cursor=1,more=True))
+        if len(after)==3:
+            return route.fulfill(json=dict(events=[dict(event="end",sequence=2,status="ok",
+                stdout="reconnected",id="x")],cursor=2))
+        route.fulfill(status=404,json={})
+    page.route("**/v1/commands", serve)
+    page.get_by_text("Comandos e resultados",exact=True).first.click()
+    page.get_by_text("Linha do tempo",exact=True).click()
+    page.locator(".timeline pre").filter(has_text="reconnected").wait_for(state="attached",timeout=6000)
+    assert after[:3] == [0,1,1] and page.locator(".timeline summary").count()==1
+    page.locator("#modal").wait_for(state="hidden",timeout=6000)
+    assert not page.locator(".timeline").count()

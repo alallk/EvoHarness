@@ -207,3 +207,18 @@ def test_timeline_pages_keep_streams_separate_and_redact_fragments(tmp_path):
     assert events[1]["stream"] == "stdout" and events[2]["stream"] == "stderr"
     assert "secret731" not in log.path(tmp_path, run).read_text()
     assert len(log.read(tmp_path,run)) == 1
+
+
+def test_timeline_reopens_after_disconnect_and_detects_loss(tmp_path):
+    with log.session(tmp_path) as run:
+        key = log.begin("agent", "tool", tmp_path)
+        first = log.timeline(tmp_path, run)
+        log.finish(key,0,"done")
+    later = log.timeline(tmp_path,run,first["cursor"])
+    assert later["events"] == log.timeline(tmp_path,run)["events"][1:]
+    assert log.timeline(tmp_path,run,later["cursor"])["events"] == []
+    file = log.path(tmp_path,run)
+    file.write_text("")
+    assert log.timeline(tmp_path,run,2)["gap"] == "expired"
+    file.unlink()
+    assert log.timeline(tmp_path,run,2)["gap"] == "unavailable"

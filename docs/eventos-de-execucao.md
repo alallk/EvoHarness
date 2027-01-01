@@ -31,6 +31,8 @@ Uma falha pode envolver vários comandos e decisões. O usuário precisa seguir 
 
 ## MEL-56 · P0 · Recuperar eventos após desconexão
 
+**Implementada em `1.55.0`.** Retoma a leitura pelo último evento recebido. A linha do tempo tenta novamente após queda de rede, sinaliza dados expirados e fecha quando o acesso é negado. Passaram 14 testes do diário e dois de navegador, incluindo falha entre páginas, retorno sem repetição e remoção após resposta 404.
+
 Ao voltar ao celular após uma queda da VPN, o usuário precisa recuperar o acompanhamento sem reiniciar a tarefa.
 
 | Etapa | Depende de | Resultado e critério de aceite |

@@ -492,7 +492,7 @@ function timelineRows(events){
 const eventFailed=row=>["error","rejected","timeout","blocked","cancelled"].includes(row.status);
 async function openTimeline(run){
   const box=el("section",undefined,"timeline"),list=el("div"),notice=el("small");
-  const view=journal={id:run.id,project:run.project,box};
+  const view=journal={id:run.id,project:run.project,box,timeline:true};
   const active=()=>journal===view&&box.isConnected&&$("modal").open;
   const events=[],opened=new Set();
   let cursor=0,all=false,gap="",busy=false;
@@ -535,8 +535,9 @@ async function openTimeline(run){
     list.replaceChildren(...visible.map(card));
   }
   task.onchange=status.onchange=render;
-  if(!run.ended){
-    view.timer=setInterval(()=>active()?act(loadPage):clearInterval(view.timer),2500);
+  function retry(){
+    clearTimeout(view.timer);
+    view.timer=setTimeout(()=>{if(active())act(loadPage)},2500);
   }
   async function loadPage(){
     if(!active()||busy)return;
@@ -551,8 +552,18 @@ async function openTimeline(run){
         events.push(...page.events);
         cursor=page.cursor;
       }while(page.more);
-      if(start!==cursor||gap||!start)render();
+      if(gap==="expired"||gap==="unavailable"){
+        events.length=0;cursor=0;opened.clear();
+      }
+      if(start!==cursor||gap||!start||view.offline)render();
+      view.offline=false;
+      if(!run.ended)retry();
     }catch(error){
+      if(active()&&error instanceof TypeError){
+        view.offline=true;
+        notice.textContent=t("Sem conexão. Reconectando…","Offline. Reconnecting…");
+        retry();return;
+      }
       if(active()){$("modal").close();clearJournal()}
       throw error;
     }finally{busy=false}
@@ -779,7 +790,7 @@ function showRuns(p){
   return [current,history];
 }
 function render(){
-  if(journal && (!connected || !data.runs.some(r=>r.id===journal.id && r.project===journal.project))){
+  if(journal && ((!connected&&!journal.timeline) || !data.runs.some(r=>r.id===journal.id && r.project===journal.project))){
     $("modal").close();
     clearJournal();
   }
@@ -879,10 +890,11 @@ async function refresh(){
       }
     }
     latest.time=new Date().toLocaleTimeString();
+    if(data&&data.user!==latest.user){$("modal").close();clearJournal()}
     connected=true;data=latest;signed(true);render();
   }catch(e){
     if(turn!==generation)return;
-    connected=false;$("modal").close();
+    connected=false;if(!journal?.timeline||!(e instanceof TypeError))$("modal").close();
     if(data)render();else signed(false);
   }
   if(turn===generation&&data)tick=setTimeout(refresh,4000);

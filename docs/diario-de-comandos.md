@@ -81,3 +81,5 @@ Distinguir comando em andamento, comando sem saída e registro sem resultado. Ex
 ## Consultar a sequência capturada
 
 Na raiz do projeto, execute `evoharness commands` e use um dos identificadores em `evoharness commands --run ID --events`. O JSON de versão 1 informa a ordem em `sequence`, o identificador em `event_id` e a origem em `parent`. Para diários antigos, `legacy` indica sequência reconstruída pela posição. O campo `gap` informa indisponibilidade, limite ou inconsistência.
+
+A linha do tempo tenta se reconectar a cada 2,5 segundos quando a rede falha. A consulta usa a última sequência recebida e não inicia nem retoma a tarefa. Se o histórico desaparecer, a Web limpa os dados e sinaliza a lacuna.
