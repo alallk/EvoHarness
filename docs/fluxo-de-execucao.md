@@ -1171,3 +1171,5 @@ Na mesma etapa, repetir a abordagem declarada com a mesma árvore e a mesma falh
 Antes de chamar o agente, o adaptador local procura o executável dos comandos simples de agente e validação. Se faltar um programa, o EvoHarness preserva a evidência disponível, registra `ENVIRONMENT_UNAVAILABLE` e bloqueia a chamada. Corrija o caminho ou disponibilize o programa e execute a tarefa novamente. O EvoHarness não instala dependências. O ambiente de execução resolve comandos compostos, expansões e comandos em sandbox. Encontrar o programa não garante que ele funcione.
 
 No Node, o EvoHarness também reconhece um cenário `test` ou `it` de uma linha com função de seta e uma única asserção nativa no corpo. A identificação do cenário e a verificação dos operandos continuam obrigatórias quando aplicáveis.
+
+Na retomada, um registro com versão incompatível é recusado. Para uma interrupção, confira a etapa e a árvore indicada antes de repetir a execução. Consulte a [matriz de recuperação](eventos-de-execucao.md#mel-58).

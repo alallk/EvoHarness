@@ -44,12 +44,24 @@ Ao voltar ao celular após uma queda da VPN, o usuário precisa recuperar o acom
 
 ## MEL-58 · P0 · Validar recuperação e compatibilidade entre versões
 
+**Implementada em `1.56.0`.** Valida registros de retomada e preserva o escopo do critério. Matriz testada com registros de versão 1, recusas de versão, publicação e orçamento. Passaram 73 cenários na primeira rodada. A falha de contexto guiado foi corrigida e os 12 testes de contexto e unidades planejadas passaram.
+
 Uma atualização ou interrupção pode deixar uma candidata em andamento. O usuário precisa saber se é seguro continuar.
 
 | Etapa | Depende de | Resultado e critério de aceite |
 | --- | --- | --- |
 | MEL-58.1 | MEL-55 | Interromper planejamento, criação de testes, implementação, validação e publicação em tarefas controladas. Conferir árvore, evidências e próxima ação em cada fase. Repetir a retomada sem duplicar commits ou apagar alterações locais. |
 | MEL-58.2 | MEL-58.1 | Testar registros de versões anteriores e incompatíveis, pausa por orçamento da MEL-43 e falha ambiental. Documentar versão, cenário e resultado. Bloquear com orientação quando a retomada for insegura e preservar o original. |
+
+### Matriz de recuperação em 1.56.0
+
+| Interrupção simulada | Verificação e ação |
+| --- | --- |
+| Planejamento, criação de testes, implementação ou revalidação | `test_interrupted_phase_keeps_evidence_and_guides_review` lê o estado interrompido de cada fase sem editar a árvore ou a lista de tarefas. Revisar antes de iniciar nova rodada. |
+| Publicação | `test_resume_before_fast_forward` recupera a integração e confere o mesmo commit. |
+| Pausa de implementação por orçamento | `test_resume_guided_implementation_after_original_checkout_changed[budget]` preserva o teste e confere publicação única. |
+| Serviço indisponível | `test_resume_runs_checks_only_until_service_recovers` repete apenas a validação até o retorno do serviço. |
+| Versão do diário | O estado concluído em formato 1 permite repetir a leitura. Versão 2 desconhecida, versão ausente e cabeçalhos incompatíveis são recusados sem regravação. |
 
 <a id="mel-62"></a>
 

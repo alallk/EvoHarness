@@ -601,7 +601,10 @@ def resume_execution(
     if journal.resolve() != journal:
         raise ValueError(tr("O registro deve estar dentro de .harness/state.", "The execution record must be inside .harness/state."))
     state = json.loads(journal.read_text(encoding="utf-8"))
-    if state["schema_version"] != 1:
+    if (not isinstance(state, dict) or type(state.get("schema_version")) is not int
+            or state["schema_version"] != 1 or not isinstance(state.get("transition"), str)
+            or (state["transition"] == "partial" and
+                any(not isinstance(state.get(key), dict) for key in ("config", "task")))):
         raise ValueError(tr("Versão do registro de execução incompatível.", "Incompatible execution record version."))
     budget_resume = (
         state["transition"] == "partial" and state.get("reason") == "ACTIVE_LIMIT"
@@ -617,6 +620,12 @@ def resume_execution(
         )
     if state["transition"] == "completed":
         return 0
+    if state["transition"] == "interrupted":
+        phase = state.get("phase", "?")
+        raise ValueError(tr(
+            f"A execução parou em {phase}. Confira a árvore preservada e o último teste no diário {journal} antes de iniciar outra rodada.",
+            f"Run stopped in {phase}. Inspect the preserved tree and last test in {journal} before starting another round.",
+        ))
     if state["transition"] == "partial":
         return _resume_partial(repo, execution_id, state, validation_timeout=validation_timeout)
     if state["transition"] == "restoring_step":

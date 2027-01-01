@@ -642,3 +642,7 @@ O teste `test_resume_guided_implementation_after_original_checkout_changed[budge
 ## 01/01/2027 · Asserção na linha de abertura do teste Node
 
 Durante a validação da CT01, o Node executou a asserção escrita logo após a abertura do cenário na mesma linha. O reconhecedor em `adapters/node_runner.py` procura a asserção no início de uma linha e classificou a evidência como inconclusiva. O caso de integração passou com a asserção em linha própria. Corrigido em `1.52.4` para o cenário compacto com uma asserção. O caso `test_qa_repairs_source_only_before_implementation[True]` falhou antes e passou depois, mantendo a comparação de operandos.
+
+## 01/01/2027 · Matriz de retomada e isolamento de critérios
+
+A validação da MEL-58 encontrou duas causas confirmadas. Em `test_incompatible_journal_is_read_only`, a CLI podia interpretar `true` como versão 1 ou falhar ao acessar um campo ausente. A leitura agora rejeita cabeçalhos incompatíveis antes de publicar. Em `test_planned_units_preserve_source_and_require_all_acceptances[resume]`, o QA de alfa recebeu a instrução de beta pelo trecho integral da tarefa adicionado pela CT01. O agente encerrou sem envelope. O contexto guiado agora usa o recorte próprio da etapa e preserva a origem no diário.

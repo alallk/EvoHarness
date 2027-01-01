@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [41 estão implementadas](#implementadas), [10 estão parciais](#parciais), [11 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [42 estão implementadas](#implementadas), [10 estão parciais](#parciais), [10 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-58"></a>[`MEL-58`](eventos-de-execucao.md#mel-58) | **Implementada** | P0 · Validar recuperação e compatibilidade entre versões | Versão `1.56.0`. [Entrega e testes](eventos-de-execucao.md#mel-58). | — |
 | <a id="mel-56"></a>[`MEL-56`](eventos-de-execucao.md#mel-56) | **Implementada** | P0 · Recuperar eventos após desconexão | Versão `1.55.0`. [Entrega e testes](eventos-de-execucao.md#mel-56). | — |
 | <a id="mel-54"></a>[`MEL-54`](diario-de-comandos.md#mel-54) | **Implementada** | P0 · Acompanhar todos os comandos e suas saídas em uma linha do tempo na Web | Versão `1.54.0`. [Entrega e testes](diario-de-comandos.md#mel-54). | — |
 | <a id="mel-55"></a>[`MEL-55`](eventos-de-execucao.md#mel-55) | **Implementada** | P0 · Unificar o contrato de eventos de execução | Versão `1.53.0`. [Entrega e testes](eventos-de-execucao.md#mel-55). | — |
@@ -74,7 +75,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-58"></a>[`MEL-58`](eventos-de-execucao.md#mel-58) | **Proposta** | P0 · Validar recuperação e compatibilidade entre versões | A CLI retoma execuções isoladas elegíveis. | Manter uma matriz de interrupções e versões. |
 | <a id="mel-62"></a>[`MEL-62`](eventos-de-execucao.md#mel-62) | **Proposta** | P0 · Garantir paridade operacional entre CLI e Web | O compositor reutiliza opções da CLI. | Verificar equivalência dos dados e ações permitidas. |
 | <a id="mel-57"></a>[`MEL-57`](eventos-de-execucao.md#mel-57) | **Proposta** | P1 · Agrupar operações repetidas na linha do tempo | O diário identifica operações individuais. | Resumir repetições sem perder detalhes. |
 | <a id="mel-59"></a>[`MEL-59`](eventos-de-execucao.md#mel-59) | **Proposta** | P1 · Exibir consumo e desempenho por etapa | A MEL-43 mostra o saldo de tempo ativo. | Detalhar tempo, chamadas e consumo informado pelo agente. |

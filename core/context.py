@@ -334,7 +334,7 @@ class ContextBuilder:
                 "from a list of operations. For state restoration, save, advance, restore, then repeat the same "
                 "operation and compare the observed results. Check each explicit constraint separately."
             )
-            sources = [(task.id, task.origin), *((c.id, c.origin) for c in task.criteria)]
+            sources = [] if guided_step else [(task.id, task.origin), *((c.id, c.origin) for c in task.criteria)]
             excerpts = [
                 f"[{key}] " + redact(ref.excerpt)[:400] for key, ref in sources
                 if ref and ref.excerpt.strip() and ref.excerpt.strip() != task.objective.strip()

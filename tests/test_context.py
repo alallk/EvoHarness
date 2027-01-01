@@ -126,3 +126,11 @@ def test_public_contract_is_separate_from_inferred_representation(tmp_path):
     assert "C01" in prompt and "Return an integer between bounds" in prompt
     assert "No randomness" in prompt and "equivalent representations" in prompt
     assert "Return an integer between bounds" not in ContextBuilder(tmp_path).build(task, RunConfig())
+
+
+def test_guided_qa_does_not_receive_sibling_from_parent_excerpt(tmp_path):
+    from core.models import SourceReference
+    origin = SourceReference("tasks.md",line=1,excerpt="publish alpha, publish beta")
+    task = Task("T01-C01","alpha","publish alpha",origin=origin)
+    prompt = ContextBuilder(tmp_path).build(task,RunConfig(),test_first=True,guided_step=True)
+    assert "publish alpha" in prompt and "publish beta" not in prompt

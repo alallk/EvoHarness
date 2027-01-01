@@ -604,3 +604,5 @@ O [fluxo de execução](docs/fluxo-de-execucao.md) também aceita cenários comp
 Para conferir a [linha do tempo](docs/diario-de-comandos.md), execute `evoharness commands --run ID --events` na raiz do projeto.
 
 Na Web, abra **Comandos e resultados** e escolha **Linha do tempo** para consultar as saídas e filtrar falhas.
+
+Antes de retomar uma tarefa interrompida, consulte a [matriz de recuperação](docs/eventos-de-execucao.md#mel-58). A CLI recusa registros incompatíveis.

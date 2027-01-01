@@ -257,3 +257,34 @@ def test_guided_resume_checks_evidence(tmp_path, monkeypatch, case, expected):
         with pytest.raises(ValueError, match=expected):
             worker._continue_guided_implementation(task, attempts, protected)
         assert not calls
+
+
+@pytest.mark.parametrize("phase", ["planning","test_first","implementation","revalidation"])
+def test_interrupted_phase_keeps_evidence_and_guides_review(tmp_path, phase):
+    record = state(tmp_path)
+    record.update(transition="interrupted", phase=phase)
+    file = save(tmp_path, record)
+    local = tmp_path/"tasks.md"
+    local.write_text("- [ ] T01 local")
+    before = file.read_bytes()
+    with pytest.raises(ValueError, match=phase):
+        isolated.resume_execution(tmp_path, KEY)
+    assert file.read_bytes() == before and local.read_text() == "- [ ] T01 local"
+
+
+@pytest.mark.parametrize("record", [None, {}, {"schema_version":True,"transition":"completed"},
+    {"schema_version":2,"transition":"completed"}, {"schema_version":1,"transition":"partial"}])
+def test_incompatible_journal_is_read_only(tmp_path, record):
+    file = save(tmp_path,record)
+    before = file.read_bytes()
+    with pytest.raises(ValueError,match="incompatível"):
+        isolated.resume_execution(tmp_path,KEY)
+    assert file.read_bytes() == before
+
+
+def test_legacy_completion_is_idempotent(tmp_path):
+    file = save(tmp_path,dict(schema_version=1,transition="completed"))
+    before = file.read_bytes()
+    for _ in range(2):
+        assert isolated.resume_execution(tmp_path, KEY) == 0
+    assert file.read_bytes() == before
