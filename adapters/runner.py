@@ -73,6 +73,7 @@ class AgentRunner:
         self.on_cancellation = on_cancellation
         self.sandbox = sandbox
         self.activity_source = activity_source
+        self.prerequisites = None
         self.tool_activity = {}
         self.check_scope: Callable[[], tuple[str, ...]] | None = None
 
@@ -105,6 +106,12 @@ class AgentRunner:
         <param name="prompt">Prompt estruturado contendo regras, tarefa e contexto.</param>
         <returns>Objeto AgentResult com status, saída e duração da execução.</returns>
         """
+        if self.prerequisites is not None and not self.sandbox:
+            from adapters.process import EnvironmentUnavailable, program_issue
+            for name, command in (("agent_cmd", self.command_template), *self.prerequisites):
+                if program_issue(command, self.repo_path):
+                    command_log.finish(command_log.begin("preflight", name, self.repo_path), None, status="blocked")
+                    raise EnvironmentUnavailable(f"{name}: confira o executável, as permissões e o PATH do servidor.")
         start_time = time.perf_counter()
         tmp_path: Path | None = None
         session_id = ""

@@ -590,3 +590,5 @@ Consulte a [recuperação por evidência](docs/recuperacao-por-evidencia.md) par
 Use `evoharness commands --simulate ID` para [simular a recuperação em um histórico](docs/diario-de-comandos.md).
 
 Use `run --active-limit SEGUNDOS` em execuções novas para [limitar o trabalho acumulado por tarefa](docs/compositor.md).
+
+Antes de chamar o agente local, o EvoHarness verifica se encontra os executáveis simples configurados. Se aparecer `ENVIRONMENT_UNAVAILABLE`, revise o caminho do programa e o `PATH` do processo. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).

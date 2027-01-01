@@ -626,3 +626,7 @@ Estado aberto. Reproduzir com uma tarefa mínima independente, revisar o teste p
 **01/01/2027 · MEL-49.** O teste `test_regressed_candidate_gets_independent_diagnosis` reproduziu o fim da etapa sem investigação após a restauração. O perfil de planejamento autorizado agora verifica os dois resultados. Somente um diagnóstico de teste com citações verificadas libera a revisão do arquivo elegível. A comparação local do comando da T017 identificou o teste e excluiu seu arquivo auxiliar quando usado o mesmo adaptador instalado.
 
 **01/01/2027 · CT01.** O teste de contexto confirmou que o trecho original do critério podia faltar no pedido de criação do aceite. O novo caso passou com a orientação de equivalência e trecho separado. Três testes de criação de contrato encontraram a reserva ocupada por uma regressão concorrente. Executados após a liberação, passaram junto com os demais testes de contrato.
+
+## 2027-01-01 · Diagnóstico sem executável (MEL-53)
+
+Durante a validação da MEL-53, `test_speckit_blocks_when_one_criterion_has_no_evidence` revelou que o bloqueio antecipado descartava a evidência da validação inicial ao tentar diagnosticar um critério inconclusivo. Causa confirmada na captura da exceção. O bloqueio agora preserva os critérios e registra a tentativa de diagnóstico com `agent_called=false`.

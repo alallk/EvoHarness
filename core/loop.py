@@ -24,6 +24,7 @@ from adapters.acceptance_terminal_failure import disconnected_test, terminal_acc
 from adapters.entry_controls import entry_controls
 from adapters.profile_files import metadata as invocation_metadata
 from adapters.runner import AgentResult, AgentRunner
+from adapters.process import EnvironmentUnavailable
 from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.task_acceptance import (
     execution_failure_key, failing_test_lines,
@@ -275,6 +276,7 @@ class OrchestratorLoop:
                 on_cancellation=self._report_agent_cancellation,
                 sandbox=config.sandbox_launcher,
             )
+        self._native_processes = runner is None and verifier is None
         self.verifier = verifier or Verifier(
             repo_path=self.repo_path,
             max_log_lines=config.max_log_lines,
@@ -736,6 +738,14 @@ class OrchestratorLoop:
         attempts = list(implementation_history or ())
         self._agent_seconds = 0
         self._budget_start = len(attempts)
+        self._initial_evidence = []
+        for configured_runner in (self.runner, self.test_runner, self.planning_runner):
+            if self._native_processes and isinstance(configured_runner, AgentRunner):
+                configured_runner.prerequisites = (
+                    ("fast_check", self.config.fast_check), ("verify_suite", self.config.verify_suite),
+                    *(("acceptance", c.acceptance_cmd) for c in task.acceptance_criteria()
+                      if c.required and not c.human_review and c.acceptance_cmd),
+                )
         try:
             if self.config.isolated and self.config.decompose and implementation_history is None and not self.reused_from:
                 if not self._plan_task(task, attempts):
@@ -743,6 +753,19 @@ class OrchestratorLoop:
                 if task.criteria:
                     task.auto_acceptance = True
             return self._execute_with_followups(task, attempts, resume_implementation=implementation_history is not None)
+        except EnvironmentUnavailable as exc:
+            self._report(str(exc))
+            evidence = attempts[-1].criteria_results if attempts else self._initial_evidence
+            record = AttemptRecord(len(attempts)+1, False, "environment_unavailable", str(exc), 0,
+                                   task_id=task.id, phase="diagnostic", agent_called=False,
+                                   criteria_results=evidence)
+            attempts.append(record)
+            command_log.decision(record)
+            if self.on_state:
+                self.on_state("recording_evidence", attempt=record)
+            return TaskResult(task.id, task.title, "BLOCKED", attempts, "ENVIRONMENT_UNAVAILABLE", contract=task,
+                              preflight_criteria_results=self._initial_evidence,
+                              criteria_results=evidence)
         except _ActiveLimitReached:
             self._report(tr("Limite de tempo ativo atingido. Nova chamada suspensa.",
                             "Active time limit reached. Next call suspended."))
@@ -1063,6 +1086,7 @@ class OrchestratorLoop:
         if task.criteria or task.acceptance_cmd.strip() or not task.auto_acceptance:
             initial_tree = self.verifier.snapshot_tree() if self.config.isolated else ""
             preflight = self._run_validation_stages(task, preflight=True, internal=internal)
+            self._initial_evidence = preflight.criteria
             if initial_tree and self.verifier.snapshot_tree() != initial_tree:
                 self.verifier.restore_tree(initial_tree)
                 return TaskResult(

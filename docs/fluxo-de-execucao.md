@@ -1154,3 +1154,7 @@ flowchart TD
 ```
 
 Na mesma etapa, repetir a abordagem declarada com a mesma árvore e a mesma falha gera `discarded_strategy` na memória da tentativa. A nota é histórica, sem autoridade para aprovar ou modificar critérios. Uma evidência nova libera a hipótese para nova análise.
+
+## Dependência local indisponível (MEL-53)
+
+Antes de chamar o agente, o adaptador local procura o executável dos comandos simples de agente e validação. Se faltar um programa, o EvoHarness preserva a evidência disponível, registra `ENVIRONMENT_UNAVAILABLE` e bloqueia a chamada. Corrija o caminho ou disponibilize o programa e execute a tarefa novamente. O EvoHarness não instala dependências. O ambiente de execução resolve comandos compostos, expansões e comandos em sandbox. Encontrar o programa não garante que ele funcione.

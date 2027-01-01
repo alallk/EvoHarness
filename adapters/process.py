@@ -140,3 +140,37 @@ def _run_shell(
         expired.output = result
         raise expired
     return completed
+
+
+class EnvironmentUnavailable(RuntimeError):
+    """Dependência local ausente antes da criação do processo."""
+
+
+def program_issue(command, cwd):
+    """Verifica programas simples sem interpretar expansões, pipelines ou scripts."""
+    import shlex
+    import shutil
+
+    if not command or any(ch in command for ch in "|&;<>$%~`"):
+        return False
+    try:
+        tokens = shlex.split(command, posix=os.name != "nt")
+    except ValueError:
+        return False
+    if not tokens:
+        return False
+    program = tokens[0].strip('"')
+    if not program or "=" in program or "{" in program:
+        return False
+    if program.lower() in {
+        "echo", "cd", "dir", "set", "exit", "call", "if", "for", "start", "type", "copy",
+        "pushd", "popd", "ver", "rem", "command", "test", ":", ".", "exec", "export",
+        "printf", "true", "false", "read", "shift", "return", "alias", "unset", "source",
+    }:
+        return False
+    if Path(program).parent != Path(".") or program.startswith("."):
+        return shutil.which(str(Path(cwd) / program)) is None
+    path = os.environ.get("PATH", os.defpath)
+    if os.name == "nt":
+        path = str(cwd) + os.pathsep + path
+    return shutil.which(program, path=path) is None
