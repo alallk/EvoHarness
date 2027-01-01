@@ -94,3 +94,5 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 **MEL-44 · Implementada em 1.49.0**. 19 testes de dúvidas na CLI e três na Web passaram. O evento inclui tentativa, critério afetado, mudança de estado e consequências das alternativas. O usuário pode editar ou ignorar o rascunho. O envio é explícito e único.
 
 **MEL-51 · Implementada em 1.50.0**. A memória da etapa sinaliza a abordagem repetida apenas com escopo e evidência iguais. Mudança de asserção remove o sinal. Dezesseis testes de memória e recorrência passaram.
+
+**MEL-52 · Parcial em 1.51.0**. Doze verificações de comparação e diário e dois testes Web passaram. A comparação usa identificadores de árvore da mesma tarefa e diferenças de critérios. Uma ausência de evidência não seleciona a candidata por duração ou ordem.

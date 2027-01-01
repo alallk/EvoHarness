@@ -520,7 +520,8 @@ async function openJournal(run){
   const [itemLabel,item]=field(t("Registro","Entry"),{});
   const output=el("div");
   box.append(stageLabel,itemLabel,output);
-  const labels={rule:t("Regra de decisão","Decision rule"),evidence:t("Critérios, resultados e casos","Criteria, results and cases"),tasks:t("Resultados das tarefas","Task outcomes"),role:t("Papel do agente","Agent role"),command:t("Comando ou decisão","Command or decision"),cwd:t("Diretório","Directory"),started:t("Início","Start"),
+  const labels={candidate:t("Árvore avaliada","Evaluated tree"),restore_target:t("Árvore para restauração","Restoration target"),
+    comparison:t("Mudanças da candidata preservada para a atual","Changes from preserved to current candidate"),rule:t("Regra de decisão","Decision rule"),evidence:t("Critérios, resultados e casos","Criteria, results and cases"),tasks:t("Resultados das tarefas","Task outcomes"),role:t("Papel do agente","Agent role"),command:t("Comando ou decisão","Command or decision"),cwd:t("Diretório","Directory"),started:t("Início","Start"),
     seconds:t("Duração (s)","Duration (s)"),timeout:t("Limite (s)","Timeout (s)"),exit:t("Código de saída","Exit code"),
     prompt:t("Instrução","Prompt"),prompt_id:t("Identificador da instrução","Prompt ID"),stdout:t("Saída padrão","Standard output"),
     stderr:t("Saída de erro","Standard error"),criterion:t("Critério","Criterion"),criteria:t("Critérios","Criteria"),
@@ -568,6 +569,14 @@ async function openJournal(run){
         restore_progress:t("Uma alteração perdeu um critério aprovado. O Evo solicitou restaurar a candidata anterior.","A previously passing criterion regressed. Evo requested the earlier candidate."),
         SUITE_NO_PROGRESS:t("A suíte repetiu a mesma falha na mesma árvore.","The same suite failure recurred on the same tree.")
       };
+      if(result.comparison){
+        const prior=result.comparison;
+        output.append(el("h3",t("Preservada · tentativa ","Preserved · attempt ")+prior.preserved_attempt),
+          el("p",t("Verificação anterior · ","Prior check · ")+prior.previous_stage));
+        for(const [name,values] of Object.entries(prior.criteria)){
+          output.append(el("p",name+" · "+values.map(format).join(" → ")));
+        }
+      }
       if(guidance[result.rule])output.append(el("p",guidance[result.rule]));
       for(const [key,label] of Object.entries(labels)){
         if(key in result)output.append(el("strong",label),el("pre",format(result[key])));

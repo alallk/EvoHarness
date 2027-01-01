@@ -134,6 +134,24 @@ def read(root, run):
                 rows[next(reversed(rows))]["limited"] = True
     for row in rows.values():
         row.pop("event")
+    decisions = {}
+    for row in rows.values():
+        if row.get("kind") != "decision":
+            continue
+        target = row.get("restore_target")
+        previous = decisions.get((row["task"], target)) if target else None
+        if previous:
+            old = dict(previous.get("criteria", []))
+            new = dict(row.get("criteria", []))
+            row["comparison"] = dict(
+                preserved_attempt=previous["attempt"], preserved_status=previous["status"],
+                previous_stage=previous["command"],
+                criteria={key:[old.get(key), new.get(key)] for key in sorted(old.keys() | new.keys())
+                          if old.get(key) != new.get(key)},
+                previous_files=previous.get("files", []),
+            )
+        if row.get("candidate"):
+            decisions[(row["task"], row["candidate"])] = row
     following = {}
     for row in reversed(rows.values()):
         task = row["task"]
@@ -237,6 +255,8 @@ def decision(attempt, files=()):
     handle = begin("decision", attempt.stage_failed or ("passed" if attempt.passed else "unverified"),
                    state["root"], criteria=criteria[:100], files=[safe(name, 240) for name in names[:100]],
                    rule=safe(rule, 120), evidence=evidence,
+                   candidate=safe(getattr(attempt, "tree", "") or "", 64),
+                   restore_target=safe(attempt.restored_tree or "", 64),
                    truncated=len(names)>100 or len(criteria)>20 or any(
                        len(getattr(c, "failed_cases", None) or []) > 3 for c in attempt.criteria_results), origin=safe(attempt.suite_origin or ""),
                    recovery=getattr(attempt, "recovery_reason", ""), restored=bool(attempt.restored_tree))

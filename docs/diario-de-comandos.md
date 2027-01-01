@@ -59,3 +59,5 @@ Na raiz do projeto, use `evoharness commands --simulate ID`. Use o nome do arqui
 `after_attempt` identifica a primeira intervenção antes de outra tentativa. `observed_active_seconds` soma o tempo registrado de agente e validações, sem espera do operador. Durações ausentes não entram na soma. `observed_later_seconds` é o tempo registrado após essa decisão hipotética. Uma nova estratégia também custa tempo. O resultado não prevê a aprovação nem mede economia real.
 
 Em cada decisão nova, `rule` registra o motivo conhecido e `evidence` inclui até 20 critérios com três nomes de casos por critério. Consulte `next` para distinguir a próxima ação observada de uma orientação. Se não há evento posterior, a próxima ação permanece indisponível.
+
+Quando o EvoHarness solicita restauração e há registro da árvore anterior na mesma tarefa, a decisão mostra a tentativa preservada, etapa, arquivos registrados e transições dos critérios. O diário registra a intenção antes da restauração. Confira o estado efetivo no projeto. A consulta não troca arquivos nem oferece recuperação arbitrária de árvores.
