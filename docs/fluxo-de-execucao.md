@@ -1152,3 +1152,5 @@ flowchart TD
   D -->|Sem prova de defeito no teste| G
   G --> H[Consultar operador quando possível ou bloquear]
 ```
+
+Na mesma etapa, repetir a abordagem declarada com a mesma árvore e a mesma falha gera `discarded_strategy` na memória da tentativa. A nota é histórica, sem autoridade para aprovar ou modificar critérios. Uma evidência nova libera a hipótese para nova análise.

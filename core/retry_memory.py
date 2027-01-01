@@ -75,6 +75,7 @@ class RetryMemory:
         self.related = []
         self.repeat = 0
         self.last_failure = None
+        self.last_strategy = None
         self.trace = {}
         self.discarded = {}
 
@@ -138,6 +139,8 @@ class RetryMemory:
             if scope != previous_scope or any(_revision(self.root, p) != rev for p, rev in files.items()):
                 trace["omitted"][str(number)] = "context_changed"
                 continue
+            if number != self.history[0][0] and "failed_strategy" in note:
+                note = {k: v for k, v in note.items() if k != "failed_strategy"}
             row = json.dumps({"attempt": number, **note}, ensure_ascii=False, separators=(",", ":"))
             candidate = (block or _HEADER) + row + "\n"
             if len(candidate) > remaining:
@@ -237,6 +240,15 @@ class RetryMemory:
             if edits and self._scope(prior_edits=edits) == scope:
                 scope = self._scope()
                 self.trace["observation_scope"] = scope
+        if self.phase == "implementation":
+            from core.recovery_policy import identity
+            key = identity(dict(vars(attempt), criteria_results=[vars(c) for c in attempt.criteria_results]))
+            approach = note.get("agent_approach") or note.get("agent_hypothesis")
+            strategy = (scope, key, approach) if key and approach else None
+            if strategy and strategy == self.last_strategy:
+                self.trace["discarded_strategy"] = True
+                note["failed_strategy"] = "Same reported approach, tree and failure. Seek new evidence before repeating."
+            self.last_strategy = strategy
         history = [(attempt.attempt, scope, references, note)]
         for entry in self.history:
             number, scope, _, prior = entry

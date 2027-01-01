@@ -234,3 +234,21 @@ def test_compact_preserves_contract_and_custom_template(tmp_path):
     template=tmp_path/"mine.md"
     template.write_text("custom {objective}")
     assert ContextBuilder(tmp_path,template).build(task,cfg).startswith("custom Goal")
+
+
+def test_discarded_strategy_requires_same_evidence(tmp_path):
+    from core.retry_memory import RetryMemory
+    from core.models import CriterionEvidence
+    task = Task("T1", "title", "objective")
+    memory = RetryMemory(tmp_path, task, "implementation", RunConfig())
+    for n, site in enumerate(("old", "old", "new"), 1):
+        memory.prepare("start")
+        item = AttemptRecord(n, False, "acceptance", "failed", .1, tree="a"*40,
+                             criteria_results=[CriterionEvidence("C","FAILED", failed_cases=["label"],
+                                                                 failure_sites=[site])])
+        memory.record(item, report(1))
+        assert bool(item.retry_memory.get("discarded_strategy")) == (n == 2)
+        if n == 2:
+            prompt = memory.prepare("start")
+            assert "failed_strategy" in prompt and "FAKE_SECRET" not in prompt
+    assert "failed_strategy" not in memory.prepare("start")
