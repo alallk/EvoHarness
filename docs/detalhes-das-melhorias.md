@@ -1212,3 +1212,7 @@ A seleção complementa os perfis da [MEL-20](#mel-20) e as restrições da [MEL
 | MEL-63.5 | MEL-63.4 | Reutilizar o contrato na Web para habilitar ou desabilitar skills por etapa e consultar o histórico autorizado. Validar paridade com a CLI, acesso revogado e uso no celular. |
 
 Ao avaliar os projetos listados em `docs/projeto-para-avaliar.md`, identificar quais instruções podem ser reutilizadas como skills e quais recursos exigem ferramentas externas. A inclusão na lista não autoriza instalação nem carregamento.
+
+## Validação integrada de 01/01/2027 · 1.68.0
+
+A última seleção da CLI passou em 137 testes. A suíte completa da Web passou em 75 testes. A instalação local substituiu a versão `1.62.0`. Fora do repositório, `evoharness --version` confirmou `1.68.0`, a ajuda anunciou as novas opções e 16 arquivos instalados coincidiram com os do repositório. Os testes usaram projetos temporários. A comparação com o modelo real do usuário continua pendente.
