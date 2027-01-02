@@ -720,10 +720,20 @@ class OrchestratorLoop:
                 break
         return False
 
+    def _phase_timeout(self, phase):
+        return self.config.calibration.get(phase, {}).get("effective", self.config.timeout_sec)
+
     def _call_agent(self, runner, prompt, attempts, phase, objective=""):
         from core.skill_policy import invoke
         def execute():
-            return invoke(getattr(self,"skill_root",self.repo_path), self.config, runner, prompt, phase, objective)
+            original = getattr(runner, "timeout_sec", None)
+            try:
+                if original is not None and self.config.calibration:
+                    runner.timeout_sec = self._phase_timeout(phase)
+                return invoke(getattr(self,"skill_root",self.repo_path), self.config, runner, prompt, phase, objective)
+            finally:
+                if original is not None and self.config.calibration:
+                    runner.timeout_sec = original
         limit = self.config.active_limit_sec
         if limit is None:
             return execute()
@@ -1566,8 +1576,8 @@ class OrchestratorLoop:
                 if watched_runner is not None:
                     watched_runner.check_scope = outside_tests
                 agent_stage_message = self._activity(task.id, tr(
-                    f"{activity_label} | Executando agente (limite: {self.config.timeout_sec}s)",
-                    f"{activity_label} | Running agent (limit: {self.config.timeout_sec}s)",
+                    f"{activity_label} | Executando agente (limite: {self._phase_timeout(phase)}s)",
+                    f"{activity_label} | Running agent (limit: {self._phase_timeout(phase)}s)",
                 ))
                 channel = current_questions.get() if phase == "implementation" and before_call else None
                 decisions = []

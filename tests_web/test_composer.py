@@ -117,3 +117,11 @@ def test_invalid_yaml_preview(app, tmp_path):
     assert response.status_code == 409
     assert response.json["error"] == "invalid_tasks_yaml"
     assert "private-value" not in response.get_data(as_text=True)
+
+
+def test_preview_calibration(app):
+    response = post(login(app), "preview", project="ana", source="demo",
+                    options={"calibrate": True, "extend": 0})
+    assert response.status_code == 200
+    assert "--auto-calibration" in response.json["command"]
+    assert next(r for r in response.json["options"] if r["key"] == "calibrate")["suspended"]

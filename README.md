@@ -618,3 +618,5 @@ Em novas execuções, acrescente `--slice-context` para [priorizar trechos por l
 Quando aparecer `CONTEXT_LIMIT`, confira a quantidade de caracteres indicada e [ajuste o contexto](docs/fluxo-de-execucao.md#limite-de-contexto).
 
 O [diário de comandos](docs/diario-de-comandos.md) pode ser correlacionado com as tentativas por `metrics.command_run` em `.harness/run_log.json`.
+
+Para experimentar a [calibração por fase](docs/compositor.md#calibração-do-tempo), use `run --auto-calibration`. A opção vem desligada. `--timeout` e `--extend-timeout` prevalecem, inclusive com extensão zero.

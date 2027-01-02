@@ -60,3 +60,11 @@ Na execução isolada, mesmo sem arquivos modificados, uma pausa por `ACTIVE_LIM
 Com `--tasks-file` ou `--speckit`, confira **Pausa entre tarefas** na prévia. O padrão de 30 segundos reduz a sobreposição de chamadas. O YAML aceita `task_delay_sec`. Para esta execução, escolha de 0 a 999999 segundos com `--task-delay`. Zero desativa a espera. O EvoHarness espera somente antes da próxima tarefa executável. A prévia e as retentativas não aguardam. Na CLI, Ctrl+C durante a pausa encerra o lote antes da próxima chamada.
 
 Se a Web apresentar `invalid_tasks_yaml`, confira a sintaxe e a lista `tasks` em `--tasks-file`. Para um checklist Markdown, selecione a fonte Spec Kit.
+
+## Calibração do tempo
+
+Na CLI, acrescente `--auto-calibration` ou `--no-auto-calibration` para substituir `auto_calibration` do YAML na rodada. Na Web, revise **Calibrar tempo do agente**. Mantenha desligada para usar tempos fixos. Um valor explícito de `--timeout` ou `--extend-timeout`, inclusive zero na extensão, suspende o ajuste.
+
+O EvoHarness considera até dez rodadas do mesmo contrato. Exige pelo menos cinco rodadas com chamadas na fase, um único modelo identificado, quatro chamadas aprovadas sem timeout e duas rodadas com timeout na fase, tentativa aprovada e tarefa aprovada. Se o percentil 90 dessas durações atingir 90% do tempo base de pelo menos dez segundos, acrescenta até 10% sem acumular aumentos. Uma falha de ambiente identificada ou uma tarefa sem aprovação após ajuste faz voltar ao tempo base. Cada fase mantém seu próprio limite. O teste de aceite permanece obrigatório e os limites das verificações não mudam.
+
+Consulte `config.calibration` em `.harness/run_log.json` para ver os identificadores das rodadas, a mediana, o percentil 90 e o motivo. Nenhum ajuste reescreve o YAML.

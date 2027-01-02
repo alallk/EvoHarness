@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [50 estão implementadas](#implementadas), [11 estão parciais](#parciais), [1 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [50 estão implementadas](#implementadas), [11 estão parciais](#parciais), [1 é proposta](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
@@ -69,6 +69,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Parcial** | Transformar o histórico em sugestões verificáveis | Versão `1.67.0`. [Evidências](detalhes-das-melhorias.md#mel-02). | Medir ganhos reais, ampliar a comparação para tarefas semelhantes e consolidar estatísticas por tipo de comando. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Parcial** | Estruturar as métricas de execução | Versão `1.66.0`. [Evidências](detalhes-das-melhorias.md#mel-01). | Vincular comparações pareadas e consolidar início e fim por fase quando o diário estiver indisponível. |
 | <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Parcial** | P0 · Controlar tempo ativo por tarefa | Versão `1.63.2`. [Evidências](detalhes-das-melhorias.md#mel-43). | Validar pausas durante a criação de testes e entre critérios. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Parcial** | Fatiar o contexto do agente de forma determinística | Versão `1.63.0`. [Evidências](detalhes-das-melhorias.md#mel-041). | Comparar rodadas equivalentes com o mesmo modelo e vincular as medições. |
@@ -78,7 +79,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 | <a id="mel-06"></a>[`MEL-06`](detalhes-das-melhorias.md#mel-06) | **Parcial** | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | O leitor reconhece legendas como `[P]` e `[Story]`. | Ignorar checkboxes auxiliares sem ocultar erros nas tarefas. |
 | <a id="mel-14"></a>[`MEL-14`](detalhes-das-melhorias.md#mel-14) | **Parcial** | Avaliar e adaptar mecanismos portáveis do ECC | O EvoHarness limita o escopo e protege testes de aceite por critério. | Validar o ciclo completo com Qwen local e avaliar os demais mecanismos. |
 | <a id="mel-18"></a>[`MEL-18`](detalhes-das-melhorias.md#mel-18) | **Parcial** | Avaliar validação por tipo de tarefa | Controles para configuração e documentação em texto. | Cobrir integrações e formatos estruturados e medir decisões incorretas. |
-| <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Parcial** | Transformar o histórico em sugestões verificáveis | `test_history_compares_equivalent_attempts_and_preserves_missing_values` verificou separação, referências e dados ausentes. | Validar ganhos em amostras reais e implementar a calibração da MEL-02.1. |
 | <a id="mel-03"></a>[`MEL-03`](detalhes-das-melhorias.md#mel-03) | **Parcial** | Operar o EvoHarness Web com acesso remoto autenticado | Backend único, painel, contas e execução local. 41 testes Web aprovados, incluindo Chrome e Brave. Login via Tailscale confirmado. | Concluir operações remotas do [aceite T017](../specs/004-evoharness-web/tasks.md). |
 | <a id="mel-39"></a>[`MEL-39`](detalhes-das-melhorias.md#mel-39) | **Parcial** | P1 · Tornar a Web clara e fácil de usar no celular | Estado e próxima ação no topo, evento da tentativa e controles de toque em 320, 360 e 390 pixels. 45 testes da Web passaram. | Confirmar os fluxos em celular real, incluindo o teclado virtual. |
 

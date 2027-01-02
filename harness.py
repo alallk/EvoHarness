@@ -171,7 +171,14 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
         raise ValueError(tr("execution_profile deve ser host ou sandbox.", "execution_profile must be host or sandbox."))
 
     from core.skill_policy import validate_policy
+    calibration = getattr(args, "auto_calibration", None)
+    if calibration is None:
+        calibration = file_cfg.get("auto_calibration", False)
+    if type(calibration) is not bool:
+        raise ValueError("auto_calibration exige true ou false.")
     return RunConfig(
+        auto_calibration=calibration,
+        explicit_timeout=args.timeout is not None or args.extend_timeout is not None,
         skill_policy=validate_policy(file_cfg.get("skill_policy",{})),
         investigate_acceptance=args.investigate_acceptance,
         agent_language=agent_languages(file_cfg.get("agent_language", {})),
@@ -375,6 +382,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError(tr("--batch-size e --plan-only exigem --speckit.", "--batch-size and --plan-only require --speckit."))
     if args.plan_only and args.batch_size is None:
         raise ValueError(tr("--plan-only exige --batch-size.", "--plan-only requires --batch-size."))
+    if args.resume and args.auto_calibration is not None:
+        raise ValueError("--resume preserva a política de calibração original.")
     if args.task_delay is not None and not (args.tasks_file or args.speckit):
         raise ValueError("--task-delay exige --tasks-file ou --speckit.")
     if args.resume and args.slice_context:
@@ -506,6 +515,16 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
             task.auto_acceptance = not task.acceptance_cmd.strip() or bool(task.criteria and config.isolated)
         if args.verify_suite is None and not config.verify_suite.strip():
             config.verify_suite, _ = detect_verify_suite(repo)
+
+    from core.calibration import decide, explanation
+    history = ProjectLearning(repo).history() if config.auto_calibration and not config.explicit_timeout else []
+    decide(config, tasks, history)
+    if config.auto_calibration:
+        for phase, evidence in config.calibration.items():
+            if isinstance(evidence, dict):
+                p90 = str(evidence["p90"]) + "s" if evidence["p90"] is not None else "—"
+                run_log(f"[EvoHarness] {phase} | {evidence['previous']}s → {evidence['effective']}s | "
+                        f"{explanation(evidence)} | n={evidence['sample']} P90={p90}")
 
     def complete_speckit_task(task):
         progress.complete({task.id}, allow_other_edits=config.isolated)
@@ -796,6 +815,8 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--max-restarts", type=int, help="Recomeços após rollback por tarefa (padrão: 3).")
     run_parser.add_argument("--keep-runs", type=int, help="Limite de rodadas arquivadas (padrão: 20).")
     run_parser.add_argument("--max-context-chars", type=int, default=None, help="Orçamento máximo de caracteres no prompt.")
+    run_parser.add_argument("--auto-calibration", action=argparse.BooleanOptionalAction, default=None,
+                            help="Calibra o tempo do agente por fase. --timeout ou --extend-timeout suspende o ajuste.")
     run_parser.add_argument("--task-delay", type=int, metavar="SEGUNDOS",
                             help="Pausa entre tarefas do lote (padrão 30 s, 0 desativa).")
     run_parser.add_argument("--active-limit", type=int, metavar="SEGUNDOS",

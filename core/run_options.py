@@ -16,6 +16,7 @@ EDITABLE = {
     "--prompt-format": ("compact", "standard", None, None, None),
     "--timeout": ("timeout", 180, 1, None, "timeout_sec"),
     "--extend-timeout": ("extend", 0, 0, None, "extend_timeout_sec"),
+    "--auto-calibration": ("calibrate", False, None, None, "auto_calibration"),
     "--task-delay": ("delay", 30, 0, 999999, "task_delay_sec"),
     "--active-limit": ("active", None, 1, 999999, None),
     "--validation-timeout": ("validation", None, 1, None, "validation_timeout_sec"),
@@ -87,6 +88,14 @@ def resolve(contract, source, project, profile, choices, inactive=()):
             if type(value) is not bool:
                 raise ValueError(flag)
             extra = ([flag, "compact"] if key == "compact" else [flag]) if value else []
+            if key == "calibrate":
+                if origin in ("explicit", "profile"):
+                    flag = flag if value else "--no-auto-calibration"
+                    if flag not in options:
+                        raise ValueError(flag)
+                    extra = [flag]
+                else:
+                    extra = []
         else:
             if value is None and origin == "default":
                 extra = []
@@ -97,6 +106,10 @@ def resolve(contract, source, project, profile, choices, inactive=()):
         args.extend(extra)
         rows.append(dict(flag=flag, key=key, value=value, origin=origin, sent=bool(extra),
                          inactive=False, minimum=minimum, maximum=maximum, effect=spec["effect"]))
+    for row in rows:
+        if row["key"] == "calibrate" and not row["inactive"]:
+            row["suspended"] = bool(row["value"] and any(
+                r["key"] in ("timeout", "extend") and r["sent"] for r in rows))
     if unknown:
         raise ValueError("Opção incompatível com a fonte ou a CLI.")
     return args, rows

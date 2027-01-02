@@ -169,3 +169,6 @@ rules_files:
 
 # Pausa em segundos entre tarefas do lote. Zero desativa.
 # task_delay_sec: 30
+
+# Ajuste opcional de até 10% no tempo do agente por fase.
+# auto_calibration: false

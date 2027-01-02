@@ -241,6 +241,7 @@ async function preview(p,source,options={}){
   const origins={explicit:t("Escolha nesta execução","This run"),profile:t("Perfil","Profile"),
     project:t("Projeto","Project"),default:t("Padrão","Default")};
   const labels={
+    calibrate:[t("Calibrar tempo do agente","Calibrate agent timeout"),t("Desativado por padrão. Pode ampliar em até 10% com histórico suficiente. Tempo ou extensão explícitos suspendem o ajuste.","Off by default. May increase up to 10% with sufficient history. Explicit timeout or extension suspends it.")],
     delay:[t("Pausa entre tarefas (s)","Delay between tasks (s)"),t("Aguarde para reduzir requisições simultâneas. Padrão de 30 s. Zero desativa.","Wait to reduce concurrent requests. Default 30 s. Zero disables it.")],
     active:[t("Tempo ativo por tarefa (s)","Active seconds per task"),t("Opcional. Deixe vazio para não limitar. Ao esgotar, o Evo impede outra chamada.","Optional. Leave empty for unlimited. Exhaustion prevents another call.")],
     timeout:[t("Tempo do agente (s)","Agent timeout (s)"),t("Limite por chamada, antes da extensão.","Limit per call before extension.")],
@@ -274,6 +275,7 @@ async function preview(p,source,options={}){
     if(row.minimum!=null && key!=="batch"){
       wrap=el("label",title);
       input=el("input");input.type="number";input.min=row.minimum;input.step=1;input.required=true;
+      if(row.maximum!=null)input.max=row.maximum;
       if(key==="active"){
         input.required=false;input.max=row.maximum;input.placeholder=t("Sem limite","Unlimited");
       }
@@ -288,6 +290,7 @@ async function preview(p,source,options={}){
       [wrap,input]=field(title,values,value);
       input.onchange=()=>{changes[key]=key==="batch"?Number(input.value):input.value==="true";dirty()};
     }
+    if(row.suspended)group.append(el("strong",t("Calibração suspensa pelo tempo definido nesta execução.","Calibration suspended by explicit timeout settings.")));
     input.name=key;
     group.append(wrap,el("small",help),el("strong",flag),
       el("small",t("Origem · ","Source · ")+origins[row.origin]+(row.sent?t(" · Enviada"," · Sent"):t(" · Omitida"," · Omitted"))));

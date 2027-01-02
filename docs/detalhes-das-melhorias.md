@@ -122,6 +122,8 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 
 ## MEL-02 · Transformar o histórico em sugestões verificáveis
 
+**Parcial em `1.67.0`**. A MEL-02.1 oferece ajuste opcional por fase para o mesmo contrato. O EvoHarness registra a amostra e reverte após piora. Passaram 87 testes da CLI, mais 13 na revisão e 19 da Web. Medir ganhos reais, ampliar a comparação para tarefas semelhantes e consolidar estatísticas por tipo de comando.
+
 **30/12/2026 · Parcial.** Use `evoharness audit --history` no projeto para comparar variantes de recuperação, formato e pistas por contrato, fase, modelo e perfil. O relatório indica rodadas, aprovações, bloqueios, tempo sem timeouts, caracteres e chamadas ou tokens por aprovação incluindo o esforço das falhas. Com três rodadas distintas com a mesma falha, sugere uma hipótese sem aplicá-la. `test_history_compares_equivalent_attempts_and_preserves_missing_values` verificou separação, referências e dados ausentes.
 
 **Dependências e referências.** MEL-01 para as novas análises
@@ -146,6 +148,8 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 - Uma mudança aprovada pode ser avaliada em rodadas equivalentes, com comparação de tempo, chamadas ao agente e resultado dos aceites.
 
 ### MEL-02.1 · Calibração automática da execução
+
+Entrega parcial. Consulte os [limites implementados](compositor.md#calibração-do-tempo). Os requisitos abaixo incluem os próximos passos.
 
 **Objetivo.** Ajustar progressivamente as próximas rodadas com base no histórico do projeto, mantendo a qualidade do aceite.
 
