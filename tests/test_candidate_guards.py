@@ -250,3 +250,44 @@ def test_manual_candidate_requires_review(tmp_path, monkeypatch, mode):
     assert bool(checked) == (mode in ("confirm", "failed"))
     if mode != "invalid":
         assert "src/value.txt" in questions[0] and TREE in questions[0]
+
+
+@pytest.mark.parametrize("position", [1, 2, 3, 4])
+def test_manual_attempt_requires_eligible_record(tmp_path, monkeypatch, position):
+    old = tmp_path / KEY
+    old.mkdir()
+    (old / ".git").touch()
+    latest = "d" * 40
+    restored = []
+
+    def git(self, command, *args):
+        if command == "symbolic-ref":
+            return f"evoharness/{KEY}"
+        if command == "rev-parse":
+            return "base"
+        if "--cached" in args:
+            assert latest in args
+        return ""
+
+    monkeypatch.setattr(candidates.Verifier, "git_output", git)
+    data = dict(transition="partial", base="base", checkpoint=latest, attempts=[
+        dict(phase="planning", tree=TREE, passed=True),
+        dict(phase="implementation", tree=TREE, passed=False, stage_failed="acceptance"),
+        dict(phase="implementation", tree=latest, passed=False, stage_failed="agent_scope")])
+    monkeypatch.setattr(candidates, "previous_runs", lambda *_: [(KEY, data)])
+    verifier = SimpleNamespace(
+        allowed_commands=set(), restore_tree=restored.append, snapshot_tree=lambda: TREE,
+        git_output=lambda cmd, *args: "tree" if cmd == "cat-file" else "",
+        changed_paths=lambda *_: {"src/a"}, changed_lines=lambda *_: 1)
+    worker = SimpleNamespace(verifier=verifier, repo_path=tmp_path / "current", config=RunConfig())
+    task = Task("A", "one", "one", acceptance_cmd="check")
+    def select():
+        return candidates.restore_candidate(worker, task, tmp_path, {"base": "base"},
+                                            selected=f"{KEY}:{position}", review=lambda q: TREE in q)
+    if position == 2:
+        assert select().tree == TREE and restored == [TREE]
+    else:
+        with pytest.raises(ValueError):
+            select()
+        assert not restored
+    assert data["checkpoint"] == latest and len(data["attempts"]) == 3

@@ -385,7 +385,7 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError(tr("--plan-only exige --batch-size.", "--plan-only requires --batch-size."))
     if args.restore_candidate is not None and (
         args.resume or args.non_interactive or args.plan_only or not sys.stdin.isatty()
-        or not re.fullmatch("[0-9a-f]{32}", args.restore_candidate)
+        or not re.fullmatch(r"[0-9a-f]{32}(?::[1-9][0-9]{0,5})?", args.restore_candidate)
     ):
         raise ValueError("--restore-candidate exige ID de execução e uma nova rodada interativa.")
     if args.resume and args.auto_calibration is not None:
@@ -794,8 +794,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--speckit", nargs="?", const="", metavar="CAMINHO",
         help="Arquivo ou diretório do Spec Kit. Sem caminho, usa a feature ativa.",
     )
-    run_parser.add_argument("--restore-candidate", metavar="ID",
-                            help="Revise uma candidata isolada pelo ID da execução antes de restaurar e revalidar.")
+    run_parser.add_argument("--restore-candidate", metavar="ID[:N]",
+                            help="Revise o checkpoint da execução ou a posição N em attempts (começa em 1) antes de restaurar e revalidar.")
     run_parser.add_argument("--batch-size", type=int, help="Seleciona até N tarefas do Spec Kit por dependência.")
     run_parser.add_argument("--plan-only", action=argparse.BooleanOptionalAction, help="Exibe a seleção do lote sem executar agentes.")
     run_parser.add_argument("--require-readiness", action="store_true", help=argparse.SUPPRESS)

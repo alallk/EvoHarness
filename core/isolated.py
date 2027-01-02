@@ -390,6 +390,7 @@ class IsolatedLoop(OrchestratorLoop):
                         state["decomposition"] = candidate.plan
                         state["plan_sha256"] = sha256(json.dumps(candidate.plan, sort_keys=True).encode()).hexdigest()
                     record("revalidating", reused_from=candidate.execution_id, checkpoint=candidate.tree,
+                           selected_candidate=self.selected_candidate,
                            reused_tests=candidate.tests)
                 if self.recovered and state.get("plan_sha256"):
                     result = worker.execute_task(isolated_task, plan_validated=True)

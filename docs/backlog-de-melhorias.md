@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Implementada** | P1 · Comparar candidatas | Versão `1.71.0`. [Prévia, confirmação e revalidação na CLI](recuperacao-por-evidencia.md#mel-52). | Selecionar outras árvores da mesma rodada além do checkpoint preservado. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Implementada** | Estruturar as métricas de execução | Versão `1.69.0`. [Evidências](detalhes-das-melhorias.md#mel-01). | — |
 | <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Implementada** | P0 · Controlar tempo ativo por tarefa | Versão `1.68.1`. [Evidências](detalhes-das-melhorias.md#mel-43). | — |
 | <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Implementada** | Configurar pausa entre tarefas em lote | Versão `1.65.0`. [Evidências](detalhes-das-melhorias.md#mel-05). | — |
@@ -73,7 +74,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 | --- | --- | --- | --- | --- |
 | <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Parcial** | Transformar o histórico em sugestões verificáveis | Versão `1.70.0`. [Evidências](detalhes-das-melhorias.md#mel-02). | Medir ganhos com o modelo real em rodadas comparáveis. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Parcial** | Fatiar o contexto do agente de forma determinística | Versão `1.63.0`. [Evidências](detalhes-das-melhorias.md#mel-041). | Comparar rodadas equivalentes com o mesmo modelo e vincular as medições. |
-| <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Parcial** | P1 · Comparar candidatas | Versão `1.68.0`. [Prévia, confirmação e revalidação na CLI](recuperacao-por-evidencia.md#mel-52). | Selecionar outras árvores da mesma rodada além do checkpoint preservado. |
 | <a id="mel-46"></a>[`MEL-46`](detalhes-das-melhorias.md#mel-46) | **Parcial** | P0 · Explicar e recomendar o comando e completar a migração funcional para a Web | [Compositor](compositor.md), recomendação, parada, reserva, perfis, diretórios, retenção e diagnóstico. Testes no Windows e Ubuntu via WSL. | Aceite remoto T017 e MEL-46.9 condicionada à MEL-02.1 e MEL-05. |
 | <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Concluir a avaliação pareada da MEL-04.1. MEL-04.2 entregue. |
 | <a id="mel-06"></a>[`MEL-06`](detalhes-das-melhorias.md#mel-06) | **Parcial** | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | O leitor reconhece legendas como `[P]` e `[Story]`. | Ignorar checkboxes auxiliares sem ocultar erros nas tarefas. |

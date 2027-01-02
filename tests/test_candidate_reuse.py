@@ -85,7 +85,9 @@ print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=[p
 
     questions = []
     if mode == "manual":
-        args.extend(["--restore-candidate", journal.stem])
+        position = next(n for n, item in enumerate(old["attempts"], 1)
+                        if item["phase"] == "implementation" and item["tree"] == old["checkpoint"])
+        args.extend(["--restore-candidate", f"{journal.stem}:{position}"])
         assert main(args) == 1
         args.remove("--non-interactive")
         monkeypatch.setattr(sys.stdin, "isatty", lambda: True)

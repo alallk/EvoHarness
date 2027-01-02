@@ -601,7 +601,7 @@ O campo `scope` identifica a combinação de tarefa, critérios, comandos e revi
 
 ### Reaproveitamento entre execuções
 
-Para [selecionar uma candidata](recuperacao-por-evidencia.md#mel-52), use `--restore-candidate ID` com uma única tarefa isolada. O EvoHarness verifica a compatibilidade, apresenta o resumo das mudanças e pede confirmação antes de restaurar em uma nova árvore. Sem confirmação ou sem candidata válida, a tarefa para antes de chamar o agente.
+Para [selecionar uma candidata](recuperacao-por-evidencia.md#mel-52), use `--restore-candidate ID` com uma única tarefa isolada. Para uma tentativa anterior, acrescente `:N` ao ID da execução. Conte a partir de 1 em `attempts`. O EvoHarness verifica a compatibilidade, apresenta o resumo das mudanças e pede confirmação antes de restaurar em uma nova árvore. Sem confirmação ou sem candidata válida, a tarefa para antes de chamar o agente.
 
 Na raiz do projeto, repita o comando isolado após uma interrupção ou entrega parcial. Com `reuse_candidate: true` (padrão), o EvoHarness procura nos diários locais, do mais recente ao mais antigo, uma candidata para a mesma tarefa, fonte, publicação de entrada, branch e commit base. Uma rodada vazia não apaga o trabalho anterior. A retomada explícita com `--resume` segue seu próprio fluxo.
 

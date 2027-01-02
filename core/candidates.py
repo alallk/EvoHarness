@@ -45,7 +45,7 @@ def _tree(value) -> bool:
     return isinstance(value, str) and bool(re.fullmatch(r"[a-f0-9]{40}(?:[a-f0-9]{24})?", value))
 
 
-def _candidate(worker, task, key, data, directory):
+def _candidate(worker, task, key, data, directory, *, position=None):
     tree = data.get("checkpoint")
     if not _tree(tree) or not re.fullmatch("[a-f0-9]{32}", key):
         return None
@@ -62,6 +62,16 @@ def _candidate(worker, task, key, data, directory):
             or old.git_output("ls-files", "--others", "--exclude-standard")):
         return None
     attempts = data["attempts"]
+    if position is not None:
+        if not 1 <= position <= len(attempts):
+            return None
+        attempts = attempts[:position]
+        selected = attempts[-1]
+        if selected.get("phase") not in ("implementation", "revalidation"):
+            return None
+        tree = selected.get("tree")
+        if not _tree(tree):
+            return None
     last = next((a for a in reversed(attempts) if a.get("tree") == tree), None)
     if not last or last["phase"] not in ("implementation", "test_first", "revalidation"):
         return None
@@ -135,15 +145,17 @@ def _check_tests(worker, candidate, base):
 def restore_candidate(worker, task, journal, state, *, selected=None, review=None):
     verifier = worker.verifier
     base = state["base"]
+    run, _, index = (selected or "").partition(":")
+    selection = {"position": int(index)} if index else {}
     for key, data in previous_runs(journal, state):
         if data.get("transition") == "completed":
             break
-        if selected and key != selected:
+        if selected and key != run:
             continue
         if data.get("transition") not in ("partial", "blocked", "interrupted"):
             continue
         try:
-            candidate = _candidate(worker, task, key, data, worker.repo_path.parent)
+            candidate = _candidate(worker, task, key, data, worker.repo_path.parent, **selection)
         except (OSError, RuntimeError, KeyError, ValueError, AttributeError, TypeError):
             continue
         if not candidate:
@@ -153,7 +165,7 @@ def restore_candidate(worker, task, journal, state, *, selected=None, review=Non
             changes = verifier.git_output("diff", "--no-ext-diff", "--no-textconv", "--stat",
                                           base, candidate.tree, "--")
             question = redact(
-                f"Tarefa {task.id} | execução {key} | árvore {candidate.tree}\n{changes}\n"
+                f"Tarefa {task.id} | execução {selected} | árvore {candidate.tree}\n{changes}\n"
                 "Restaurar em nova área isolada e revalidar? A execução poderá chamar o agente "
                 "e publicar se o aceite passar. Recusar encerra a tarefa."
             )
