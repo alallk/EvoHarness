@@ -382,7 +382,9 @@ class IsolatedLoop(OrchestratorLoop):
                         state["plan_sha256"] = sha256(json.dumps(candidate.plan, sort_keys=True).encode()).hexdigest()
                     record("revalidating", reused_from=candidate.execution_id, checkpoint=candidate.tree,
                            reused_tests=candidate.tests)
-                result = worker.execute_task(isolated_task)
+                result = worker.execute_task(
+                    isolated_task, plan_validated=bool(self.recovered and state.get("plan_sha256")),
+                )
                 if candidate:
                     result.reused_from = candidate.execution_id
             check_checkout()
@@ -400,7 +402,7 @@ class IsolatedLoop(OrchestratorLoop):
         record("validating", result=asdict(result))
         if result.status != "PASSED":
             reason = result.diagnosis or "As verificações da tarefa ficaram pendentes."
-            if git(worktree, "status", "--porcelain"):
+            if reason == "ACTIVE_LIMIT" or git(worktree, "status", "--porcelain"):
                 result = replace(result, status="PARTIAL", diagnosis=reason)
                 pending = reason == "VALIDATION_TIMEOUT" or reason in EXTERNAL_FAILURES
                 record("partial", reason=reason, result=asdict(result),
@@ -409,6 +411,9 @@ class IsolatedLoop(OrchestratorLoop):
                             f"Retry acceptance with evoharness run --resume {execution_id}.") if pending else (
                     tr("Inspecione o trabalho preservado.", "Inspect the preserved work.")
                 )
+                if reason == "ACTIVE_LIMIT":
+                    action = tr(f"Abra outra janela com evoharness run --resume {execution_id}.",
+                                f"Start another time window with evoharness run --resume {execution_id}.")
                 publish_status(tr("Parcial", "Partial"), reason, action, str(journal))
                 return result
             record("discarding_empty_worktree", reason=reason)
@@ -717,7 +722,13 @@ def _resume_partial(
     legacy_agent_restart = config_values.pop("agent_restart_once", False)
     config_values.setdefault("agent_restart", legacy_agent_restart)
     config = RunConfig(**config_values)
-    if config.decompose:
+    paused = state.get("reason") == "ACTIVE_LIMIT"
+    if paused:
+        state = {**state, "budget_start": len(state.get("attempts", [])), "reason": ""}
+    pending_plan = (paused and not state.get("plan_sha256") and not state.get("decomposition")
+                    and all(a.get("phase") == "planning" and not a.get("passed")
+                            for a in state.get("attempts", [])))
+    if config.decompose and not pending_plan:
         plan = state.get("decomposition")
         if sha256(json.dumps(plan, sort_keys=True).encode()).hexdigest() != state.get("plan_sha256"):
             raise ValueError("O plano de execução divergiu do registro original.")

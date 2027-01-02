@@ -739,6 +739,7 @@ class OrchestratorLoop:
 
     def execute_task(
         self, task: Task, *, implementation_history: list[AttemptRecord] | None = None,
+        plan_validated: bool = False,
     ) -> TaskResult:
         command_log.stage(task.id, "preflight", 0)
         attempts = list(implementation_history or ())
@@ -753,7 +754,7 @@ class OrchestratorLoop:
                       if c.required and not c.human_review and c.acceptance_cmd),
                 )
         try:
-            if self.config.isolated and self.config.decompose and implementation_history is None and not self.reused_from:
+            if self.config.isolated and self.config.decompose and implementation_history is None and not self.reused_from and not plan_validated:
                 if not self._plan_task(task, attempts):
                     return TaskResult(task.id, task.title, "BLOCKED", attempts, attempts[-1].stage_failed.upper(), contract=task)
                 if task.criteria:

@@ -1079,6 +1079,8 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-43 · Controlar tempo ativo por tarefa
 
+**Parcial em `1.63.2`**. A retomada conserva a árvore limpa e reaproveita o plano validado. Dez casos passaram, incluindo plano rejeitado, aprovado e retomada repetida. Validar pausas durante a criação de testes e entre critérios.
+
 **Parcial P0 · Após CT01.** A T016 acumulou quase duas horas em 12 chamadas após a revisão. O objetivo é oferecer ao operador um limite previsível sem confundir a espera pela decisão com trabalho do agente.
 
 | Tarefa | Depende de | Resultado e aceite |

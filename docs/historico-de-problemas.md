@@ -650,3 +650,7 @@ A validação da MEL-58 encontrou duas causas confirmadas. Em `test_incompatible
 ## 01/01/2027 · Diagnóstico de contexto obrigatório (MEL-04.2)
 
 Em `test_context_block_before_agent`, um teto de 500 caracteres impediu a chamada, mas o terminal não mostrou como ajustar o tamanho nem o caminho do registro. O construtor emitia apenas uma mensagem genérica e o lote omitia o detalhe. Corrigido e validado com planejamento e duas montagens do aceite.
+
+## 2027-01-01 · MEL-43 · Perda da retomada antes da primeira edição
+
+Em duas tarefas isoladas de teste, o limite após planejamento aprovado ou rejeitado produziu `blocked`. A condição de descarte considerava apenas arquivos modificados. O usuário perdia a possibilidade de retomar. Correção confirmada pelos dois casos de `test_resume_clean_budget_pause`, que falhavam antes e agora chegam à publicação sem duplicar o trabalho.
