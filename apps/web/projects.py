@@ -298,7 +298,7 @@ def project_action(app, action, row):
         ):
             abort(404)
         return {"ok": True}
-    if action not in ("settings", "init", "languages", "learn", "profile"):
+    if action not in ("settings", "init", "languages", "skills", "learn", "profile"):
         abort(404)
     if g.db.execute("SELECT 1 FROM runs WHERE ended IS NULL").fetchone():
         abort(409)
@@ -316,7 +316,7 @@ def project_action(app, action, row):
             abort(409)
         invoke(root, "init")
         return {"ok": True}
-    cmd = ["configure", "--languages", "--json"]
+    cmd = ["configure", "--skills" if action == "skills" else "--languages", "--json"]
     data = json.loads(invoke(root, *cmd))
     questions = data["questions"]
     if "answers" not in g.data:

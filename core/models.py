@@ -134,6 +134,7 @@ class RunConfig:
     investigate_acceptance: bool = False
     agent_language: dict[str, str] = field(default_factory=dict)
     active_limit_sec: int | None = None
+    skill_policy: dict = field(default_factory=dict)
 
 
 @dataclass

@@ -94,6 +94,32 @@ function confirmAction(p,title,text,route,values){
     $("modal").close();await refresh();
   });
 }
+async function skills(p){
+  const {revision,questions}=await api("skills",{project:p.id});
+  const controls=questions.map(q=>{
+    const [label,select]=field(q.title,q.options,q.current);
+    label.append(el("small",q.help+" · "+t("Atual","Current")+" "+q.current));
+    return {label,select};
+  });
+  function review(){
+    const changes=questions.map((q,i)=>[q,controls[i].select.value]).filter(([q,v])=>q.current!==v);
+    const answers=Object.fromEntries(questions.map((q,i)=>[q.id,controls[i].select.value]));
+    return api("skills",{project:p.id,revision,answers}).then(()=>{
+      const lines=changes.map(([q,v])=>el("p",q.title+" · "+q.options[q.current]+" → "+q.options[v]));
+      if(!lines.length)lines.push(el("p",t("Sem mudanças de seleção.","Selection unchanged.")));
+      dialog(t("Revisar skills","Review skills"),[...lines,btn(t("Voltar à seleção","Back to selection"),show)],async()=>{
+        await api("skills",{project:p.id,revision,answers,confirm:true});
+        $("modal").close();await refresh();
+      },t("Aplicar","Apply"));
+    });
+  }
+  function show(){
+    const items=controls.map(x=>x.label);
+    if(items.length===2)items.push(el("p",t("Sem skills no projeto. Adicione uma pasta com SKILL.md em .agents/skills/","No project skills. Add a folder with SKILL.md under .agents/skills/")));
+    dialog("Skills",items,review,t("Revisar","Review"));
+  }
+  show();
+}
 async function languages(p){
   const {revision,questions}=await api("languages",{project:p.id});
   const fields=questions.map(q=>field(q.title,q.options,q.current));
@@ -481,7 +507,7 @@ function runSummary(r){
 function timelineRows(events){
   const byId=new Map();
   for(const e of events){
-    if(e.event==="state")byId.set(e.id,{...e});
+    if(e.event==="state"||e.event==="skills")byId.set(e.id,{...e});
     if(e.event==="start")byId.set(e.id,{...e,status:"incomplete"});
     const row=byId.get(e.id);
     if(!row)continue;
@@ -660,6 +686,13 @@ async function openTimeline(run,initial=null){
     d.className="timeline-entry"+(eventFailed(row)?" timeline-error":"");
     d.append(el("small",[row.kind,row.ended&&time(row.ended),row.seconds!=null?row.seconds+"s":null,
       row.exit!=null?"exit "+row.exit:null,row.legacy?t("Histórico anterior","Legacy"):null].filter(Boolean).join(" · ")));
+    if(row.kind==="skills"){
+      d.append(el("p",t("Incluídas no prompt","Included in prompt")+" · "+(row.selected.join(", ")||"—")),
+        el("p",t("Carregamento nativo não confirmado","Native loading unconfirmed")+" · "+row.native_access),
+        el("p",t("Tokens estimados","Estimated tokens")+" · "+row.estimated_tokens+" / "+row.budget),
+        el("pre",JSON.stringify({available:row.available,excluded:row.excluded,reason:row.reason},null,2)));
+      return d;
+    }
     if(row.action){
       const actions={none:t("Concluída","Completed"),inspect:t("Revise a evidência e a candidata preservada.","Review evidence and preserved candidate."),
         answer:t("Responda à pergunta pendente.","Answer the pending question."),wait:t("Aguarde a próxima etapa.","Wait for the next step."),
@@ -1026,7 +1059,7 @@ function render(){
   if(!p.available||p.settings.mode==="skill")card.append(el("p",t("Execução pela CLI indisponível.","CLI execution unavailable.")));
   card.append(wrap,start);
   const tools=el("div",undefined,"tools");
-  tools.append(btn(t("Perfil","Profile"),()=>settings(p)),btn(t("Idiomas","Languages"),()=>languages(p)),
+  tools.append(btn(t("Perfil","Profile"),()=>settings(p)),btn(t("Idiomas","Languages"),()=>languages(p)),btn("Skills",()=>skills(p)),
     btn(t("Recuperação","Recovery"),()=>recovery(p)),btn(t("Aprendizado","Learning"),()=>learn(p)),btn(t("Diagnóstico","Diagnostics"),diagnostics),btn(t("Inicializar","Initialize"),()=>confirmAction(p,t("Inicializar projeto?","Initialize project?"),p.id+" · evoharness init","init",{})),
     btn(t("Remover","Remove"),()=>confirmAction(p,t("Remover projeto?","Remove project?"),t("Serão excluídos cadastro, perfil local, cópias do perfil, prévias, histórico Web, avisos e perguntas. O repositório, os diários da CLI e as exportações serão preservados.","Deletes registration, local profile, profile backups, previews, Web history, alerts and questions. Repository, CLI journals and exports are preserved."),"remove",{}),"danger"));
   card.append(tools);

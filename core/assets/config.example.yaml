@@ -159,3 +159,10 @@ rules_files:
   - "AGENTS.md"
   - "CLAUDE.md"
   - "constitution.md"
+
+# Opcional. Use evoharness configure --skills para aprovar versões por etapa.
+# A ausência da chave mantém o comportamento original. O orçamento é estimado.
+# skill_policy:
+#   mode: inherit
+#   budget: 1024
+#   grants: {}

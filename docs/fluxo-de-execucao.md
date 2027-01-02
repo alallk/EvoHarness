@@ -1173,3 +1173,16 @@ Antes de chamar o agente, o adaptador local procura o executável dos comandos s
 No Node, o EvoHarness também reconhece um cenário `test` ou `it` de uma linha com função de seta e uma única asserção nativa no corpo. A identificação do cenário e a verificação dos operandos continuam obrigatórias quando aplicáveis.
 
 Na retomada, um registro com versão incompatível é recusado. Para uma interrupção, confira a etapa e a árvore indicada antes de repetir a execução. Consulte a [matriz de recuperação](eventos-de-execucao.md#mel-58).
+
+## Skills por etapa
+
+Na raiz do projeto, execute `evoharness configure --skills` para revisar as instruções reutilizáveis enviadas ao agente. Na Web, use **Skills** no projeto. O backend recusa mudanças durante uma execução. Nenhuma etapa da configuração requer um modelo.
+
+1. Revise cada `SKILL.md` localmente. O catálogo busca uma pasta por skill em `.agents/skills/`, `.opencode/skills/`, `.claude/skills/` e `.harness/skills/`. Use a última pasta para disponibilizar ao EvoHarness uma cópia revisada de uma skill pessoal. O catálogo ignora links, arquivos maiores que 64 KiB e nomes fora do formato alfanumérico com hífen ou sublinhado.
+2. Confira os [quatro modos](detalhes-das-melhorias.md#mel-63). O modo `automatic` compara palavras do objetivo com componentes de pelo menos três caracteres no nome da skill. O modo `explicit` inclui as autorizadas para a etapa. As instruções podem ser enviadas ao provedor configurado. Use `{prompt_file}`. Comandos com `{prompt}` em linha não recebem conteúdo adicional das skills.
+3. Escolha o orçamento e autorize cada versão para planejamento, criação do teste, implementação ou diagnóstico. O limite sugerido é de 1.024 tokens estimados por chamada. O EvoHarness considera três bytes por token e respeita também `max_context_chars`. Se faltar espaço, omite a skill inteira. O agente pode medir outro consumo.
+4. Revise as diferenças. Na CLI, use `/back` para voltar e Enter na confirmação para cancelar. Na Web, use **Voltar à seleção** ou **Cancelar**. A aplicação grava `skill_policy` em `.harness/config.yaml`. Um arquivo alterado ou removido fica suspenso até nova autorização.
+
+Para automatizar, consulte `evoharness configure --skills --json`. Monte `answers.json` com os identificadores e as opções retornadas em `questions`. Confira a prévia com `evoharness configure --skills --json --answers answers.json --revision REVISAO`, substituindo `REVISAO` pelo campo `revision`. Acrescente `--apply` apenas para confirmar. O identificador inclui o catálogo e a configuração.
+
+Na linha do tempo, abra o evento de skills para conferir a seleção, as exclusões e o orçamento. `tool_filtered` descreve a filtragem da ferramenta nativa no perfil gerenciado. `unknown` indica que o adaptador não garante o controle. A inclusão de instruções no prompt não comprova carregamento nativo. O diário omite os textos adicionados ao prompt, mas as saídas do agente podem reproduzir informações. Evite incluir segredos.

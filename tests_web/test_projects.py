@@ -223,3 +223,23 @@ def test_schema_migration_and_future_database(tmp_path):
     with pytest.raises(ValueError):
         create_app(path, "https://localhost:7443")
     assert path.read_bytes() == before
+
+
+def test_skills_review_is_authorized_and_does_not_send_content(tmp_path,app):
+    a=login(app)
+    root=tmp_path/"ana"
+    path=root/".agents/skills/check/SKILL.md"
+    path.parent.mkdir(parents=True)
+    path.write_text("private_content_731")
+    r=post(a,"skills",project="ana")
+    assert r.status_code==200 and b"private_content_731" not in r.data
+    answers={q["id"]:q["default"] for q in r.json["questions"]}
+    answers.update({"skill_mode":"explicit","planning.agents.check":"yes"})
+    body=dict(project="ana",revision=r.json["revision"],answers=answers)
+    assert post(a,"skills",**body).status_code==200
+    config=root/".harness/config.yaml"
+    assert not config.exists()
+    assert post(a,"skills",**body,confirm=True).status_code==200
+    assert "agents.check" in config.read_text()
+    assert post(a,"skills",**body,confirm=True).status_code==409
+    assert post(login(app,"leo"),"skills",project="ana").status_code==404

@@ -1172,13 +1172,15 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 
 <a id="mel-63"></a>
 
-## MEL-63 · Skills por etapa e orçamento de contexto (proposta P1)
+## MEL-63 · Skills por etapa e orçamento de contexto (P1)
 
-O usuário poderá escolher quais instruções reutilizáveis (skills) oferecer ao agente durante planejamento, criação de testes, implementação e diagnóstico. A seleção por etapa busca reduzir o consumo de contexto e evitar instruções conflitantes. Uma skill instalada pode estar indisponível para o perfil. A presença no catálogo ou no prompt não comprova que o agente a carregou.
+**Implementada em `1.62.0`.** Seleciona skills por fase na CLI e na Web. A política usa aprovação por versão, orçamento estimado e separação entre seleção e carregamento nativo. Passaram 217 testes selecionados da CLI e os 72 testes Web, incluindo revisão no celular, autorização e alteração de arquivo após a prévia. Consulte o [guia](fluxo-de-execucao.md#skills-por-etapa).
 
-Entregar após os perfis da [MEL-20](#mel-20) e as restrições da [MEL-30](#mel-30). Preservar os comandos e o comportamento de projetos sem configuração explícita. O núcleo descreve a política. Cada adaptador informa suas capacidades e limitações, sem ampliar permissões após uma recusa.
+O usuário pode escolher quais instruções reutilizáveis (skills) oferecer ao agente durante planejamento, criação de testes, implementação e diagnóstico. A seleção por etapa busca reduzir o consumo de contexto e evitar instruções conflitantes. Uma skill instalada pode estar indisponível para o perfil. A presença no catálogo ou no prompt não comprova que o agente a carregou.
 
-| Modo proposto | Efeito solicitado |
+A seleção complementa os perfis da [MEL-20](#mel-20) e as restrições da [MEL-30](#mel-30). O EvoHarness preserva os comandos e o comportamento de projetos sem configuração explícita. O núcleo descreve a política. Cada adaptador informa suas capacidades e limitações, sem ampliar permissões após uma recusa.
+
+| Modo | Efeito solicitado |
 | --- | --- |
 | `disabled` | Solicitar a desativação de skills e informar se o adaptador consegue garanti-la. |
 | `inherit` | Usar a configuração do agente e indicar o que ele permite observar. |

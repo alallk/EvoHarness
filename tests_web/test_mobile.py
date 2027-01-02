@@ -486,3 +486,27 @@ def test_compare_history(dashboard):
     assert "12345678-model" in page.inner_text(".run-diff")
     page.evaluate("data.runs.pop();render()")
     assert not page.locator(".run-diff").count()
+
+
+def test_skill_editor_mobile(dashboard):
+    page,run=dashboard
+    seen=[]
+    def serve(route):
+        body=route.request.post_data_json
+        seen.append(body)
+        route.fulfill(json=dict(revision="abc",questions=[
+            dict(id="skill_mode",title="Modo",help="Escolha o modo",current="inherit",
+                 options={"inherit":"Herdar","explicit":"Explícito"}),
+            dict(id="skill_budget",title="Limite",help="Limite estimado",current="512",options={"512":"512"}),
+            dict(id="planning.agents.alpha",title="Planejamento",help="Guia",current="no",
+                 options={"no":"Desligado","yes":"Ligado"})]))
+    page.route("**/v1/skills",serve)
+    page.get_by_text("Skills",exact=True).first.click()
+    page.locator("#content select").last.select_option("yes")
+    page.get_by_text("Revisar",exact=True).last.click()
+    page.get_by_text("Voltar à seleção",exact=True).click()
+    assert page.locator("#content select").last.input_value()=="yes"
+    page.get_by_text("Revisar",exact=True).last.click()
+    page.locator("#accept").click()
+    page.locator("#modal").wait_for(state="hidden")
+    assert sum(bool(item.get("confirm")) for item in seen)==1

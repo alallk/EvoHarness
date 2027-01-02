@@ -303,6 +303,7 @@ class IsolatedLoop(OrchestratorLoop):
             command_guard=guard_checkout,
             used_internal_tasks=used_internal_tasks, previous_feedback=previous_feedback,
         )
+        worker.skill_root = repo
         worker.learning = self.learning
         tracked = git(worktree, "ls-files", "-z").split("\0")[:-1]
         record(

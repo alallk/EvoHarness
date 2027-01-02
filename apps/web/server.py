@@ -468,6 +468,7 @@ def create_app(database, origin, *, bind=None):
             "remove",
             "settings",
             "languages",
+            "skills",
             "learn",
             "seen",
             "profile",

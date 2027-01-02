@@ -278,7 +278,9 @@ def invoke(command, cwd, timeout, execute):
             value = str(arg).replace(filename, "{prompt_file}")
             return value.replace(inline, "{prompt}") if inline else value
         command = normalize(command) if isinstance(command, str) else [normalize(arg) for arg in command]
-        details.update(role=current.get()["stage"]["phase"], prompt=safe(prompt), prompt_id=digest(safe(prompt, len(prompt)+1000)))
+        from core.skill_policy import original_prompt
+        visible = original_prompt.get()
+        details.update(role=current.get()["stage"]["phase"], prompt=safe(prompt if visible is None else visible), prompt_id=digest(safe(prompt, len(prompt)+1000)))
     else:
         details["criterion"] = safe(validation_context.get(), 160)
     handle = begin(kind, command, cwd, **details)

@@ -257,10 +257,17 @@ def configure(args):
     if args.check:
         print(json.dumps(dict(contract_version=VERSION, **diagnose(repo)), indent=2))
         return 0
-    revision = snapshot(repo)
+    use_skills = getattr(args, "skills", False)
+    if use_skills and args.languages:
+        raise ValueError("Use --skills e --languages separadamente.")
+    revision = snapshot(repo, use_skills)
     info = inventory(repo)
     caps = capabilities()
-    schema = language_questions(read_config(repo)) if args.languages else questions(info, caps)
+    if use_skills:
+        from core.skill_policy import questions as skill_questions
+        schema = skill_questions(repo, read_config(repo))
+    else:
+        schema = language_questions(read_config(repo)) if args.languages else questions(info, caps)
     if args.revision and args.revision != revision:
         raise ValueError("O projeto mudou. Refaça a prévia.")
     if args.json and args.apply and not args.revision:
@@ -334,6 +341,13 @@ def updated_yaml(raw, changes):
     pending = dict(changes)
     patches = []
     for key, value in tree.value:
+        if key.value == "skill_policy" and key.value in pending and isinstance(value,yaml.MappingNode):
+            end = value.end_mark.index if value.flow_style else max(
+                token.end_mark.index for token in yaml.scan(text)
+                if value.start_mark.index <= token.start_mark.index < value.end_mark.index
+                and not isinstance(token, yaml.BlockEndToken))
+            patches.append((key.end_mark.index, end, ": " + json.dumps(pending.pop(key.value))))
+            continue
         if key.value == "agent_language" and key.value in pending and isinstance(value, yaml.MappingNode):
             policy = pending.pop(key.value)
             if value.flow_style:
@@ -374,6 +388,10 @@ def prepare(repo, answers):
     repo = Path(repo).resolve()
     config = read_config(repo)
     changes, files, permissions = {}, {}, {}
+    if "skill_mode" in answers:
+        from core.skill_policy import policy_from_answers
+        changes["skill_policy"] = policy_from_answers(repo, answers)
+        answers = {"tool":"keep","suite":"keep"}
     if "working" in answers:
         changes["locale"] = select_locale(answers["locale"])
         changes["agent_language"] = agent_languages({k: answers[k] for k in LANGUAGE_DEFAULTS})
@@ -411,7 +429,7 @@ def prepare(repo, answers):
                 if key not in changes and not config.get(key):
                     changes[key] = config.get("agent_cmd") or 'opencode run --standalone < "{prompt_file}"'
     effective = {**config, **changes}
-    if not effective.get("agent_cmd") and "agent_language" not in changes:
+    if not effective.get("agent_cmd") and not {"agent_language","skill_policy"}.intersection(changes):
         raise ValueError(tr("Escolha um comando de implementação.", "Choose an implementation command."))
     info = inventory(repo, effective)
     info["permissions"] = permissions
@@ -419,7 +437,7 @@ def prepare(repo, answers):
         cmd, warning = detect_verify_suite(repo)
         info.update(detected_suite=display_command(cmd), warning=warning)
     changes = {k:v for k,v in changes.items() if v != config.get(k)}
-    fields = {k: dict(before=config.get(k), after=v) if k == "agent_language"
+    fields = {k: dict(before=config.get(k), after=v) if k in ("agent_language","skill_policy")
               else dict(before=display_command(config.get(k)), after=display_command(v)) for k,v in changes.items()}
     if changes:
         cfg = local_path(repo, CONFIG)
@@ -442,8 +460,11 @@ def preview(repo, answers):
 
 
 
-def snapshot(repo):
+def snapshot(repo, skills=False):
     result = {}
+    if skills:
+        from core.skill_policy import catalog
+        result["skills"] = {key:item[0] for key,item in catalog(repo).items()}
     for key in [CONFIG, *(profile_path(name + suffix) for name in NAMES.values() for suffix in ("","-local"))]:
         path = local_path(repo, key)
         result[key] = hashlib.sha256(path.read_bytes()).hexdigest() if path.exists() else None
@@ -454,14 +475,15 @@ def apply_plan(repo, answers, revision=None):
     from core.harness_files import write_snapshot, project_run_lock
     from uuid import uuid4
     repo = Path(repo).resolve()
-    expected = revision or snapshot(repo)
+    use_skills = "skill_mode" in answers
+    expected = revision or snapshot(repo, use_skills)
     info, writes = prepare(repo, answers)
-    if not writes and snapshot(repo) == expected:
+    if not writes and snapshot(repo, use_skills) == expected:
         return info
     backup = ".harness/backups/" + uuid4().hex
     saved = []
     with project_run_lock(repo):
-        if snapshot(repo) != expected:
+        if snapshot(repo, use_skills) != expected:
             raise ValueError(tr("O projeto mudou. Refaça a prévia.", "Project changed. Preview again."))
         try:
             for path, (before, content) in writes.items():

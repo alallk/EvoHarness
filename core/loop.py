@@ -596,7 +596,7 @@ class OrchestratorLoop:
         if self.on_state:
             self.on_state("running_agent", phase="acceptance_investigation", attempt_number=number, checkpoint=before)
         with self.command_guard(), self._report_stage(activity):
-            response = self._call_agent(self.planning_runner, prompt, attempts)
+            response = self._call_agent(self.planning_runner, prompt, attempts, "diagnostic", task.objective)
         investigation = None
         if self.verifier.snapshot_tree() != before:
             self.verifier.restore_tree(before)
@@ -655,7 +655,7 @@ class OrchestratorLoop:
                 command_log.stage(task.id, "planning", len(attempts)+1)
                 self._planning = True
                 try:
-                    response = self._call_agent(self.planning_runner, prompt, attempts)
+                    response = self._call_agent(self.planning_runner, prompt, attempts, "planning", task.objective)
                 finally:
                     self._planning = False
             plan = None
@@ -717,17 +717,20 @@ class OrchestratorLoop:
                 break
         return False
 
-    def _call_agent(self, runner, prompt, attempts):
+    def _call_agent(self, runner, prompt, attempts, phase, objective=""):
+        from core.skill_policy import invoke
+        def execute():
+            return invoke(getattr(self,"skill_root",self.repo_path), self.config, runner, prompt, phase, objective)
         limit = self.config.active_limit_sec
         if limit is None:
-            return runner.run(prompt)
+            return execute()
         # A espera por resposta não faz parte da duração reportada pelo agente.
         recent = attempts[getattr(self, "_budget_start", 0):]
         spent = getattr(self, "_agent_seconds", 0) + sum(
             sum((row.validation_durations_sec or {}).values()) for row in recent)
         if spent >= limit:
             raise _ActiveLimitReached
-        response = runner.run(prompt)
+        response = execute()
         self._agent_seconds = getattr(self, "_agent_seconds", 0) + response.duration_sec
         return response
 
@@ -1595,7 +1598,7 @@ class OrchestratorLoop:
                         if pending:
                             continue
                     with self.command_guard(), self._report_stage(agent_stage_message):
-                        agent_res = self._call_agent(active_runner, prompt, attempts)
+                        agent_res = self._call_agent(active_runner, prompt, attempts, phase, task.objective)
                     if channel is None or not agent_res.success:
                         break
                     declaration = extract_envelope(agent_res.output) or {}

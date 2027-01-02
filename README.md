@@ -606,3 +606,7 @@ Para conferir a [linha do tempo](docs/diario-de-comandos.md), execute `evoharnes
 Na Web, abra **Comandos e resultados** e escolha **Linha do tempo** para consultar as saídas e filtrar falhas.
 
 Antes de retomar uma tarefa interrompida, consulte a [matriz de recuperação](docs/eventos-de-execucao.md#mel-58). A CLI recusa registros incompatíveis.
+
+## Selecionar skills por etapa
+
+Na raiz do projeto, execute `evoharness configure --skills` ou use **Skills** na Web. Revise os arquivos antes de autorizar o envio de instruções ao agente. Consulte o [guia de configuração](docs/fluxo-de-execucao.md#skills-por-etapa). Sem configuração, os comandos existentes permanecem inalterados.

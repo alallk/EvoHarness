@@ -252,3 +252,11 @@ def session_activity(session_id, database=None):
             """, (session_id,)).fetchall()
     except (OSError, sqlite3.Error):
         return []
+
+
+def skill_access(template, profile):
+    """A disponibilidade da ferramenta não confirma o carregamento de uma skill."""
+    if (profile == "host" and manages_session(template) and "OPENCODE_CONFIG_CONTENT" not in os.environ
+            and re.search(r"(?:^|\s)--agent[= ]+evo-(planner|qa|developer)(?:-local)?(?=\s|$)",template)):
+        return "tool_filtered"
+    return "unknown"

@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [47 estão implementadas](#implementadas), [10 estão parciais](#parciais), [5 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [48 estão implementadas](#implementadas), [10 estão parciais](#parciais), [4 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-63"></a>[`MEL-63`](detalhes-das-melhorias.md#mel-63) | **Implementada** | P1 · Selecionar skills por etapa e controlar o consumo de contexto | Versão `1.62.0`. [Entrega e testes](detalhes-das-melhorias.md#mel-63). | — |
 | <a id="mel-61"></a>[`MEL-61`](eventos-de-execucao.md#mel-61) | **Implementada** | P1 · Comparar execuções, modelos e configurações | Versão `1.61.0`. [Entrega e testes](eventos-de-execucao.md#mel-61). | — |
 | <a id="mel-60"></a>[`MEL-60`](eventos-de-execucao.md#mel-60) | **Implementada** | P1 · Reproduzir visualmente uma execução histórica | Versão `1.60.0`. [Entrega e testes](eventos-de-execucao.md#mel-60). | — |
 | <a id="mel-59"></a>[`MEL-59`](eventos-de-execucao.md#mel-59) | **Implementada** | P1 · Exibir consumo e desempenho por etapa | Versão `1.59.0`. [Entrega e testes](eventos-de-execucao.md#mel-59). | — |
@@ -80,7 +81,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-63"></a>[`MEL-63`](detalhes-das-melhorias.md#mel-63) | **Proposta** | P1 · Selecionar skills por etapa e controlar o consumo de contexto | A MEL-20 configura perfis e a MEL-30 limita ferramentas. | Configurar a seleção na CLI e na Web, limitar tokens e distinguir seleção de carregamento confirmado. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |

@@ -165,7 +165,9 @@ def _build_run_config(args: argparse.Namespace, repo: Path, file_cfg: dict | Non
     if profile not in ("host", "sandbox"):
         raise ValueError(tr("execution_profile deve ser host ou sandbox.", "execution_profile must be host or sandbox."))
 
+    from core.skill_policy import validate_policy
     return RunConfig(
+        skill_policy=validate_policy(file_cfg.get("skill_policy",{})),
         investigate_acceptance=args.investigate_acceptance,
         agent_language=agent_languages(file_cfg.get("agent_language", {})),
         agent_cmd=agent_cmd,
@@ -669,6 +671,7 @@ def build_parser() -> argparse.ArgumentParser:
     setup.add_argument("--locale", choices=["pt-BR", "en"])
     setup.add_argument("--json", action="store_true")
     setup.add_argument("--revision")
+    setup.add_argument("--skills", action="store_true", help="Seleciona skills por etapa e orçamento estimado.")
     setup.add_argument("--languages", action="store_true", help="Configura o idioma da CLI, do trabalho, dos comentários e de novos nomes.")
     setup.add_argument("--metrics", action="store_true")
     setup.add_argument("--check", action="store_true")
