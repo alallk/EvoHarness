@@ -292,7 +292,7 @@ O `evoharness init` gera `.harness/config.yaml` com os padrões de execução. A
 | `locale` | Idioma das mensagens do EvoHarness e das explicações solicitadas ao agente para o usuário. Aceita `pt-BR` (padrão) ou `en`. |
 | `max_log_lines` | Quantas linhas da saída de cada erro são mantidas. |
 | `fast_check` | Uma checagem rápida, como compilação ou lint. |
-| `reuse_candidate` | `true` por padrão. Em nova execução isolada, procura trabalho preservado antes de planejar e revalida com os comandos atuais. Use `--no-reuse-candidate` para partir da base ou `--reuse-candidate` para ativar. Consulte o [fluxo](docs/fluxo-de-execucao.md#reaproveitamento-entre-execuções). |
+| `reuse_candidate` | `true` por padrão. Em nova execução isolada, procura trabalho preservado antes de planejar e revalida com os comandos atuais. Use `--restore-candidate ID` na CLI interativa para revisar uma execução específica, `--no-reuse-candidate` para partir da base ou `--reuse-candidate` para ativar. Consulte o [fluxo](docs/fluxo-de-execucao.md#reaproveitamento-entre-execuções). |
 | `decompose` | `true` por padrão. Ativa o planejamento por tarefa no TDD isolado. As opções `--decompose` e `--no-decompose` prevalecem sobre o YAML. |
 | `verify_suite` | A suíte geral de testes do projeto. No TDD isolado guiado por critérios do Spec Kit, roda após cada aceite aprovado e volta a rodar antes da integração. |
 | `auto_commit` | Se o EvoHarness cria um commit ao aprovar uma tarefa. |

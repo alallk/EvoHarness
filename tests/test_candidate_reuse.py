@@ -13,8 +13,8 @@ def git(repo, *args):
     return subprocess.check_output(["git", *args], cwd=repo, text=True).strip()
 
 
-@pytest.mark.parametrize("mode", ["published", "ready", "repair", "changed", "base", "scope", "missing", "disabled", "guided"])
-def test_new_run_revalidates_only_compatible_candidate_before_planning(tmp_path, mode):
+@pytest.mark.parametrize("mode", ["published", "ready", "repair", "changed", "base", "scope", "missing", "disabled", "guided", "manual"])
+def test_new_run_revalidates_only_compatible_candidate_before_planning(tmp_path, mode, monkeypatch):
     repo = tmp_path / "repo"
     repo.mkdir()
     git(repo, "init", "-q")
@@ -83,7 +83,16 @@ print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=[p
     existing = set(journal.parent.glob("*.json"))
     calls.write_text("")
 
+    questions = []
+    if mode == "manual":
+        args.extend(["--restore-candidate", journal.stem])
+        assert main(args) == 1
+        args.remove("--non-interactive")
+        monkeypatch.setattr(sys.stdin, "isatty", lambda: True)
+        monkeypatch.setattr("builtins.input", lambda text: questions.append(text) or "s")
     code = main(args)
+    if mode == "manual":
+        assert any(journal.stem in question and "result" in question for question in questions)
 
     latest, = [p for p in journal.parent.glob("*.json") if p not in existing]
     state = json.loads(latest.read_text(encoding="utf-8"))
@@ -96,7 +105,7 @@ print(json.dumps(dict(status_proposto='alteracao_aplicada',arquivos_alterados=[p
     assert (repo / "result").read_text() == "ok"
     assert (repo / "tasks.md").read_text() == task.replace("[ ]", "[x]")
     assert (tree / "result").read_text() == ("partial" if mode == "repair" else "ok")
-    assert calls.read_text().splitlines() == {"published": [], "ready": [], "repair": ["implement"], "guided": ["test","implement"]}[mode]
+    assert calls.read_text().splitlines() == {"published": [], "manual": [], "ready": [], "repair": ["implement"], "guided": ["test","implement"]}[mode]
 
     if mode == "published":
         assert git(repo, "status", "--porcelain") == ""

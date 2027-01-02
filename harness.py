@@ -9,6 +9,7 @@ com .harness/config.yaml do repositório alvo e parâmetros explícitos de linha
 import argparse
 import json
 import os
+import re
 import signal
 import sys
 from io import TextIOWrapper
@@ -382,6 +383,11 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError(tr("--batch-size e --plan-only exigem --speckit.", "--batch-size and --plan-only require --speckit."))
     if args.plan_only and args.batch_size is None:
         raise ValueError(tr("--plan-only exige --batch-size.", "--plan-only requires --batch-size."))
+    if args.restore_candidate is not None and (
+        args.resume or args.non_interactive or args.plan_only or not sys.stdin.isatty()
+        or not re.fullmatch("[0-9a-f]{32}", args.restore_candidate)
+    ):
+        raise ValueError("--restore-candidate exige ID de execução e uma nova rodada interativa.")
     if args.resume and args.auto_calibration is not None:
         raise ValueError("--resume preserva a política de calibração original.")
     if args.task_delay is not None and not (args.tasks_file or args.speckit):
@@ -474,6 +480,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     config.slice_context = args.slice_context
     config.prompt_format = args.prompt_format
     config.reuse_candidate = args.reuse_candidate
+    if args.restore_candidate and (len(tasks) != 1 or not config.isolated or not config.reuse_candidate):
+        raise ValueError("--restore-candidate exige uma tarefa isolada com reuso habilitado.")
     if config.isolated:
         if not config.auto_commit:
             raise ValueError(tr("A execução isolada exige commits para integrar a tarefa.", "Isolated runs require commits to integrate the task."))
@@ -532,6 +540,8 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
 
     loop_class = IsolatedLoop if config.isolated else OrchestratorLoop
     loop_options = {}
+    if args.restore_candidate:
+        loop_options["selected_candidate"] = args.restore_candidate
     desktop_run_id = os.environ.pop("EVOHARNESS_DESKTOP_RUN_ID", "")
     if desktop_run_id:
         try:
@@ -784,6 +794,8 @@ def build_parser() -> argparse.ArgumentParser:
         "--speckit", nargs="?", const="", metavar="CAMINHO",
         help="Arquivo ou diretório do Spec Kit. Sem caminho, usa a feature ativa.",
     )
+    run_parser.add_argument("--restore-candidate", metavar="ID",
+                            help="Revise uma candidata isolada pelo ID da execução antes de restaurar e revalidar.")
     run_parser.add_argument("--batch-size", type=int, help="Seleciona até N tarefas do Spec Kit por dependência.")
     run_parser.add_argument("--plan-only", action=argparse.BooleanOptionalAction, help="Exibe a seleção do lote sem executar agentes.")
     run_parser.add_argument("--require-readiness", action="store_true", help=argparse.SUPPRESS)

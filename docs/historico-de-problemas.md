@@ -658,3 +658,9 @@ Em duas tarefas isoladas de teste, o limite após planejamento aprovado ou rejei
 ## 2027-01-01 · Prévia de lote com YAML inválido
 
 Na validação da MEL-05, uma lista Markdown cadastrada como YAML gerou erro 500 e o analisador incluiu o conteúdo no log de exceção. A prévia não tratava o erro de leitura. Correção validada por `test_invalid_yaml_preview`, que antes falhava e agora recebe 409 sem o conteúdo. Passaram 15 testes da CLI e 18 da Web.
+
+## 2027-01-01 · MEL-43 · Chamadas de publicação sem plano recuperado
+
+Durante a validação da MEL-52, dois testes de publicação falharam com `TypeError`. O EvoHarness passava `plan_validated` mesmo quando a execução não retomava um plano. Isso quebrava a assinatura anterior usada nas verificações de timeout e reuso. A correção limita o argumento à retomada com plano conferido.
+
+Os dois cenários passaram na repetição dos 137 testes selecionados da CLI.

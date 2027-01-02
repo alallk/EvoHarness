@@ -132,12 +132,14 @@ def _check_tests(worker, candidate, base):
     return True
 
 
-def restore_candidate(worker, task, journal, state):
+def restore_candidate(worker, task, journal, state, *, selected=None, review=None):
     verifier = worker.verifier
     base = state["base"]
     for key, data in previous_runs(journal, state):
         if data.get("transition") == "completed":
             break
+        if selected and key != selected:
+            continue
         if data.get("transition") not in ("partial", "blocked", "interrupted"):
             continue
         try:
@@ -146,6 +148,17 @@ def restore_candidate(worker, task, journal, state):
             continue
         if not candidate:
             continue
+        if selected:
+            from core.redaction import redact
+            changes = verifier.git_output("diff", "--no-ext-diff", "--no-textconv", "--stat",
+                                          base, candidate.tree, "--")
+            question = redact(
+                f"Tarefa {task.id} | execução {key} | árvore {candidate.tree}\n{changes}\n"
+                "Restaurar em nova área isolada e revalidar? A execução poderá chamar o agente "
+                "e publicar se o aceite passar. Recusar encerra a tarefa."
+            )
+            if not review or not review(question):
+                raise ValueError("Restauração cancelada antes de aplicar a candidata.")
         allowed = verifier.allowed_commands.copy() if verifier.allowed_commands is not None else None
         accepted = False
         try:
@@ -164,4 +177,8 @@ def restore_candidate(worker, task, journal, state):
                 verifier.restore_tree(base)
         if accepted:
             return candidate
+        if selected:
+            raise ValueError("A candidata não passou pela conferência da árvore ou dos testes.")
+    if selected:
+        raise ValueError("Candidata incompatível ou indisponível. Confira o ID, a tarefa e a base.")
     return None

@@ -210,3 +210,43 @@ def test_controls_require_a_passing_copy_before_testing_mutations(tmp_path, time
     else:
         assert calls == [None, ("sample", b"B"), ("sample", b"A")]
         assert outcome.passed
+
+
+@pytest.mark.parametrize("mode", ["cancel", "confirm", "invalid", "failed"])
+def test_manual_candidate_requires_review(tmp_path, monkeypatch, mode):
+    restored, questions, checked = [], [], []
+    verifier = SimpleNamespace(
+        allowed_commands=set(), restore_tree=restored.append, snapshot_tree=lambda: TREE,
+        git_output=lambda *args: "M  src/value.txt", changed_paths=lambda *_: ["src/value.txt"])
+    worker = SimpleNamespace(verifier=verifier, repo_path=tmp_path)
+    monkeypatch.setattr(candidates, "previous_runs", lambda *_: [
+        ("f" * 32, {"transition": "partial"}), (KEY, {"transition": "partial"})])
+
+    def select(worker, task, key, *args):
+        assert key == KEY
+        return None if mode == "invalid" else SimpleNamespace(tree=TREE)
+
+    def review(question):
+        questions.append(question)
+        return mode != "cancel"
+
+    def check(*args):
+        checked.append(True)
+        return mode != "failed"
+
+    monkeypatch.setattr(candidates, "_candidate", select)
+    monkeypatch.setattr(candidates, "_check_tests", check)
+
+    def restore():
+        return candidates.restore_candidate(worker, Task("T01", "One", "One"), tmp_path,
+                                            {"base": "base"}, selected=KEY, review=review)
+    if mode == "confirm":
+        assert restore().tree == TREE
+        assert restored == [TREE]
+    else:
+        with pytest.raises(ValueError):
+            restore()
+        assert restored == ([TREE, "base"] if mode == "failed" else [])
+    assert bool(checked) == (mode in ("confirm", "failed"))
+    if mode != "invalid":
+        assert "src/value.txt" in questions[0] and TREE in questions[0]

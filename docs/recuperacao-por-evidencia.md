@@ -77,6 +77,10 @@ Depois da MEL-49, comparar o [protocolo experimental](contrato-publico-minimo.md
 | MEL-52.1 | MEL-50 e MEL-45 | Identificar a melhor e a última árvore por critérios e suíte. |
 | MEL-52.2 | MEL-52.1 | Exibir diferenças autorizadas e exigir confirmação para restaurar. Revalidar antes de aprovar. |
 
+**MEL-52.2 · Parcial em `1.68.0`.** Nove testes de restauração passaram, incluindo um projeto Git temporário. A regressão selecionada passou em 137 casos após a correção de compatibilidade da MEL-43. A seleção manual alcança o checkpoint preservado de cada execução.
+
+No projeto, repita o comando original de uma tarefa isolada com `--restore-candidate ID`. Retire `--non-interactive`. Use o nome do arquivo em `.harness/state/` sem `.json`. O ID identifica uma execução, não uma revisão Git arbitrária. A prévia mostra a tarefa, a árvore e o resumo por arquivo. Responda `s` para autorizar o uso do checkpoint preservado. Qualquer outra resposta cancela a restauração. A área antiga é preservada. Após confirmar, o EvoHarness verifica a cópia, os testes recuperados e o aceite atual. A rodada pode chamar o agente e publicar após aprovação. A Web mantém a comparação sem restaurar.
+
 **MEL-52 · Parcial em 1.51.0**. Doze verificações de comparação e diário e dois testes Web passaram. A comparação usa identificadores de árvore da mesma tarefa e diferenças de critérios. Uma ausência de evidência não seleciona a candidata por duração ou ordem.
 
 <a id="mel-53"></a>

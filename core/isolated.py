@@ -148,12 +148,14 @@ def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, 
 class IsolatedLoop(OrchestratorLoop):
     def __init__(
         self, repo: Path, config: RunConfig, *, prepare_source=None, publish_source=None, review=None,
+        selected_candidate: str | None = None,
         source: str = "", recovered: tuple[str, dict] | None = None,
         implementation_history: list[AttemptRecord] | None = None, **kwargs,
     ):
         super().__init__(repo, config, **kwargs)
         self.prepare_source = prepare_source
         self.publish_source = publish_source
+        self.selected_candidate = selected_candidate
         self.review = review
         self.original_branch, self.expected_head = original_state(repo, source=source)
         self.recovered = recovered
@@ -360,7 +362,10 @@ class IsolatedLoop(OrchestratorLoop):
             else:
                 candidate = None
                 if not self.recovered and self.config.reuse_candidate:
-                    candidate = restore_candidate(worker, isolated_task, journal, state)
+                    manual = {}
+                    if self.selected_candidate:
+                        manual = dict(selected=self.selected_candidate, review=self.review)
+                    candidate = restore_candidate(worker, isolated_task, journal, state, **manual)
                 if candidate:
                     isolated_task = candidate.task
                     worker.reused_from = candidate.execution_id
@@ -382,9 +387,10 @@ class IsolatedLoop(OrchestratorLoop):
                         state["plan_sha256"] = sha256(json.dumps(candidate.plan, sort_keys=True).encode()).hexdigest()
                     record("revalidating", reused_from=candidate.execution_id, checkpoint=candidate.tree,
                            reused_tests=candidate.tests)
-                result = worker.execute_task(
-                    isolated_task, plan_validated=bool(self.recovered and state.get("plan_sha256")),
-                )
+                if self.recovered and state.get("plan_sha256"):
+                    result = worker.execute_task(isolated_task, plan_validated=True)
+                else:
+                    result = worker.execute_task(isolated_task)
                 if candidate:
                     result.reused_from = candidate.execution_id
             check_checkout()
