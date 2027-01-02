@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [52 estão implementadas](#implementadas), [9 estão parciais](#parciais), [1 é proposta](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [53 estão implementadas](#implementadas), [8 estão parciais](#parciais), [1 é proposta](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
@@ -72,9 +72,9 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-46"></a>[`MEL-46`](detalhes-das-melhorias.md#mel-46) | **Parcial** | P0 · Explicar e recomendar o comando e completar a migração funcional para a Web | Versão `1.72.0`. [Evidências](detalhes-das-melhorias.md#mel-46). | Concluir o aceite remoto T017 com dois navegadores, contas, projetos e agentes. |
 | <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Parcial** | Transformar o histórico em sugestões verificáveis | Versão `1.70.0`. [Evidências](detalhes-das-melhorias.md#mel-02). | Medir ganhos com o modelo real em rodadas comparáveis. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Parcial** | Fatiar o contexto do agente de forma determinística | Versão `1.63.0`. [Evidências](detalhes-das-melhorias.md#mel-041). | Comparar rodadas equivalentes com o mesmo modelo e vincular as medições. |
-| <a id="mel-46"></a>[`MEL-46`](detalhes-das-melhorias.md#mel-46) | **Parcial** | P0 · Explicar e recomendar o comando e completar a migração funcional para a Web | [Compositor](compositor.md), recomendação, parada, reserva, perfis, diretórios, retenção e diagnóstico. Testes no Windows e Ubuntu via WSL. | Aceite remoto T017 e MEL-46.9 condicionada à MEL-02.1 e MEL-05. |
 | <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Concluir a avaliação pareada da MEL-04.1. MEL-04.2 entregue. |
 | <a id="mel-06"></a>[`MEL-06`](detalhes-das-melhorias.md#mel-06) | **Parcial** | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | O leitor reconhece legendas como `[P]` e `[Story]`. | Ignorar checkboxes auxiliares sem ocultar erros nas tarefas. |
 | <a id="mel-14"></a>[`MEL-14`](detalhes-das-melhorias.md#mel-14) | **Parcial** | Avaliar e adaptar mecanismos portáveis do ECC | O EvoHarness limita o escopo e protege testes de aceite por critério. | Validar o ciclo completo com Qwen local e avaliar os demais mecanismos. |

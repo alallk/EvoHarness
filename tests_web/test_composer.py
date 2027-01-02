@@ -125,3 +125,17 @@ def test_preview_calibration(app):
     assert response.status_code == 200
     assert "--auto-calibration" in response.json["command"]
     assert next(r for r in response.json["options"] if r["key"] == "calibrate")["suspended"]
+
+
+def test_preview_wait_effect(app, tmp_path):
+    from apps.web.server import grant
+    root = tmp_path / "ana"
+    (root / "tasks.md").write_text("- [ ] T001 One\n- [ ] T002 Two\n")
+    grant(app, "ana", "ana", root, {"demo": ["speckit", "tasks.md"]})
+    client = login(app)
+    for batch, delay, expected in [(1, 30, 0), (2, 0, 0), (2, 15, 15)]:
+        result = post(client, "preview", project="ana", source="demo",
+                      options={"batch": batch, "delay": delay})
+        assert result.status_code == 200
+        row = next(row for row in result.json["options"] if row["key"] == "delay")
+        assert row["planned_delay_sec"] == expected

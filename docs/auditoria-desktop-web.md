@@ -50,13 +50,13 @@ Consulte [processos](../apps/web/runs.py), [inicialização](../apps/web/__main_
 | RF-05 | Ausente | Mesmo problema de 001 RF-16. Não há fluxo de reativação explícita após atualização. | 2 |
 | RF-06 | Parcial | O backend verifica o contrato ao iniciar. A versão mínima usada para opções avançadas não prova suporte por opção. | 1, 2 |
 | RF-07 | Atendido | `test_preview_flags_match_process` e `test_stale_preview` conferem argumentos e revisão da prévia. Caminhos e integrações ficam ocultos. | — |
-| RF-08 | Condicional | A calibração da MEL-02.1 ainda depende da CLI. Quando disponível, explicar suspensão por tempo explícito, inclusive extensão zero. | 9 |
-| RF-09 | Condicional | A pausa da MEL-05 depende da CLI. Validar inteiros e explicar quando não se aplica. | 9 |
+| RF-08 | Implementado localmente | O compositor mostra quando o tempo explícito suspende a calibração, inclusive com extensão zero. | 9 |
+| RF-09 | Implementado localmente | A prévia valida a pausa e mostra a espera do lote ou a ausência de espera. | 9 |
 | RF-10 | Parcial | `one_active` e `test_reconnect_and_stop` protegem uma base compartilhada. Falta provar exclusão entre bases distintas e execuções locais na mesma máquina. | 5 |
 | RF-11 | Atendido | `test_journal_events` e `test_run_guidance` verificam eventos e diagnóstico da execução Web. | — |
 | RF-12 | Parcial | `test_real_stop` cobre interrupção real. O monitor usa código 130. Falta comprovar o resultado de cada tarefa em lote e as aprovações preservadas. | 5 |
 | RF-13 | Parcial | Reiniciar sem confirmação produz `unknown`, mas o monitor converte 130 em `interrupted` mesmo sem consultar o estado terminal da tarefa. | 5 |
-| RF-14 | Condicional | A interrupção da pausa depende de 002 RF-09. | 9 |
+| RF-14 | Implementado localmente | Interromper a espera na CLI impede o início da próxima tarefa. O aceite remoto continua na T017. | 9 |
 | RF-15 | Parcial | `source_plan` restringe `resume` a estados autorizados. `test_unavailable_resume` cobre recusa. Falta comprovar retomada positiva até o resultado na Web. | 5 |
 | RF-16 | Adaptado | A execução pertence ao backend e sobrevive à aba. A bandeja ficou no Desktop. | — |
 | RF-17 | Adaptado | Sair da conta mantém a execução. Parar exige ação separada e confirmada. | — |
@@ -79,4 +79,4 @@ As tabelas acima preservam o diagnóstico original da versão `1.32.0`. Consulte
 | 001 RF-04 e RF-05 | Modo separado do perfil e aviso de indisponibilidade da Skill. A Web não recebeu uma fonte de telemetria da Skill. |
 | 001 RF-07, RF-08, RF-11, RF-12, RF-15 e 002 RF-19 | Identidade da pasta no mesmo volume, categorias de exclusão, reversão transacional, migração e retenção revisável. A limpeza de histórico exige escolha explícita. |
 | 001 RF-03, RF-18 e 002 RF-20 | Diagnóstico da CLI e validação local em Windows e Ubuntu via WSL. O navegador confirmou português e inglês no compositor. O acesso por outro dispositivo continua na T017. |
-| 002 RF-08, RF-09 e RF-14 | Continuam condicionais. A CLI ainda não oferece calibração nem pausa entre tarefas. |
+| 002 RF-08, RF-09 e RF-14 | Disponíveis localmente desde a entrega da MEL-46.9. A T017 continua pendente. |

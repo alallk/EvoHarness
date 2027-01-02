@@ -66,6 +66,8 @@ def resolve(contract, source, project, profile, choices, inactive=()):
     for flag, (key, default, minimum, maximum, config) in EDITABLE.items():
         spec = options.get(flag, {})
         supported = spec.get("policy") == "editable" and source in spec["sources"]
+        if key == "calibrate":
+            supported = supported and source in options.get("--no-auto-calibration", {}).get("sources", [])
         if not supported or key in inactive:
             if key in profile:
                 rows.append(dict(flag=flag, key=key, value=profile[key], origin="profile",

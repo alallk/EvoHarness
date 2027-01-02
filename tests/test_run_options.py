@@ -83,3 +83,11 @@ def test_slice_flag_all_new_task_sources():
         flags,rows=resolve(contract,source,{}, {}, {"slice":True})
         assert "--slice-context" in flags
         assert not "--slice-context" in resolve(contract,source,{}, {}, {})[0]
+
+
+def test_calibration_requires_both_switches():
+    from core.run_options import catalog, resolve
+    contract = catalog(harness.build_parser())
+    contract["options"].pop("--no-auto-calibration")
+    flags, rows = resolve(contract, "task", {}, {}, {})
+    assert not any(r["key"] == "calibrate" for r in rows)

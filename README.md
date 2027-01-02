@@ -624,3 +624,5 @@ Para experimentar a [calibração por fase](docs/compositor.md#calibração-do-t
 Use `evoharness audit --history` no projeto para comparar os primeiros cartões com e sem `--slice-context` em rodadas comparáveis.
 
 O campo `metrics.statistics_sec` do histórico separa durações e timeouts do agente e das verificações por fase.
+
+A prévia da Web estima o tempo de espera se o lote inteiro for executado.

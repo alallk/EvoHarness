@@ -1148,6 +1148,8 @@ Validação da entrega em 31/12/2026 com 188 testes selecionados da CLI e 48 da 
 
 ## MEL-46 · Compor o comando e concluir a migração funcional para a Web
 
+**Parcial em `1.72.0`**. A MEL-46.9 mostra a espera total do lote e a suspensão por tempo explícito. A Web exige que a CLI ofereça ambas as opções de calibração. Passaram 25 testes da CLI e 20 da Web. Concluir o aceite remoto T017 com dois navegadores, contas, projetos e agentes.
+
 **P0 · Entrega parcial em 31/12/2026.** A primeira etapa permite que o operador entenda e decida o que executar. A [auditoria dos 38 requisitos](auditoria-desktop-web.md) identifica as obrigações de cada tarefa. A [MEL-34](#mel-34) cobre a prévia e a [MEL-45](#mel-45) registra resultados. A recomendação deve aparecer antes da confirmação e funcionar sem consultar um modelo.
 
 | Ordem proposta | Dependências | Resultado e critério de aceite |
@@ -1184,7 +1186,7 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 
 **MEL-46.8 · Validação local implementada.** A identificação da CLI verifica produto, versão, contrato e suporte a inicialização antes de abrir a base. Os testes distinguiram ausência, falha de execução e resposta incompatível. No Windows passaram 24 testes de CLI, 60 da Web e o teste adicional de idioma. No Ubuntu via WSL passaram 24 testes de CLI e 40 da Web, incluindo navegador em dois idiomas, parada e retomada. O [aceite remoto T017](../specs/004-evoharness-web/tasks.md) permanece pendente, conforme a escolha do operador de validar localmente.
 
-**MEL-46.9 · Condicional.** Nenhuma opção de pausa ou calibração aparece no parser de `run` em `1.42.0`. A sugestão editável de extensão não altera o tempo automaticamente. Retomar cada parte quando a CLI anunciar o recurso correspondente.
+**Histórico anterior à MEL-46.9.** Nenhuma opção de pausa ou calibração aparece no parser de `run` em `1.42.0`. A sugestão editável de extensão não altera o tempo automaticamente. Retomar cada parte quando a CLI anunciar o recurso correspondente.
 
 **MEL-43.1 · Simulação disponível.** O [simulador](diario-de-comandos.md) compara limite ativo com históricos de sucesso e interrupção. A medição usa tempo registrado do agente e das validações. Não definir limite padrão antes da calibração.
 

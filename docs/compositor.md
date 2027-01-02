@@ -70,3 +70,5 @@ O EvoHarness considera até dez rodadas do mesmo contrato. Para uma tarefa avuls
 Consulte `config.calibration` em `.harness/run_log.json` para ver os identificadores das rodadas, a mediana, o percentil 90 e o motivo. Nenhum ajuste reescreve o YAML.
 
 Após uma pausa entre critérios, a retomada descobre novamente os comandos e comprova a falha original dos testes preservados. O EvoHarness repete as verificações antes de chamar o agente para o próximo trabalho pendente. Se o teste mudou ou a falha original não puder ser confirmada, confira o diário e a árvore preservada.
+
+A Web calcula a espera máxima planejada entre tarefas multiplicando o intervalo pelo número de transições no lote. Uma única tarefa não espera. A calibração só aparece quando a CLI permite ativar e desativar a opção.

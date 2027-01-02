@@ -172,6 +172,9 @@ def source_plan(app, row, source, options=None, token=""):
         tasks = [value]
     else:
         tasks = ["T01"]
+    for option in rows:
+        if option["key"] == "delay" and not option["inactive"]:
+            option["planned_delay_sec"] = max(0, len(tasks) - 1) * option["value"]
     args.extend(flags)
     if "questions:1" in app.capabilities.get("capabilities", []):
         args.extend(["--questions", app.config["QUESTIONS"], "--question-run", token])

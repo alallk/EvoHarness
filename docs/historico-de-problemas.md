@@ -674,3 +674,7 @@ Na validação do recorte, IDs de amostra e a própria opção de recorte entrav
 ## 02/01/2027 · MEL-02 · Compatibilidade da amostra
 
 Na revisão da calibração, o contrato incluía ID e título da tarefa mesmo com objetivo e aceite idênticos, mas não distinguia a política de recorte. Isso descartava amostras úteis e permitia misturar contextos diferentes. A regressão de tarefas equivalentes falhou antes da correção e passou com a nova chave.
+
+## 02/01/2027 · MEL-46.9 · Prévia de lotes
+
+Uma CLI simulada sem opção de desligar a calibração ainda exibia o controle. A prévia também omitia a espera do lote. Os testes de contrato e da prévia falhavam antes e passaram após verificar ambas as opções e calcular a espera conforme a seleção.

@@ -290,6 +290,11 @@ async function preview(p,source,options={}){
       [wrap,input]=field(title,values,value);
       input.onchange=()=>{changes[key]=key==="batch"?Number(input.value):input.value==="true";dirty()};
     }
+    if(key==="delay"){
+      const wait=row.planned_delay_sec;
+      group.append(el("strong",wait?t("Espera total se todo o lote executar","Total wait if all tasks run")+" · "+wait+" s":
+        value?t("Tarefa única. Sem espera.","Single task. No waiting."):t("Pausa desativada.","Delay disabled.")));
+    }
     if(row.suspended)group.append(el("strong",t("Calibração suspensa pelo tempo definido nesta execução.","Calibration suspended by explicit timeout settings.")));
     input.name=key;
     group.append(wrap,el("small",help),el("strong",flag),
