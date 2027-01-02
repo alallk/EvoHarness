@@ -628,3 +628,5 @@ O campo `metrics.statistics_sec` do histórico separa durações e timeouts do a
 A prévia da Web estima o tempo de espera se o lote inteiro for executado.
 
 Em `tasks.md`, use `## Checklist auxiliar` antes das verificações que não representam tarefas. Inicie a lista de tarefas em outro título.
+
+O TDD isolado aceita [controles de presença de chaves JSON](docs/fluxo-de-execucao.md#aceite-de-chaves-json) com objetivo explícito e teste de aceite.

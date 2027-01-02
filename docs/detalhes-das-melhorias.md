@@ -697,6 +697,8 @@ Experimentar permitir que o agente formule unidades menores com objetivos observ
 
 ## MEL-18 · Avaliar validação por tipo de tarefa
 
+**Parcial em `1.73.0`**. O adaptador valida presença de chaves de primeiro nível com um controle positivo e remoções individuais. Em três cenários de integração simulada, aprovou o consumidor correto e rejeitou a verificação parcial e a resposta constante. Nenhuma decisão incorreta nesses três casos. Passaram 194 testes selecionados da CLI. Avaliar outros formatos e integrações e medir decisões incorretas com o modelo local.
+
 **Dependências e referências.** Preservar aceites obrigatórios.
 
 A integração futura com a [MEL-21](#mel-21) usará as capacidades declaradas pelo adaptador para selecionar evidências. Os controles atuais continuam independentes dessa entrega.

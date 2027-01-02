@@ -678,3 +678,7 @@ Na revisão da calibração, o contrato incluía ID e título da tarefa mesmo co
 ## 02/01/2027 · MEL-46.9 · Prévia de lotes
 
 Uma CLI simulada sem opção de desligar a calibração ainda exibia o controle. A prévia também omitia a espera do lote. Os testes de contrato e da prévia falhavam antes e passaram após verificar ambas as opções e calcular a espera conforme a seleção.
+
+## 02/01/2027 · MEL-18 · Evidência de chaves JSON existentes
+
+A integração temporária que consumia duas chaves ficava inconclusiva porque o adaptador aceitava apenas linhas de texto. A primeira implementação também variava espaços entre cópias, o que poderia causar falso positivo. O teste de equivalência de bytes reproduziu a diferença. A correção usa o mesmo formato em todas as cópias. Regressões de precisão decimal, duplicidade e consumo parcial passaram.

@@ -415,6 +415,12 @@ O agente usa a soma de `timeout_sec` e `extend_timeout_sec`. Por padrão, cada c
 
 Se o agente atingir o timeout depois de editar, o EvoHarness valida a candidata pelos aceites conhecidos após conferir o escopo aplicável. Na implementação isolada, um aceite reprovado com evidência permite reaproveitar a candidata na mesma rodada. A chamada seguinte recebe os caminhos preservados e a primeira falha. Uma alteração posterior que viola o escopo é revertida para a candidata preservada. Se o aceite voltar a falhar na mesma árvore, o EvoHarness registra a ocorrência e pede outra abordagem enquanto houver tentativas. A publicação continua sujeita às verificações finais. Se a verificação da candidata isolada expirar, `run --resume ID` repete a validação sobre o checkpoint registrado. `--validation-timeout` também pode ser informado na retomada. Em execução não isolada, o rollback restaura o índice e os arquivos graváveis ao estado do início da tarefa.
 
+### Aceite de chaves JSON
+
+Para conferir somente a presença de chaves na raiz de um objeto JSON, escreva o objetivo inteiro no formato “Chaves JSON de `settings.json`: `alpha`, `beta`” ou “JSON keys in `settings.json`: `alpha`, `beta`”. No TDD isolado, o EvoHarness executa o teste em cópias com o mesmo formato. A primeira mantém todas as chaves. Cada outra remove uma única chave. O teste deve passar no primeiro caso e demonstrar falha funcional em cada remoção. As cópias conservam os valores das demais chaves sem arredondar números.
+
+O adaptador rejeita objetos com chaves duplicadas, valores não finitos e arquivos fora dos limites abaixo. A verificação de presença não comprova o valor, o tipo nem a integração com outro sistema. Declare esses requisitos como critérios separados com testes próprios.
+
 ### Aceite de entradas textuais existentes
 
 No TDD isolado, o EvoHarness pode preservar um teste de aceite novo que já passa. O adaptador procura no objetivo da tarefa ou do critério um caminho entre crases, seguido de uma a oito entradas distintas entre crases. Cada entrada deve ocupar uma linha inteira, descontados os espaços nas pontas. Por exemplo, “Incluir em `rules.txt` as entradas `alpha` e `beta`”. O adaptador aceita arquivos UTF-8 de até 1 MiB com nome terminado em `ignore` ou extensão `.txt`, `.list`, `.md`, `.conf` ou `.ini`. O arquivo precisa existir dentro do projeto, fora das áreas reservadas e dos testes.

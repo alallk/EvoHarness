@@ -69,3 +69,39 @@ print(json.dumps(data))
         assert "positive_control" in state["attempts"][0]["validation_durations_sec"]
         assert state["attempts"][0]["existing_behavior"]
         assert "negative_control_2" in state["attempts"][0]["validation_durations_sec"]
+
+
+@pytest.mark.parametrize("mode", ["consumer", "partial", "fixed"])
+def test_json_keys_through_consumer(tmp_path, mode):
+    def git(*args):
+        return subprocess.check_output(["git", *args], cwd=tmp_path, text=True).strip()
+
+    git("init", "-q")
+    git("config", "user.email", "test@example.org")
+    git("config", "user.name", "Test")
+    (tmp_path / ".gitignore").write_text(".harness/\n")
+    (tmp_path / "tasks.md").write_text("- [ ] T001 Chaves JSON de `settings.json`: `alpha`, `beta`\n")
+    content = '{"alpha": false, "beta": {"nested": 42}, "extra": 5}'
+    (tmp_path / "settings.json").write_text(content)
+    consumer = "import json\nfrom pathlib import Path\nprint(*json.loads(Path('settings.json').read_text()))"
+    if mode == "fixed":
+        consumer = "print('alpha beta')"
+    (tmp_path / "consumer.py").write_text(consumer)
+    test = ("import subprocess, sys\n"
+            "keys = subprocess.check_output([sys.executable, 'consumer.py'], text=True).split()\n"
+            "assert 'alpha' in keys\n")
+    if mode != "partial":
+        test += "assert 'beta' in keys\n"
+    (tmp_path / "agent.py").write_text(
+        "from pathlib import Path\nimport json\n"
+        "path=Path('tests/acceptance/T001.py')\npath.parent.mkdir(parents=True, exist_ok=True)\n"
+        f"path.write_text({test!r})\n"
+        "print(json.dumps(dict(status_proposto='alteracao_aplicada', arquivos_alterados=[path.as_posix()])))")
+    git("add", ".")
+    git("commit", "-qm", "base")
+    code = main(["run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--isolated", "--no-decompose",
+                 "--non-interactive", "--max-retries", "1", "--agent-cmd", f'"{sys.executable}" agent.py "{{prompt_file}}"'])
+    assert code == (0 if mode == "consumer" else 1)
+    assert ("[x]" in git("show", "HEAD:tasks.md")) == (mode == "consumer")
+    assert (tmp_path / "settings.json").read_text() == content
+    assert git("status", "--porcelain") == ""

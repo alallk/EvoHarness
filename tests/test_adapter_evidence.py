@@ -173,3 +173,21 @@ def test_compact_test_ignores_fake_assertions(body):
 def test_compact_assertion_stays_in_the_selected_case():
     source = "test('T01: one', () => {}); test('T02: two', () => { assert.ok(value); });"
     assert not node_runner.assertion("tests/T01.test.js", source, "T01")
+
+
+@pytest.mark.parametrize("text", ['{"a":1,"a":2}', '{"a":NaN}', '{"nested":{"a":1}}', '["a"]', '{"a":1,}'])
+def test_json_controls_reject_ambiguous_inputs(tmp_path, text):
+    (tmp_path / "values.json").write_text(text)
+    assert not entry_controls(tmp_path, "Chaves JSON de `values.json`: `a`")
+
+
+def test_json_controls_require_explicit_contract_and_preserve_other_values(tmp_path):
+    import json
+    content = b'{"a":1, "b":null, "remaining":1.0000000000000000001}'
+    (tmp_path / "values.json").write_bytes(content)
+    assert not entry_controls(tmp_path, "Change `values.json` to enable `a`")
+    controls = entry_controls(tmp_path, "JSON keys in `values.json`: `a`, `b`")
+    assert [set(json.loads(raw)) for _, raw in controls] == [
+        {"a", "b", "remaining"}, {"b", "remaining"}, {"a", "remaining"}]
+    assert all(b"1.0000000000000000001" in raw for _, raw in controls)
+    assert controls[0][1].replace(b'"a":1,', b"") == controls[1][1]
