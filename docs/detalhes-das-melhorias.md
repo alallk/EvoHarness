@@ -1228,3 +1228,7 @@ Ao avaliar os projetos listados em `docs/projeto-para-avaliar.md`, identificar q
 ## Validação integrada de 01/01/2027 · 1.68.0
 
 A última seleção da CLI passou em 137 testes. A suíte completa da Web passou em 75 testes. A instalação local substituiu a versão `1.62.0`. Fora do repositório, `evoharness --version` confirmou `1.68.0`, a ajuda anunciou as novas opções e 16 arquivos instalados coincidiram com os do repositório. Os testes usaram projetos temporários. A comparação com o modelo real do usuário continua pendente.
+
+## Validação integrada de 02/01/2027 · 1.73.0
+
+Passaram 194 casos selecionados da CLI e 76 da suíte completa da Web. Fora do repositório, `evoharness --version` confirmou a versão instalada e a comparação de 16 arquivos com o repositório confirmou a integridade do pacote e da instalação. A prévia estrita com `--plan-only` em projeto temporário ignorou o checklist auxiliar e selecionou apenas `T-032`. A validação não incluiu o Bomber, o modelo local, um celular físico nem o aceite remoto T017.
