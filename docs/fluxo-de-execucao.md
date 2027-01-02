@@ -8,6 +8,8 @@ O fluxo serve para tarefas avulsas, listas de tarefas e Spec Kit. O agente e o m
 
 Com `--speckit`, o Evo assume a implementação e a validação. O agente padrão do usuário continua responsável pelas demais etapas do Spec Kit. Depois da aprovação, o Evo marca os checkboxes da tarefa no `tasks.md` da feature e preserva o restante do documento.
 
+Para manter verificações auxiliares no mesmo documento, use um título como `## Checklist de conformidade constitucional`, `## Checklist auxiliar` ou `## Compliance Checklist`. O EvoHarness ignora os checkboxes sem ID dessa seção até o próximo título ou tarefa com ID. Use um novo título para iniciar a lista de tarefas. Na estrutura agrupada, um checkbox fora de uma tarefa ou seção auxiliar continua inválido no modo estrito.
+
 Durante a leitura do checklist, itens de legenda como `- [P]`, `- [Story]` e `- [US1]` ficam fora da seleção. O modo não interativo continua rejeitando checkboxes malformados com o número da linha.
 
 ## Consulta de capacidades da CLI

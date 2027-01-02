@@ -15,6 +15,11 @@ from core.models import AcceptanceCriterion, SourceReference, Task
 _ID = r"T-?\d+"
 _HEADING = re.compile(rf"^\s*#{{1,6}}\s+({_ID})\s*:\s*(.+)$")
 _CHECKBOX = re.compile(r"^\s*-\s*\[([ xX])\]\s+(.+)$")
+_AUXILIARY = re.compile(
+    r"^\s*#{1,6}\s+(?:checklist (?:auxiliar|(?:de )?conformidade(?: constitucional)?|constitucional)"
+    r"|(?:auxiliary|compliance|constitution(?:al)?(?: compliance)?) checklist|constitution check)\s*:?[ \t]*$",
+    re.IGNORECASE,
+)
 _MARKER_LEGEND = re.compile(r"^\s*[-*+]\s+\[(?:P|Story|US\d+)\](?=\s|$)", re.IGNORECASE)
 _FLAT_TASK = re.compile(rf"^(?:\*\*)?({_ID})(?:\*\*)?:?\s+(.+)$")
 _DEPENDENCY = re.compile(rf"^\s*({_ID}[^→\n]*?)\s*(?:→|->)\s*({_ID}[^\n]*)$")
@@ -50,10 +55,12 @@ def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry
     grouped = any(_HEADING.match(line) for line in lines)
     entries: dict[str, _Entry] = {}
     current = None
+    auxiliary = False
     for number, line in enumerate(lines, start=1):
         heading = _HEADING.match(line)
         if line.lstrip().startswith("#"):
             current = None
+            auxiliary = bool(_AUXILIARY.match(line))
         if heading:
             task_id, title = heading.groups()
             if task_id in entries:
@@ -83,6 +90,10 @@ def _read_entries(lines: list[str], *, strict: bool = False) -> dict[str, _Entry
                 raise PlanIssue(f"Linha {number}: checkbox fora do formato de tarefas suportado.", "checkbox_format", number)
             continue
         mark, description = checkbox.groups()
+        if auxiliary:
+            if not _FLAT_TASK.match(description):
+                continue
+            auxiliary = False
         done = mark.lower() == "x"
         if grouped:
             if current is not None:

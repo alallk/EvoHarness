@@ -170,3 +170,27 @@ def test_plan_issue_is_structured_and_omits_checklist_text(tmp_path):
     with pytest.raises(PlanIssue) as error:
         plan_speckit_batch(source, 1, strict=True)
     assert error.value.issue == {"kind": "duplicate_task", "line": 2, "tasks": ["T001"]}
+
+
+@pytest.mark.parametrize("grouped", [True, False])
+def test_auxiliary_checklist_is_never_published(tmp_path, grouped):
+    from harness import main
+    path = tmp_path / "tasks.md"
+    prefix = "## Checklist de conformidade constitucional\r\n- [ ] Revisar\r\n- [x] Verificar\r\n## Tarefas\r\n"
+    task = "#### T-032: Primeiro\r\n- [ ] Entregar" if grouped else "- [ ] T-032 Entregar"
+    path.write_bytes((prefix + task).encode("utf-8-sig"))
+    assert main(["run", "--repo", str(tmp_path), "--speckit", "tasks.md", "--batch-size", "1",
+                 "--non-interactive", "--plan-only"]) == 0
+    chosen = plan_speckit_batch(path, 1, strict=True)
+    assert [t.id for t in chosen] == ["T-032"]
+    progress = SpecKitProgress(tmp_path, path)
+    progress.recover_publication("T-032", progress.publication("T-032"))
+    assert progress.completed == {"T-032"}
+    assert path.read_bytes() == (prefix + task.replace("[ ]", "[x]")).encode("utf-8-sig")
+
+
+def test_auxiliary_section_ends_before_orphan(tmp_path):
+    path = tmp_path / "tasks.md"
+    path.write_text("## Checklist auxiliar\n- [ ] Optional\n## Tasks\n- [ ] orphan\n## T01: Next\n- [ ] go")
+    with pytest.raises(ValueError, match="Linha 4: checkbox sem tarefa"):
+        plan_speckit_batch(path, 1, strict=True)

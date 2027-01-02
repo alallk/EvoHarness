@@ -403,6 +403,8 @@ A regressão da CLI passou nos 613 casos coletados no início da execução. Os 
 
 ## MEL-06 · Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit
 
+**Implementada em `1.72.1`**. Seções auxiliares explícitas ficam fora da seleção e da marcação. Passaram 52 testes com prévia estrita, publicação, preservação de bytes e diagnóstico de órfãos.
+
 **Dependências e referências.** Leitor atual do Spec Kit
 
 **Objetivo.** Permitir que um `tasks.md` mantenha checklists de conformidade e tarefas de implementação no mesmo documento.
