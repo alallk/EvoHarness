@@ -315,6 +315,9 @@ def _cmd_init(args: argparse.Namespace) -> int:
             if res.config_migrated else tr("Configuração já atualizada", "Configuration already current")
         )
         print(f"[EvoHarness] {action}: {config_path}")
+        labels = (tr("Adicionadas", "Added"), tr("Alteradas", "Changed"), tr("Removidas", "Removed"))
+        for label, rows in zip(labels, res.migration_changes):
+            print(f"[EvoHarness] {label}: " + (", ".join(rows) or tr("nenhuma", "none")))
     if res.verify_suite:
         print(tr(f"[EvoHarness] Validação: {res.verify_suite}", f"[EvoHarness] Validation: {res.verify_suite}"))
     if res.validation_notice:

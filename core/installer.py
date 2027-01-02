@@ -10,6 +10,8 @@ diretório padrão de cada agente e inicializa .harness/config.yaml e .gitignore
 import json
 import re
 import shutil
+
+import yaml
 from dataclasses import dataclass, field
 from hashlib import sha256
 from pathlib import Path
@@ -54,6 +56,7 @@ class InitResult:
     installed_skills: list[Path] = field(default_factory=list)
     config_created: bool = False
     config_migrated: bool = False
+    migration_changes: tuple = ()
     gitignore_updated: bool = False
     verify_suite: str | None = None
     validation_notice: str | None = None
@@ -243,6 +246,27 @@ def _write_config(target: Path, assets_root: Path, primary_agent: str, verify_su
     target.write_text(config, encoding="utf-8")
 
 
+def _migration_changes(before, after):
+    def display(key, value):
+        if key == "locale" and value in ("pt-BR", "en-US"):
+            return value
+        if key in {"max_envelope_text_chars", "max_context_chars", "config_schema_version",
+                   "timeout_sec", "max_retries", "isolated", "agent_restart"} and type(value) in (int, bool):
+            return json.dumps(value)
+        return "***"
+
+    added, changed, removed = [], [], []
+    for key, value in after.items():
+        if key not in before:
+            added.append(f"{key}={display(key, value)}")
+        elif type(value) != type(before[key]) or value != before[key]:
+            changed.append(f"{key}={display(key, before[key])} -> {display(key, value)}")
+    for key in before:
+        if key not in after:
+            removed.append(f"{key}={display(key, before[key])}")
+    return added, changed, removed
+
+
 def init_repository(
     repo: Path,
     agent: str = "auto",
@@ -281,7 +305,10 @@ def init_repository(
     if migrate and target_config.exists():
         template = assets_root / "config.example.yaml"
         with project_run_lock(repo):
+            before = yaml.safe_load(target_config.read_bytes()) or {}
             result.config_migrated = migrate_config(target_config, template)
+            if result.config_migrated:
+                result.migration_changes = _migration_changes(before, yaml.safe_load(target_config.read_bytes()))
     if force or not target_config.exists():
         if verify_suite is None:
             verify_suite, result.validation_notice = detect_verify_suite(repo)

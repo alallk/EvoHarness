@@ -1190,3 +1190,5 @@ Na linha do tempo, abra o evento de skills para conferir a seleção, as exclus�
 ## Limite de contexto
 
 Um bloqueio `CONTEXT_LIMIT` antes da chamada informa a tarefa, o tamanho obrigatório do cartão e o limite em caracteres. No projeto, confira `.harness/run_log.json` e reduza o requisito por etapa ou repita o comando com `--max-context-chars N` usando pelo menos o tamanho indicado. O limite do modelo em tokens é independente.
+
+Ao executar `evoharness init --migrate-config` no projeto, confira o caminho e as diferenças salvas. A CLI mostra apenas valores de opções conhecidas e seguras. Os demais aparecem como `***`. Repetir a migração sem novos padrões informa que a configuração já está atualizada.

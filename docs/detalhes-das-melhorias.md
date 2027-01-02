@@ -568,6 +568,8 @@ Evitar abreviações complexas, símbolos arbitrários e Base64 como forma de co
 
 ## MEL-12 · Exibir as alterações feitas na migração da configuração
 
+**Implementada em `1.64.0`**. A CLI compara o YAML antes e depois da gravação para conferir os padrões efetivos. Os 29 testes do instalador incluem repetição, falha de gravação e proteção de valores personalizados.
+
 **Dependências e referências.** Usa o migrador de YAML existente. Pode alimentar o diagnóstico de atualização da MEL-03.8.
 
 A migração poderá reutilizar a prévia por arquivo da MEL-20.05. A configuração guiada funciona independentemente da migração.

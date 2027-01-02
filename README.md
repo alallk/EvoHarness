@@ -503,7 +503,7 @@ Rode os comandos na pasta do projeto onde quer trabalhar. `init`, `run`, `audit`
 | `evoharness capabilities --json` | Mostra a versão e as capacidades declaradas pela CLI instalada. |
 | `evoharness init` | Cria a configuração se faltar e instala o guia do agente detectado. |
 | `evoharness init --agent codex --verify-suite "python -m pytest -q"` | Instala o guia do Codex e define a suíte ao gerar o YAML. Também aceita `opencode`, `claude` e `all`. |
-| `evoharness init --migrate-config` | Atualiza o esquema da configuração local preservando valores e comentários. |
+| `evoharness init --migrate-config` | Atualiza o esquema preservando valores e comentários. Mostra chaves adicionadas, alteradas e removidas. |
 | `evoharness init --force` | Sobrescreve a configuração e a skill do agente quando você quer regenerar os arquivos. |
 
 ### Escolher tarefas e validações

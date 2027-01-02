@@ -351,3 +351,33 @@ def test_init_does_not_suggest_default_npm_placeholder(tmp_path):
 
     assert result.verify_suite == ""
     assert "Nenhum comando" in result.validation_notice
+
+
+def test_migration_prints_saved_settings_only(tmp_path, capsys, monkeypatch):
+    import yaml
+    from core import config_schema
+
+    config = tmp_path / CONFIG_PATH
+    config.parent.mkdir()
+    config.write_text("agent_cmd: private-token\n# keep\n")
+    args = ["init", "--repo", str(tmp_path), "--migrate-config"]
+
+    def fail(*args):
+        raise OSError("disk full")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(config_schema, "write_snapshot", fail)
+        assert main(args) == 1
+        failure = capsys.readouterr()
+        assert "disk full" in failure.err
+        assert "Adicionadas" not in failure.out
+    assert main(args) == 0
+    output = capsys.readouterr().out
+    saved = yaml.safe_load(config.read_text(encoding="utf8"))
+    for key in ("locale", "max_envelope_text_chars"):
+        assert f"{key}={saved[key]}" in output
+    assert "Alteradas: nenhuma" in output and "Removidas: nenhuma" in output
+    assert "private-token" not in output and saved["agent_cmd"] == "private-token"
+    assert main(args) == 0
+    repeated = capsys.readouterr().out
+    assert "já atualizada" in repeated and "Adicionadas" not in repeated
