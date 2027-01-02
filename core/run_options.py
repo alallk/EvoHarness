@@ -16,6 +16,7 @@ EDITABLE = {
     "--prompt-format": ("compact", "standard", None, None, None),
     "--timeout": ("timeout", 180, 1, None, "timeout_sec"),
     "--extend-timeout": ("extend", 0, 0, None, "extend_timeout_sec"),
+    "--task-delay": ("delay", 30, 0, 999999, "task_delay_sec"),
     "--active-limit": ("active", None, 1, 999999, None),
     "--validation-timeout": ("validation", None, 1, None, "validation_timeout_sec"),
 }
@@ -33,6 +34,8 @@ def catalog(parser):
         sources = NEW if key else SOURCES
         if flag[2:] in SOURCES:
             sources = [flag[2:]]
+        if action.dest == "task_delay":
+            sources = ["tasks-file", "speckit"]
         if action.dest in ("batch_size", "batch_policy", "plan_only"):
             sources = ["speckit"]
         options[flag] = dict(

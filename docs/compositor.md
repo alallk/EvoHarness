@@ -54,3 +54,7 @@ Se uma implementação isolada por critério parar com `ACTIVE_LIMIT` após uma 
 Na raiz do projeto, acrescente `--slice-context` ao comando `run` ou ative **Contexto por linhas** na Web. Por padrão o EvoHarness usa a montagem original. A opção prioriza locais como `src/item:80` ou `src/item#L80` em arquivos de contexto da tarefa. Mostra até quatro linhas de cada lado, com identificador de oito caracteres. Sem localização, começa no cabeçalho. O EvoHarness reserva espaço para as obrigações, depois para os alvos, referências auxiliares e por último a saída da falha. O recurso não modifica os arquivos nem altera os testes.
 
 Na execução isolada, mesmo sem arquivos modificados, uma pausa por `ACTIVE_LIMIT` conserva a árvore. Use `evoharness run --resume ID` no projeto para abrir outra janela. O EvoHarness confere o plano aprovado pelo resumo criptográfico. Se o plano foi rejeitado, o agente deve planejar novamente.
+
+## Pausa entre tarefas
+
+Com `--tasks-file` ou `--speckit`, confira **Pausa entre tarefas** na prévia. O padrão de 30 segundos reduz a sobreposição de chamadas. O YAML aceita `task_delay_sec`. Para esta execução, escolha de 0 a 999999 segundos com `--task-delay`. Zero desativa a espera. O EvoHarness espera somente antes da próxima tarefa executável. A prévia e as retentativas não aguardam. Na CLI, Ctrl+C durante a pausa encerra o lote antes da próxima chamada.

@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [49 estão implementadas](#implementadas), [10 estão parciais](#parciais), [3 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [50 estão implementadas](#implementadas), [10 estão parciais](#parciais), [2 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Implementada** | Configurar pausa entre tarefas em lote | Versão `1.65.0`. [Evidências](detalhes-das-melhorias.md#mel-05). | — |
 | <a id="mel-12"></a>[`MEL-12`](detalhes-das-melhorias.md#mel-12) | **Implementada** | Exibir as alterações feitas na migração da configuração | Versão `1.64.0`. [Evidências](detalhes-das-melhorias.md#mel-12). | — |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Implementada** | Explicar o bloqueio por limite de contexto | Versão `1.63.1`. [Evidências](detalhes-das-melhorias.md#mel-042). | — |
 | <a id="mel-63"></a>[`MEL-63`](detalhes-das-melhorias.md#mel-63) | **Implementada** | P1 · Selecionar skills por etapa e controlar o consumo de contexto | Versão `1.62.0`. [Entrega e testes](detalhes-das-melhorias.md#mel-63). | — |
@@ -85,7 +86,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
-| <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Proposta** | Configurar pausa entre tarefas em lote | — | Permitir definir o intervalo entre tarefas. |
 | <a id="mel-10"></a>[`MEL-10`](detalhes-das-melhorias.md#mel-10) | **Proposta** | Verificar segurança durante implementação e aceite | — | Integrar verificações de segurança ao fluxo de aceite. |
 
 ## A avaliar

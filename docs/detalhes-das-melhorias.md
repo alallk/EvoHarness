@@ -376,9 +376,11 @@ A regressão da CLI passou nos 613 casos coletados no início da execução. Os 
 
 ## MEL-05 · Configurar pausa entre tarefas em lote
 
+**Implementada em `1.65.0`**. Para reduzir sobreposição de requisições, lotes aguardam 30 segundos entre tarefas por padrão. A CLI e a Web aceitam zero. Passaram 15 testes da CLI e 7 do compositor, incluindo interrupção e rejeição em tarefa avulsa.
+
 **Objetivo.** Espaçar o início de tarefas consecutivas para reduzir a chance de atingir o limite de requisições simultâneas do provedor. A motivação é uma retentativa do agente que recebeu `max_parallel_requests`, com limite de 4 e nenhuma vaga disponível. A pausa pode ajudar quando requisições ainda estão ativas no provedor e continua sujeita à concorrência de outros clientes que usam a mesma chave.
 
-- Propor `task_delay_sec` no YAML e `--task-delay` na CLI, em segundos inteiros. Usar 30 segundos como padrão inicial e aceitar `0` para desativar. A flag prevalece na rodada e valores negativos são rejeitados.
+- Use `task_delay_sec` no YAML e `--task-delay` na CLI, em segundos inteiros. Usar 30 segundos como padrão inicial e aceitar `0` para desativar. A flag prevalece na rodada e valores negativos são rejeitados.
 - Aplicar a pausa depois que uma tarefa termina e antes de iniciar a próxima, tanto em `--tasks-file` quanto em `--speckit`. As retentativas da mesma tarefa seguem a política vigente.
 - Informar a duração da espera no terminal e permitir que uma solicitação de parada interrompa a espera sem iniciar a próxima tarefa.
 

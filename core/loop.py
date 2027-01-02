@@ -2668,6 +2668,7 @@ class OrchestratorLoop:
         """
         results: list[TaskResult] = []
         approved: set[str] = set()
+        started = False
         for index, task in enumerate(tasks, start=1):
             self._report(tr(f"Tarefa {index}/{len(tasks)} [{task.id}] {task.title}", f"Task {index}/{len(tasks)} [{task.id}] {task.title}"))
             missing = set(task.dependencies) - approved
@@ -2679,6 +2680,12 @@ class OrchestratorLoop:
                 self._report(result.diagnosis)
             else:
                 try:
+                    delay = self.config.task_delay_sec
+                    if started and delay:
+                        self._report(tr(f"Aguardando {delay} s antes de iniciar {task.id}. Ctrl+C interrompe o lote.",
+                                        f"Waiting {delay} s before starting {task.id}. Ctrl+C stops the batch."))
+                        time.sleep(delay)
+                    started = True
                     result = self.execute_task(task)
                 except KeyboardInterrupt:
                     result = self._interrupted_task(task)

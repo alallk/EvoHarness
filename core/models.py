@@ -133,6 +133,7 @@ class RunConfig:
     decompose: bool = False
     investigate_acceptance: bool = False
     agent_language: dict[str, str] = field(default_factory=dict)
+    task_delay_sec: int = 0
     active_limit_sec: int | None = None
     slice_context: bool = False
     skill_policy: dict = field(default_factory=dict)

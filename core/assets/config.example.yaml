@@ -166,3 +166,6 @@ rules_files:
 #   mode: inherit
 #   budget: 1024
 #   grants: {}
+
+# Pausa em segundos entre tarefas do lote. Zero desativa.
+# task_delay_sec: 30

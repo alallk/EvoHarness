@@ -240,6 +240,7 @@ async function preview(p,source,options={}){
   const origins={explicit:t("Escolha nesta execução","This run"),profile:t("Perfil","Profile"),
     project:t("Projeto","Project"),default:t("Padrão","Default")};
   const labels={
+    delay:[t("Pausa entre tarefas (s)","Delay between tasks (s)"),t("Aguarde para reduzir requisições simultâneas. Padrão de 30 s. Zero desativa.","Wait to reduce concurrent requests. Default 30 s. Zero disables it.")],
     active:[t("Tempo ativo por tarefa (s)","Active seconds per task"),t("Opcional. Deixe vazio para não limitar. Ao esgotar, o Evo impede outra chamada.","Optional. Leave empty for unlimited. Exhaustion prevents another call.")],
     timeout:[t("Tempo do agente (s)","Agent timeout (s)"),t("Limite por chamada, antes da extensão.","Limit per call before extension.")],
     extend:[t("Extensão (s)","Extension (s)"),t("Soma segundos ao limite do agente. Zero remove o acréscimo.","Adds seconds to the agent limit. Zero removes the extension.")],

@@ -92,3 +92,17 @@ def test_paused_activity(tmp_path):
     (folder/"a.json").write_text(json.dumps(data))
     info = json.loads(evidence(tmp_path,0)[1])["activity"]
     assert info["remaining"] == 8 and not info["paused"] and info["spent"] == 2
+
+
+def test_preview_delay(app, tmp_path):
+    from apps.web.server import grant
+    root = tmp_path / "ana"
+    (root / "tasks.yaml").write_text("tasks:\n- {id: T01, title: One, objective: One}\n- {id: T02, title: Two, objective: Two}\n")
+    grant(app, "ana", "ana", root, {"demo": ["tasks-file", "tasks.yaml"], "single": ["task", "Test"]})
+    client = login(app)
+    assert post(client, "preview", project="ana", source="single", options={"delay": 0}).status_code == 400
+    preview = post(client, "preview", project="ana", source="demo", options={"delay": 0})
+    assert preview.status_code == 200
+    command = preview.json["command"]
+    assert command[command.index("--task-delay")+1] == "0"
+    assert post(client, "preview", project="ana", source="demo", options={"delay": -1}).status_code == 400
