@@ -620,3 +620,5 @@ Quando aparecer `CONTEXT_LIMIT`, confira a quantidade de caracteres indicada e [
 O [diário de comandos](docs/diario-de-comandos.md) pode ser correlacionado com as tentativas por `metrics.command_run` em `.harness/run_log.json`.
 
 Para experimentar a [calibração por fase](docs/compositor.md#calibração-do-tempo), use `run --auto-calibration`. A opção vem desligada. `--timeout` e `--extend-timeout` prevalecem, inclusive com extensão zero.
+
+Use `evoharness audit --history` no projeto para comparar os primeiros cartões com e sem `--slice-context` em rodadas comparáveis.

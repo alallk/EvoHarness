@@ -94,6 +94,8 @@ A tabela relaciona as entregas à evidência de validação.
 
 ## MEL-01 · Estruturar as métricas de execução
 
+**Implementada em `1.69.0`**. O histórico associa os dois IDs ao primeiro cartão de cada atividade sob o mesmo contrato, modelo e limites. As fases instrumentadas preservam horários mesmo sem diário. Passaram 38 testes de histórico, telemetria, calibração e comandos.
+
 **Parcial em `1.66.0`**. O bloco versionado metrics associa tentativas em ordem ao projeto, à tarefa original e ao diário de comandos. Os 28 testes de telemetria e diário cobrem reinício, atividade interna, timeout, interrupção e leitura legada. Vincular comparações pareadas e consolidar início e fim por fase quando o diário estiver indisponível.
 
 A MEL-20.14 registra o perfil e o modelo quando identificáveis. A MEL-01 amplia as comparações.

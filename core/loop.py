@@ -985,6 +985,7 @@ class OrchestratorLoop:
                             approved_test_paths.update(
                                 p for p in self.verifier.changed_paths("HEAD", before) if p.startswith("tests/")
                             )
+                            command_log.stage(step.id, "revalidation", len(attempts) + 1)
                             validation = self._run_validation_stages(
                                 replace(step, criteria=[criterion, *criteria]), preflight=True,
                             )

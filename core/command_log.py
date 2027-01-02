@@ -46,7 +46,11 @@ def now():
     return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
 
 
+_phase_clock = ContextVar("phase_clock", default=None)
+
+
 def stage(task, phase, attempt):
+    _phase_clock.set((task, phase, now(), time.monotonic()))
     if state := current.get():
         state["stage"] = dict(task=safe(task, 160), phase=phase, attempt=attempt)
 
@@ -327,10 +331,16 @@ def cli(root, args, execute):
 
 
 def decision(attempt, files=()):
+    clock = _phase_clock.get()
+    _phase_clock.set(None)
+    if clock and clock[:2] == (attempt.task_id, attempt.phase):
+        attempt.started_utc = clock[2]
+        attempt.ended_utc = now()
+        attempt.elapsed_sec = round(time.monotonic() - clock[3], 3)
     state = current.get()
     if not state:
         return
-    stage(attempt.task_id, attempt.phase, attempt.attempt)
+    state["stage"] = dict(task=safe(attempt.task_id, 160), phase=attempt.phase, attempt=attempt.attempt)
     criteria = [[safe(c.criterion_id, 100), c.status] for c in attempt.criteria_results]
     evidence = [[safe(c.criterion_id, 100), c.status,
                  [safe(name, 140) for name in (getattr(c, "failed_cases", None) or [])[:3]]]

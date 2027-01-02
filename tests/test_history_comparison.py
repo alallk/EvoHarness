@@ -61,3 +61,22 @@ def test_history_compares_equivalent_attempts_and_preserves_missing_values(tmp_p
     ):
         assert term in report
     assert "SECRET_VALUE" not in report and "Private data" not in report
+
+
+def test_context_pairs_ignore_sample_ids_but_require_same_limits_and_model():
+    from core.history_comparison import comparison
+
+    def sample(name, sliced, size, timeout=120, model="local"):
+        attempt = dict(task_id="A", phase="implementation", agent_called=True,
+                       context_chars=size, reported_model=model, passed=True)
+        config = dict(slice_context=sliced, calibration=dict(
+            implementation=dict(effective=timeout, runs=[name])))
+        return dict(run_id=name, config=config, results=[
+            dict(task_id="A", contract={"objective": "same"}, status="PASSED", attempts=[attempt])])
+
+    rows = [sample("original", False, 1200), sample("changed", True, 900),
+            sample("other", True, 800, 130), sample("different", False, 1600, model="second")]
+    pairs = [line for line in comparison(rows) if line.startswith("- Par ")]
+    assert len(pairs) == 1
+    assert "original" in pairs[0] and "changed" in pairs[0] and "-300" in pairs[0]
+    assert not any(line.startswith("- Par ") for line in comparison(rows[1:]))

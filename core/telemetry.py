@@ -29,6 +29,7 @@ def phase_metrics(payload):
         for attempt in result.get("attempts") or [{}]:
             row = {key: attempt.get(key) for key in (
                 "phase", "attempt", "restart", "duration_sec", "agent_duration_sec",
+                "started_utc", "ended_utc", "elapsed_sec",
                 "agent_exit_code", "agent_called", "validation_durations_sec", "passed",
                 "stage_failed", "agent_profile", "context_mode", "context_chars", "tokens",
             )}

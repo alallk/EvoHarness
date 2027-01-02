@@ -177,6 +177,9 @@ class AttemptRecord:
     criteria_results: list[CriterionEvidence] = field(default_factory=list)
     applied_rules: list[str] = field(default_factory=list)
     learning_signals: list[str] = field(default_factory=list)
+    started_utc: str | None = None
+    ended_utc: str | None = None
+    elapsed_sec: float | None = None
     timestamp_utc: str = ""
     tree: str = ""
     agent_called: bool = True

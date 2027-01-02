@@ -97,3 +97,7 @@ Quando houver outra execução do projeto, selecione **Outra execução** na lin
 ## Métricas da rodada
 
 No arquivo `.harness/run_log.json`, use `metrics.command_run` para consultar os horários dos comandos. A versão 1 de `metrics.phases` ordena as tentativas por `sequence`. O campo `parent` identifica a tarefa original e `task` inclui atividades internas. O campo `status` resume a tarefa e `passed` indica o resultado da tentativa. A duração usa segundos. Ausência de evidência aparece como `null`. O leitor `core.telemetry.phase_metrics` também aceita arquivos antigos.
+
+## Comparar o contexto
+
+No projeto, execute `evoharness audit --history` e abra `.harness/history-audit.md`. Cada par mostra os IDs, os resultados e a diferença de caracteres do primeiro cartão por atividade e fase. O EvoHarness separa modelos, contratos e limites efetivos diferentes. O pareamento segue a ordem das rodadas em cada modo e não comprova ganho de qualidade. As fases instrumentadas gravam `started_utc`, `ended_utc` e `elapsed_sec` mesmo sem diário de comandos. Fases sem medição permanecem com valores nulos.

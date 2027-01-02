@@ -189,3 +189,16 @@ def test_ordered_phase_metrics(tmp_path):
     from core.telemetry import phase_metrics
     legacy = phase_metrics({"results": [{"task_id": "old", "attempts": [{"duration_sec": 2}]}]})
     assert legacy[0]["duration_sec"] == 2 and legacy[0]["agent_exit_code"] is None
+
+
+def test_phase_clock_without_command_journal(tmp_path):
+    from datetime import datetime
+    from core import command_log
+
+    command_log.stage("A", "planning", 1)
+    attempt = AttemptRecord(1, True, task_id="A", phase="planning")
+    command_log.decision(attempt)
+    path = TelemetryStore(tmp_path).save_run(RunConfig(), [TaskResult("A", "one", "PASSED", [attempt])])
+    row = json.loads(path.read_text(encoding="utf8"))["metrics"]["phases"][0]
+    assert datetime.fromisoformat(row["started_utc"]) <= datetime.fromisoformat(row["ended_utc"])
+    assert row["elapsed_sec"] >= 0
