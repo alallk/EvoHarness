@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [50 estão implementadas](#implementadas), [10 estão parciais](#parciais), [2 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [50 estão implementadas](#implementadas), [11 estão parciais](#parciais), [1 são propostas](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
@@ -69,6 +69,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Parcial** | Estruturar as métricas de execução | Versão `1.66.0`. [Evidências](detalhes-das-melhorias.md#mel-01). | Vincular comparações pareadas e consolidar início e fim por fase quando o diário estiver indisponível. |
 | <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Parcial** | P0 · Controlar tempo ativo por tarefa | Versão `1.63.2`. [Evidências](detalhes-das-melhorias.md#mel-43). | Validar pausas durante a criação de testes e entre critérios. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Parcial** | Fatiar o contexto do agente de forma determinística | Versão `1.63.0`. [Evidências](detalhes-das-melhorias.md#mel-041). | Comparar rodadas equivalentes com o mesmo modelo e vincular as medições. |
 | <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Parcial** | P1 · Comparar candidatas | Versão `1.51.0`. [Evidências](recuperacao-por-evidencia.md#mel-52). | Restauração manual autorizada com prévia e revalidação. |
@@ -85,7 +86,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
 | <a id="mel-10"></a>[`MEL-10`](detalhes-das-melhorias.md#mel-10) | **Proposta** | Verificar segurança durante implementação e aceite | — | Integrar verificações de segurança ao fluxo de aceite. |
 
 ## A avaliar

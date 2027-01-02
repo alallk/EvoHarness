@@ -161,3 +161,31 @@ def test_control_and_context_diagnoses_are_specific():
     ]:
         record = AttemptRecord(attempt=1, passed=False, stage_failed=stage)
         assert classify_failure([record]) == diagnosis
+
+
+def test_ordered_phase_metrics(tmp_path):
+    from core.command_log import session
+    records = [
+        TaskResult("A", "first", "PASSED", [
+            AttemptRecord(1, False, "acceptance", task_id="A-C01", duration_sec=3),
+            AttemptRecord(1, True, restart=1, task_id="A-C01", context_chars=200, context_mode="slice"),
+        ]),
+        TaskResult("B", "second", "BLOCKED", [
+            AttemptRecord(1, False, "agent", agent_exit_code=124, duration_sec=15),
+        ]),
+        TaskResult("C", "third", "INTERRUPTED"),
+    ]
+    with session(tmp_path) as journal:
+        path = TelemetryStore(tmp_path).save_run(RunConfig(timeout_sec=15), records)
+    payload = json.loads(path.read_text(encoding="utf8"))
+    metrics = payload["metrics"]
+    assert metrics["version"] == 1 and metrics["command_run"] == journal
+    rows = metrics["phases"]
+    assert [r["sequence"] for r in rows] == [1, 2, 3, 4]
+    assert rows[1]["parent"] == "A" and rows[1]["task"] == "A-C01"
+    assert rows[1]["restart"] == 1 and rows[1]["context_chars"] == 200
+    assert rows[2]["timeout"] and rows[2]["duration_sec"] == 15
+    assert rows[3]["status"] == "INTERRUPTED" and rows[3]["duration_sec"] is None
+    from core.telemetry import phase_metrics
+    legacy = phase_metrics({"results": [{"task_id": "old", "attempts": [{"duration_sec": 2}]}]})
+    assert legacy[0]["duration_sec"] == 2 and legacy[0]["agent_exit_code"] is None

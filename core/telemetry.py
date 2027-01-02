@@ -18,6 +18,30 @@ from core.redaction import redact_fields
 from core.release import package_version
 
 
+def phase_metrics(payload):
+    """Lê a sequência gravada ou recupera os dados disponíveis em rodadas antigas."""
+    metrics = payload.get("metrics") or {}
+    if metrics.get("version") == 1:
+        return metrics["phases"]
+    rows = []
+    for result in payload.get("results") or []:
+        parent = result.get("task_id")
+        for attempt in result.get("attempts") or [{}]:
+            row = {key: attempt.get(key) for key in (
+                "phase", "attempt", "restart", "duration_sec", "agent_duration_sec",
+                "agent_exit_code", "agent_called", "validation_durations_sec", "passed",
+                "stage_failed", "agent_profile", "context_mode", "context_chars", "tokens",
+            )}
+            row.update(sequence=len(rows) + 1, parent=parent, task=attempt.get("task_id") or parent,
+                       status=result.get("status"), diagnosis=result.get("diagnosis") or None,
+                       model=attempt.get("reported_model") or attempt.get("configured_model") or None,
+                       timeout=attempt.get("agent_exit_code") == 124 if attempt.get("agent_exit_code") is not None else None,
+                       recorded_utc=attempt.get("timestamp_utc") or None,
+                       token_source="agent" if attempt.get("tokens") is not None else None)
+            rows.append(row)
+    return rows
+
+
 def classify_failure(attempts: list[AttemptRecord]) -> str:
     """
     <summary>
@@ -168,6 +192,14 @@ class TelemetryStore:
             "results": serialized_results,
         }
 
+        from core.command_log import current
+        from hashlib import sha256
+        payload["metrics"] = {
+            "version": 1,
+            "project": sha256(str(self.repo_path.resolve()).encode()).hexdigest(),
+            "command_run": (current.get() or {}).get("run"),
+            "phases": phase_metrics(payload),
+        }
         if self.desktop_run_id:
             payload["desktop_run_id"] = self.desktop_run_id
         contents = json.dumps(redact_fields(payload), indent=2, ensure_ascii=False)

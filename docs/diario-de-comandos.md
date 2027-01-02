@@ -93,3 +93,7 @@ Na linha do tempo, consulte **Consumo por etapa**. O total é o intervalo entre 
 Para investigar um resultado na Web, abra **Linha do tempo** e use **Evento anterior**, **Reproduzir** ou **Próxima falha**. O navegador usa apenas o histórico recebido. **Voltar ao presente** restaura a visão atual.
 
 Quando houver outra execução do projeto, selecione **Outra execução** na linha do tempo e escolha **Comparar execuções**. Expanda uma decisão e use **Ver evento** para abrir o histórico no ponto correspondente. Registros antigos podem não conter a base ou o modelo.
+
+## Métricas da rodada
+
+No arquivo `.harness/run_log.json`, use `metrics.command_run` para consultar os horários dos comandos. A versão 1 de `metrics.phases` ordena as tentativas por `sequence`. O campo `parent` identifica a tarefa original e `task` inclui atividades internas. O campo `status` resume a tarefa e `passed` indica o resultado da tentativa. A duração usa segundos. Ausência de evidência aparece como `null`. O leitor `core.telemetry.phase_metrics` também aceita arquivos antigos.
