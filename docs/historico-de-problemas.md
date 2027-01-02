@@ -670,3 +670,7 @@ Os dois cenários passaram na repetição dos 137 testes selecionados da CLI.
 ## 02/01/2027 · MEL-01 · Rodadas equivalentes separadas no histórico
 
 Na validação do recorte, IDs de amostra e a própria opção de recorte entravam na chave do grupo. O teste com quatro rodadas não encontrou o par esperado. A comparação agora considera os limites efetivos e separa os modos dentro do grupo. Outro teste reproduziu a ausência de horários sem diário. A medição independente corrigiu a lacuna. Ambos passaram após as correções.
+
+## 02/01/2027 · MEL-02 · Compatibilidade da amostra
+
+Na revisão da calibração, o contrato incluía ID e título da tarefa mesmo com objetivo e aceite idênticos, mas não distinguia a política de recorte. Isso descartava amostras úteis e permitia misturar contextos diferentes. A regressão de tarefas equivalentes falhou antes da correção e passou com a nova chave.

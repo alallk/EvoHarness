@@ -69,3 +69,29 @@ def test_preview_explicit_override():
     flags, rows = resolve(contract, "task", {}, {}, {"calibrate": True, "extend": 0})
     assert "--auto-calibration" in flags
     assert next(r for r in rows if r["key"] == "calibrate")["suspended"]
+
+
+def test_calibration_similar_tasks_require_same_checks_and_context():
+    from core.calibration import decide
+    cfg = RunConfig(agent_cmd="agent", auto_calibration=True)
+    first = Task("A", "Title", "objective", acceptance_cmd="check")
+    decide(cfg, [first], [])
+    log = dict(run_id="one", config=asdict(cfg), results=[dict(task_id="A", status="PASSED",
+               attempts=[dict(phase="implementation", agent_called=True, reported_model="local")])])
+    second = Task("B", "Renamed", "objective", acceptance_cmd="check")
+    decide(cfg, [second], [log])
+    assert cfg.calibration["implementation"]["sample"] == 1
+    cfg.slice_context = True
+    decide(cfg, [second], [log])
+    assert cfg.calibration["implementation"]["sample"] == 0
+
+
+def test_phase_statistics_exclude_timeout_and_missing_values():
+    from core.calibration import statistics_by_phase
+    rows = [dict(phase="implementation", agent_called=True, agent_duration_sec=n, agent_exit_code=code,
+                 validation_durations_sec={"acceptance": n}, stage_failed=failure)
+            for n, code, failure in [(1, 0, ""), (3, 0, ""), (60, 124, "validation_timeout")]]
+    stats = statistics_by_phase(rows)["implementation"]
+    assert stats["agent"] == dict(sample=2, median=2, p90=3, timeouts=1)
+    assert stats["validation:acceptance"]["median"] == 2
+    assert stats["validation:acceptance"]["timeouts"] == 1

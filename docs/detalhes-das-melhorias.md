@@ -124,6 +124,8 @@ O EvoHarness já grava o último resultado em `.harness/run_log.json` e arquiva 
 
 ## MEL-02 · Transformar o histórico em sugestões verificáveis
 
+**Parcial em `1.70.0`**. A calibração aceita variação de título e ID de uma tarefa com objetivo e aceite explícitos idênticos. A telemetria calcula mediana e P90 por fase e tipo de comando. Passaram 18 testes de calibração, métricas e histórico. Medir ganhos com o modelo real em rodadas comparáveis.
+
 **Parcial em `1.67.0`**. A MEL-02.1 oferece ajuste opcional por fase para o mesmo contrato. O EvoHarness registra a amostra e reverte após piora. Passaram 87 testes da CLI, mais 13 na revisão e 19 da Web. Medir ganhos reais, ampliar a comparação para tarefas semelhantes e consolidar estatísticas por tipo de comando.
 
 **30/12/2026 · Parcial.** Use `evoharness audit --history` no projeto para comparar variantes de recuperação, formato e pistas por contrato, fase, modelo e perfil. O relatório indica rodadas, aprovações, bloqueios, tempo sem timeouts, caracteres e chamadas ou tokens por aprovação incluindo o esforço das falhas. Com três rodadas distintas com a mesma falha, sugere uma hipótese sem aplicá-la. `test_history_compares_equivalent_attempts_and_preserves_missing_values` verificou separação, referências e dados ausentes.

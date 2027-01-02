@@ -101,3 +101,5 @@ No arquivo `.harness/run_log.json`, use `metrics.command_run` para consultar os 
 ## Comparar o contexto
 
 No projeto, execute `evoharness audit --history` e abra `.harness/history-audit.md`. Cada par mostra os IDs, os resultados e a diferença de caracteres do primeiro cartão por atividade e fase. O EvoHarness separa modelos, contratos e limites efetivos diferentes. O pareamento segue a ordem das rodadas em cada modo e não comprova ganho de qualidade. As fases instrumentadas gravam `started_utc`, `ended_utc` e `elapsed_sec` mesmo sem diário de comandos. Fases sem medição permanecem com valores nulos.
+
+Em `metrics.statistics_sec`, consulte por fase o número de amostras, a mediana, o percentil 90 e os timeouts do agente e das verificações. Quando há várias verificações e o tempo esgotado não pode ser atribuído a uma delas, o evento fica em `validation:unknown` e o conjunto ambíguo fica fora dos percentis.

@@ -25,9 +25,15 @@ def explanation(evidence):
 
 
 def decide(config, tasks, history):
+    comparable = [asdict(task) for task in tasks]
+    if len(comparable) == 1 and tasks[0].acceptance_cmd.strip() and tasks[0].objective.strip():
+        comparable[0].pop("id")
+        comparable[0].pop("title")
     contract = [config.agent_cmd, config.test_agent_cmd, config.planning_agent_cmd,
                 config.verify_suite, config.fast_check, config.timeout_sec, config.execution_profile,
-                config.prompt_format, config.isolated, config.decompose, [asdict(task) for task in tasks]]
+                config.prompt_format, config.isolated, config.decompose, config.slice_context,
+                config.related_context, config.max_context_chars, config.validation_timeout_sec,
+                config.skill_policy, config.progressive_recovery, comparable]
     key = hashlib.sha256(json.dumps(contract, sort_keys=True, default=str).encode()).hexdigest()
     config.calibration = {"contract": key}
     reason = "explicit" if config.explicit_timeout else "disabled" if not config.auto_calibration else ""
@@ -95,3 +101,38 @@ def _phase(base, samples, phase, reason):
         if result["timeouts"] >= 2 and result["p90"] >= 0.9 * base and base >= 10:
             result.update(effective=base + base // 10, reason="timeout_with_progress")
     return result
+
+
+def statistics_by_phase(rows):
+    """Separa tempo de agente e verificações, sem incluir timeouts nos percentis."""
+    groups = {}
+
+    def record(phase, kind, seconds, timeout):
+        if not timeout and (type(seconds) not in (float, int) or seconds < 0 or not math.isfinite(seconds)):
+            return
+        group = groups.setdefault(phase, {}).setdefault(kind, {"values": [], "timeouts": 0})
+        if timeout:
+            group["timeouts"] += 1
+        else:
+            group["values"].append(seconds)
+
+    for row in rows:
+        phase = row.get("phase")
+        if not phase:
+            continue
+        if row.get("agent_called"):
+            record(phase, "agent", row.get("agent_duration_sec"),
+                   row.get("agent_exit_code") == 124 or row.get("stage_failed") == "agent_timeout")
+        validations = row.get("validation_durations_sec") or {}
+        expired = row.get("stage_failed") == "validation_timeout"
+        if expired and len(validations) != 1:
+            record(phase, "validation:unknown", None, True)
+            continue
+        for name, seconds in validations.items():
+            record(phase, f"validation:{name}", seconds, expired)
+    for commands in groups.values():
+        for group in commands.values():
+            values = sorted(group.pop("values"))
+            group.update(sample=len(values), median=statistics.median(values) if values else None,
+                         p90=values[math.ceil(0.9 * len(values)) - 1] if values else None)
+    return groups

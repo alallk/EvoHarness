@@ -194,6 +194,7 @@ class TelemetryStore:
         }
 
         from core.command_log import current
+        from core.calibration import statistics_by_phase
         from hashlib import sha256
         payload["metrics"] = {
             "version": 1,
@@ -201,6 +202,7 @@ class TelemetryStore:
             "command_run": (current.get() or {}).get("run"),
             "phases": phase_metrics(payload),
         }
+        payload["metrics"]["statistics_sec"] = statistics_by_phase(payload["metrics"]["phases"])
         if self.desktop_run_id:
             payload["desktop_run_id"] = self.desktop_run_id
         contents = json.dumps(redact_fields(payload), indent=2, ensure_ascii=False)
