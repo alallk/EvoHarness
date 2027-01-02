@@ -646,3 +646,7 @@ Durante a validação da CT01, o Node executou a asserção escrita logo após a
 ## 01/01/2027 · Matriz de retomada e isolamento de critérios
 
 A validação da MEL-58 encontrou duas causas confirmadas. Em `test_incompatible_journal_is_read_only`, a CLI podia interpretar `true` como versão 1 ou falhar ao acessar um campo ausente. A leitura agora rejeita cabeçalhos incompatíveis antes de publicar. Em `test_planned_units_preserve_source_and_require_all_acceptances[resume]`, o QA de alfa recebeu a instrução de beta pelo trecho integral da tarefa adicionado pela CT01. O agente encerrou sem envelope. O contexto guiado agora usa o recorte próprio da etapa e preserva a origem no diário.
+
+## 01/01/2027 · Diagnóstico de contexto obrigatório (MEL-04.2)
+
+Em `test_context_block_before_agent`, um teto de 500 caracteres impediu a chamada, mas o terminal não mostrou como ajustar o tamanho nem o caminho do registro. O construtor emitia apenas uma mensagem genérica e o lote omitia o detalhe. Corrigido e validado com planejamento e duas montagens do aceite.

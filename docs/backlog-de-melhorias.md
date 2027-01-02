@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Implementada** | Explicar o bloqueio por limite de contexto | Versão `1.63.1`. [Evidências](detalhes-das-melhorias.md#mel-042). | — |
 | <a id="mel-63"></a>[`MEL-63`](detalhes-das-melhorias.md#mel-63) | **Implementada** | P1 · Selecionar skills por etapa e controlar o consumo de contexto | Versão `1.62.0`. [Entrega e testes](detalhes-das-melhorias.md#mel-63). | — |
 | <a id="mel-61"></a>[`MEL-61`](eventos-de-execucao.md#mel-61) | **Implementada** | P1 · Comparar execuções, modelos e configurações | Versão `1.61.0`. [Entrega e testes](eventos-de-execucao.md#mel-61). | — |
 | <a id="mel-60"></a>[`MEL-60`](eventos-de-execucao.md#mel-60) | **Implementada** | P1 · Reproduzir visualmente uma execução histórica | Versão `1.60.0`. [Entrega e testes](eventos-de-execucao.md#mel-60). | — |
@@ -70,7 +71,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 | <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Parcial** | P0 · Controlar tempo ativo por tarefa | Versão `1.52.1`. [Evidências](recuperacao-por-evidencia.md#mel-43). | Validar pausas nas demais fases e calibrar o limite. |
 | <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Parcial** | P1 · Comparar candidatas | Versão `1.51.0`. [Evidências](recuperacao-por-evidencia.md#mel-52). | Restauração manual autorizada com prévia e revalidação. |
 | <a id="mel-46"></a>[`MEL-46`](detalhes-das-melhorias.md#mel-46) | **Parcial** | P0 · Explicar e recomendar o comando e completar a migração funcional para a Web | [Compositor](compositor.md), recomendação, parada, reserva, perfis, diretórios, retenção e diagnóstico. Testes no Windows e Ubuntu via WSL. | Aceite remoto T017 e MEL-46.9 condicionada à MEL-02.1 e MEL-05. |
-| <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Avaliar ganhos em uso real e concluir MEL-04.1 e MEL-04.2. |
+| <a id="mel-04"></a>[`MEL-04`](detalhes-das-melhorias.md#mel-04) | **Parcial** | Melhorar a memória e a seleção de contexto reutilizável por tarefa | `test_related_hints_only_from_matching_project_context` confirmou o descarte após mudança de arquivo ou comando. | Concluir a avaliação pareada da MEL-04.1. MEL-04.2 entregue. |
 | <a id="mel-06"></a>[`MEL-06`](detalhes-das-melhorias.md#mel-06) | **Parcial** | Aceitar checklists auxiliares em arquivos de tarefas do Spec Kit | O leitor reconhece legendas como `[P]` e `[Story]`. | Ignorar checkboxes auxiliares sem ocultar erros nas tarefas. |
 | <a id="mel-14"></a>[`MEL-14`](detalhes-das-melhorias.md#mel-14) | **Parcial** | Avaliar e adaptar mecanismos portáveis do ECC | O EvoHarness limita o escopo e protege testes de aceite por critério. | Validar o ciclo completo com Qwen local e avaliar os demais mecanismos. |
 | <a id="mel-18"></a>[`MEL-18`](detalhes-das-melhorias.md#mel-18) | **Parcial** | Avaliar validação por tipo de tarefa | Controles para configuração e documentação em texto. | Cobrir integrações e formatos estruturados e medir decisões incorretas. |
@@ -82,7 +83,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
 | <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Proposta** | Configurar pausa entre tarefas em lote | — | Permitir definir o intervalo entre tarefas. |
 | <a id="mel-10"></a>[`MEL-10`](detalhes-das-melhorias.md#mel-10) | **Proposta** | Verificar segurança durante implementação e aceite | — | Integrar verificações de segurança ao fluxo de aceite. |

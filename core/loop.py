@@ -39,7 +39,7 @@ from core.validation_outcome import classify_validation
 from core.acceptance_investigation import failure_origin_prompt, parse_investigation, parse_failure_origin
 from core.decomposition import parse_plan, planned_criteria, planning_prompt
 from core.planning_recovery import PlanError, PlanningCycles, rejection_evidence
-from core.context import ContextBuilder, ContextBudgetExceeded
+from core.context import ContextBuilder, ContextBudgetExceeded, budget_message
 from core.internal_tasks import ENVELOPE_FIELDS, InternalTaskProposal, extract_envelope, parse_proposal
 from core.learning import ProjectLearning, detect_signals
 from core.models import AcceptanceCriterion, AttemptRecord, CriterionEvidence, RunConfig, Task, TaskResult
@@ -639,7 +639,10 @@ class OrchestratorLoop:
                 feedback.pop(0)
                 prompt = planning_prompt(task, "\n".join(feedback), budget=self.config.max_context_chars, languages=self.config.agent_language)
             if len(prompt) > self.config.max_context_chars:
-                raise ValueError(tr("Plano excede o orçamento de contexto.", "Planning exceeds context budget."))
+                attempts.append(AttemptRecord(len(attempts)+1,False,"context_limit",
+                    budget_message(task.id,len(prompt),self.config.max_context_chars),
+                    task_id=task.id,phase="planning",agent_called=False))
+                return False
             prompt = memory.prepare(prompt)
             before = self.verifier.snapshot_tree()
             if self.on_state:
@@ -2686,6 +2689,9 @@ class OrchestratorLoop:
                 "BLOCKED": tr("bloqueada", "blocked"), "SKIPPED": tr("pulada", "skipped"),
                 "PARTIAL": tr("parcial", "partial"), "INTERRUPTED": tr("interrompida pelo usuário", "interrupted by user"),
             }
+            if result.attempts and result.attempts[-1].stage_failed == "context_limit":
+                self._report(result.attempts[-1].error_output)
+                self._report(tr("Registro da execução em ", "Run log at ") + str(self.repo_path/".harness/run_log.json"))
             status = statuses[result.status]
             self._report(tr(f"Tarefa {index}/{len(tasks)} [{task.id}] {status}.", f"Task {index}/{len(tasks)} [{task.id}] {status}."))
             verdicts = {

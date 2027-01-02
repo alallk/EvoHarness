@@ -612,3 +612,5 @@ Antes de retomar uma tarefa interrompida, consulte a [matriz de recuperação](d
 Na raiz do projeto, execute `evoharness configure --skills` ou use **Skills** na Web. Revise os arquivos antes de autorizar o envio de instruções ao agente. Consulte o [guia de configuração](docs/fluxo-de-execucao.md#skills-por-etapa). Sem configuração, os comandos existentes permanecem inalterados.
 
 Em novas execuções, acrescente `--slice-context` para [priorizar trechos por linha](docs/compositor.md) no contexto do agente.
+
+Quando aparecer `CONTEXT_LIMIT`, confira a quantidade de caracteres indicada e [ajuste o contexto](docs/fluxo-de-execucao.md#limite-de-contexto).

@@ -14,13 +14,22 @@ from adapters.document_context import document_context, document_names
 from adapters.task_acceptance import acceptance_reference, test_authoring_instructions
 from core.acceptance_investigation import select_investigation_excerpts
 from core.internal_tasks import PREFIX, STATUS
-from core.locale import language_instruction, response_language
+from core.locale import language_instruction, response_language, tr
 from core.models import RunConfig, Task
 from core.redaction import redact
 
 
 class ContextBudgetExceeded(ValueError):
     """O conteúdo obrigatório não cabe na chamada ao agente."""
+
+
+def budget_message(task_id, required, limit):
+    return tr(
+        f"[{task_id}] Bloqueio antes de chamar o agente. O cartão tem {required} caracteres obrigatórios, "
+        f"acima do limite de {limit} caracteres. Reduza o conteúdo obrigatório ou ajuste --max-context-chars para pelo menos {required}.",
+        f"[{task_id}] Blocked before calling the agent. Required context is {required} characters, "
+        f"limit {limit}. Reduce the task or set --max-context-chars to at least {required}.",
+    )
 
 
 class ContextBuilder:
@@ -391,6 +400,14 @@ class ContextBuilder:
             .replace("{previous_error}", error_text)
         )
         if not config.isolated and not config.slice_context:
+            mandatory = len(rendered) - len(context_text)
+            if mandatory > config.max_context_chars:
+                raise ContextBudgetExceeded(budget_message(task.id, mandatory, config.max_context_chars))
+            if len(rendered) > config.max_context_chars:
+                room = config.max_context_chars - mandatory
+                suffix = "... [truncated to fit the context budget]"
+                partial = context_text[:room-len(suffix)] + suffix if room>=len(suffix) else ""
+                return rendered.replace(context_text,partial,1)
             return rendered
         restart_status = " or reiniciar_tarefa" if can_restart else ""
         internal_status = f" or {STATUS}" if internal_tasks_left else ""
@@ -413,7 +430,7 @@ class ContextBuilder:
             required = len(compose("", "")) + len(envelope)
             remaining = config.max_context_chars - required
             if remaining < 0:
-                raise ContextBudgetExceeded(f"O contexto obrigatório de {required} caracteres excede max_context_chars.")
+                raise ContextBudgetExceeded(budget_message(task.id, required, config.max_context_chars))
             hint = "\n".join([task.objective, criteria, previous_error])
             slices = windows(self.repo_path, context_files, hint, remaining)
             remaining -= len(slices)
@@ -428,5 +445,5 @@ class ContextBuilder:
             available = config.max_context_chars - len(envelope) - len(rendered) + len(context_text)
             rendered = rendered.replace(context_text, references if references and len(references) <= available else fallback, 1)
         if len(rendered) + len(envelope) > config.max_context_chars:
-            raise ContextBudgetExceeded("O contexto obrigatório excede max_context_chars.")
+            raise ContextBudgetExceeded(budget_message(task.id, len(rendered)+len(envelope), config.max_context_chars))
         return rendered + envelope

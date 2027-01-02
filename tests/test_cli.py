@@ -945,3 +945,26 @@ def test_rollback_preserves_existing_index_worktree_and_untracked_files(tmp_path
     assert (repo / "local.txt").read_text() == "local"
     assert not (repo / "new.txt").exists()
     assert subprocess.check_output(["git", "diff", "--cached", "--name-only"], cwd=repo, text=True).splitlines() == ["README.md"]
+
+
+@pytest.mark.parametrize("mode",[[],["--slice-context"],["--decompose"]])
+def test_context_block_before_agent(tmp_path, capsys, mode):
+    import re
+    def git(*args):
+        subprocess.run(["git",*args],cwd=tmp_path,check=True,capture_output=True)
+    git("init")
+    (tmp_path / "tasks.md").write_text("- [ ] T001 Implement a counter\n")
+    (tmp_path / "agent.py").write_text("raise AssertionError('must not run')")
+    git("add",".")
+    git("-c","user.name=T","-c","user.email=t@example.org","commit","-qm","base")
+    assert main(["run","--repo",str(tmp_path),"--speckit","tasks.md","--isolated",
+                 "--no-decompose","--non-interactive","--max-context-chars","500",
+                 "--agent-cmd",f'"{sys.executable}" agent.py "{{prompt_file}}"',*mode])==1
+    output=capsys.readouterr().out
+    record=json.loads((tmp_path/".harness/run_log.json").read_text(encoding="utf8"))
+    result=record["results"][0]
+    assert result["attempts"] and not any(a["agent_called"] for a in result["attempts"])
+    assert "T001" in output and "--max-context-chars" in output and "run_log.json" in output
+    assert "antes de chamar o agente" in output and "500" in output
+    assert int(re.search(r"(\d+) caracteres obrigatórios",output)[1])>500
+    assert result["diagnosis"]=="CONTEXT_LIMIT"

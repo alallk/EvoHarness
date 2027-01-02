@@ -1186,3 +1186,7 @@ Na raiz do projeto, execute `evoharness configure --skills` para revisar as inst
 Para automatizar, consulte `evoharness configure --skills --json`. Monte `answers.json` com os identificadores e as opções retornadas em `questions`. Confira a prévia com `evoharness configure --skills --json --answers answers.json --revision REVISAO`, substituindo `REVISAO` pelo campo `revision`. Acrescente `--apply` apenas para confirmar. O identificador inclui o catálogo e a configuração.
 
 Na linha do tempo, abra o evento de skills para conferir a seleção, as exclusões e o orçamento. `tool_filtered` descreve a filtragem da ferramenta nativa no perfil gerenciado. `unknown` indica que o adaptador não garante o controle. A inclusão de instruções no prompt não comprova carregamento nativo. O diário omite os textos adicionados ao prompt, mas as saídas do agente podem reproduzir informações. Evite incluir segredos.
+
+## Limite de contexto
+
+Um bloqueio `CONTEXT_LIMIT` antes da chamada informa a tarefa, o tamanho obrigatório do cartão e o limite em caracteres. No projeto, confira `.harness/run_log.json` e reduza o requisito por etapa ou repita o comando com `--max-context-chars N` usando pelo menos o tamanho indicado. O limite do modelo em tokens é independente.

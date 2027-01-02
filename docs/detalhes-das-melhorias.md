@@ -340,6 +340,8 @@ A MEL-11 investiga como serializar o contexto selecionado por MEL-04.1 sem perde
 
 ### MEL-04.2 · Explicar o bloqueio por limite de contexto
 
+**Implementada em `1.63.1`**. A CLI identifica a tarefa, o tamanho obrigatório, o teto, a opção `--max-context-chars` e o registro. Os 13 testes selecionados cobrem o planejamento e a criação do aceite com os dois modos, sem chamada ao agente.
+
 **Dependências e referências.** Montagem de contexto atual
 
 **Objetivo.** Mostrar no terminal por que a preparação do contexto bloqueou uma tarefa e como ajustar o limite.
