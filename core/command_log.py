@@ -343,6 +343,8 @@ def decision(attempt, files=()):
                    state["root"], criteria=criteria[:100], files=[safe(name, 240) for name in names[:100]],
                    rule=safe(rule, 120), evidence=evidence,
                    model=safe(getattr(attempt,"reported_model","") or getattr(attempt,"configured_model","") or "",120),
+                   context_chars=getattr(attempt,"context_chars",None),
+                   context_mode=getattr(attempt,"context_mode",None),
                    tokens=getattr(attempt,"tokens",None), cost=getattr(attempt,"cost",None),
                    candidate=safe(getattr(attempt, "tree", "") or "", 64),
                    restore_target=safe(attempt.restored_tree or "", 64),
@@ -437,7 +439,7 @@ def transition(snapshot):
     if type(start) is not int or not 0 <= start <= len(records):
         start = 0
     config = snapshot.get("config", {})
-    settings = {key:config[key] for key in ("max_retries","timeout_sec","active_limit_sec","decompose","isolated")
+    settings = {key:config[key] for key in ("max_retries","timeout_sec","active_limit_sec","decompose","isolated","slice_context")
                 if type(config.get(key)) in (int, bool)}
     base = snapshot.get("base")
     write(state, dict(event="state", settings=settings,

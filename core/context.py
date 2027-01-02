@@ -217,7 +217,12 @@ class ContextBuilder:
             environment = "Use native file tools only. Save the requested test under tests/ and stop. " \
                 "When reading text, accept LF and CRLF unless the contract requires exact bytes or line endings."
         template = template.replace("{execution_environment}", environment)
-        rules_text = self._collect_rules(config.rules_files)
+        rule_files = config.rules_files
+        if config.slice_context:
+            from core.context_slices import allowed_file
+            rule_files = [p for p in rule_files if allowed_file(p)
+                          and (self.repo_path/p).resolve().is_relative_to(self.repo_path.resolve())]
+        rules_text = self._collect_rules(rule_files)
         if learned_rules:
             guidance = "\n".join(f"- {instruction}" for instruction in learned_rules.values())
             rules_text += f"\n\n### Approved guidance for this project\n{guidance}"
@@ -359,7 +364,7 @@ class ContextBuilder:
             text = task.objective + "\n" + criteria
             names = list(dict.fromkeys(task.document_references + document_names(text)))
             references = document_context(self.repo_path, origin, names, text, min(6000, files_budget // 2))
-        context_text = self._collect_context_files(
+        context_text = "" if config.slice_context else self._collect_context_files(
             context_files, max(0, files_budget - len(spec_excerpt) - len(references)),
         )
         if references:
@@ -367,6 +372,15 @@ class ContextBuilder:
         if spec_excerpt:
             context_text = f"### Criterion references in spec.md\n\n```\n{spec_excerpt}\n```\n\n{context_text}"
 
+        if config.slice_context:
+            from core.context_slices import windows
+            def compose(excerpts, feedback):
+                values = {"rules":redact(rules_text), "task_id":task.id,
+                          "title":"Acceptance test" if test_first and task.title==task.objective else task.title,
+                          "objective":task.objective, "constraints":constraints_text,
+                          "context":excerpts, "previous_error":feedback}
+                return re.sub(r"\{(rules|task_id|title|objective|constraints|context|previous_error)\}",
+                              lambda m:values[m[1]],template)
         rendered = (
             template.replace("{rules}", rules_text)
             .replace("{task_id}", task.id)
@@ -376,7 +390,7 @@ class ContextBuilder:
             .replace("{context}", context_text)
             .replace("{previous_error}", error_text)
         )
-        if not config.isolated:
+        if not config.isolated and not config.slice_context:
             return rendered
         restart_status = " or reiniciar_tarefa" if can_restart else ""
         internal_status = f" or {STATUS}" if internal_tasks_left else ""
@@ -393,6 +407,22 @@ class ContextBuilder:
                          "arquivos_alterados=[], the question in hipotese_ou_duvida and context in resumo_alteracao. "
                          "State the observed blocker, feasible options and their consequences. "
                          "Separate evidence from assumptions. Leave the choice to the user. Never request secrets.\n")
+        if config.slice_context:
+            if not config.isolated:
+                envelope = ""
+            required = len(compose("", "")) + len(envelope)
+            remaining = config.max_context_chars - required
+            if remaining < 0:
+                raise ContextBudgetExceeded(f"O contexto obrigatório de {required} caracteres excede max_context_chars.")
+            hint = "\n".join([task.objective, criteria, previous_error])
+            slices = windows(self.repo_path, context_files, hint, remaining)
+            remaining -= len(slices)
+            extra = redact(context_text)
+            if len(extra) <= remaining:
+                slices += extra
+                remaining -= len(extra)
+            log = redact(error_text)
+            return compose(slices,log if len(log)<=remaining else "") + envelope
         if len(rendered) + len(envelope) > config.max_context_chars:
             fallback = "Inspect relevant files in the workspace."
             available = config.max_context_chars - len(envelope) - len(rendered) + len(context_text)

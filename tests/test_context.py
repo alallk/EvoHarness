@@ -134,3 +134,37 @@ def test_guided_qa_does_not_receive_sibling_from_parent_excerpt(tmp_path):
     task = Task("T01-C01","alpha","publish alpha",origin=origin)
     prompt = ContextBuilder(tmp_path).build(task,RunConfig(),test_first=True,guided_step=True)
     assert "publish alpha" in prompt and "publish beta" not in prompt
+
+
+def test_slice_context_prioritizes_location_and_protects_files(tmp_path):
+    import re
+    from core.models import AcceptanceCriterion
+    (tmp_path/"code.txt").write_text("ignored\n"*200+"wanted token=keepOut731\nlast")
+    (tmp_path/"head.txt").write_text("header\nsecond")
+    (tmp_path/".env").write_text("value=private731")
+    outside=tmp_path.parent/(tmp_path.name+"-outside")
+    outside.write_text("outside731")
+    task=Task("C01","Range","Repair code.txt:201",constraints=["keep invariant"],
+              context_files=["head.txt","code.txt","new.txt",".env",str(outside)],
+              criteria=[AcceptanceCriterion("A","preserve behavior")])
+    cfg=RunConfig(isolated=True,slice_context=True,max_context_chars=5400)
+    builder=ContextBuilder(tmp_path)
+    prompt=builder.build(task,cfg,previous_error="x"*9000)
+    assert len(prompt)<=5400 and prompt==builder.build(task,cfg,previous_error="x"*9000)
+    assert "preserve behavior" in prompt and "keep invariant" in prompt
+    assert re.search(r"201:[0-9a-f]{8} wanted",prompt)
+    assert "header" in prompt and "new.txt" in prompt and "731" not in prompt
+    assert prompt.index("### code.txt")<prompt.index("### head.txt")
+    task.objective="Repair"
+    assert "wanted" in builder.build(task,cfg,previous_error="code.txt:201:1 failure")
+    task.context_files.reverse()
+    assert prompt==builder.build(Task("C01","Range","Repair code.txt:201",constraints=task.constraints,
+        context_files=task.context_files,criteria=task.criteria),cfg,previous_error="x"*9000)
+
+
+def test_slice_never_sacrifices_criteria(tmp_path):
+    import pytest
+    from core.context import ContextBudgetExceeded
+    cfg=RunConfig(slice_context=True,max_context_chars=100)
+    with pytest.raises(ContextBudgetExceeded):
+        ContextBuilder(tmp_path).build(Task("T01","T","important"*500),cfg)

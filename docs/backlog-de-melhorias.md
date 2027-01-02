@@ -66,6 +66,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Parcial** | Fatiar o contexto do agente de forma determinística | Versão `1.63.0`. [Evidências](detalhes-das-melhorias.md#mel-041). | Comparar rodadas equivalentes com o mesmo modelo e vincular as medições. |
 | <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Parcial** | P0 · Controlar tempo ativo por tarefa | Versão `1.52.1`. [Evidências](recuperacao-por-evidencia.md#mel-43). | Validar pausas nas demais fases e calibrar o limite. |
 | <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Parcial** | P1 · Comparar candidatas | Versão `1.51.0`. [Evidências](recuperacao-por-evidencia.md#mel-52). | Restauração manual autorizada com prévia e revalidação. |
 | <a id="mel-46"></a>[`MEL-46`](detalhes-das-melhorias.md#mel-46) | **Parcial** | P0 · Explicar e recomendar o comando e completar a migração funcional para a Web | [Compositor](compositor.md), recomendação, parada, reserva, perfis, diretórios, retenção e diagnóstico. Testes no Windows e Ubuntu via WSL. | Aceite remoto T017 e MEL-46.9 condicionada à MEL-02.1 e MEL-05. |
@@ -81,7 +82,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
-| <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Proposta** | Fatiar o contexto do agente de forma determinística | — | Dividir o contexto em trechos reproduzíveis. |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Proposta** | Explicar o bloqueio por limite de contexto | — | Informar o limite e como reduzir o contexto. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Proposta** | Estruturar as métricas de execução | — | Padronizar os dados das execuções. |
 | <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Proposta** | Configurar pausa entre tarefas em lote | — | Permitir definir o intervalo entre tarefas. |

@@ -48,3 +48,7 @@ A soma usa o tempo das chamadas do agente e das validações registradas nessa r
 Confira o diário antes de continuar. Uma tarefa isolada com arquivos modificados pode ficar parcial. O limite não torna uma candidata elegível para publicação. A continuação guiada depende de um ponto de recuperação válido, da conferência da CLI e de uma nova janela de orçamento. Não existe retomada universal para todas as etapas.
 
 Se uma implementação isolada por critério parar com `ACTIVE_LIMIT` após uma falha de aceite ou regressão, confira a candidata. No repositório, use `evoharness run --resume ID` com o identificador do diário. A retomada pode chamar o agente e publicar após a aprovação. O EvoHarness confere a árvore preservada, mantém o histórico e inicia outra janela com o mesmo limite. A Web mostra apenas o consumo dessa janela.
+
+## Contexto por linhas
+
+Na raiz do projeto, acrescente `--slice-context` ao comando `run` ou ative **Contexto por linhas** na Web. Por padrão o EvoHarness usa a montagem original. A opção prioriza locais como `src/item:80` ou `src/item#L80` em arquivos de contexto da tarefa. Mostra até quatro linhas de cada lado, com identificador de oito caracteres. Sem localização, começa no cabeçalho. O EvoHarness reserva espaço para as obrigações, depois para os alvos, referências auxiliares e por último a saída da falha. O recurso não modifica os arquivos nem altera os testes.

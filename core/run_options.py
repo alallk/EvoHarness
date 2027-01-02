@@ -11,6 +11,7 @@ FIXED = {"--repo", "--non-interactive", "--isolated", "--questions", "--question
 EDITABLE = {
     "--batch-size": ("batch", 1, 1, 20, None),
     "--progressive-recovery": ("progressive", False, None, None, None),
+    "--slice-context": ("slice", False, None, None, None),
     "--related-context": ("related", False, None, None, None),
     "--prompt-format": ("compact", "standard", None, None, None),
     "--timeout": ("timeout", 180, 1, None, "timeout_sec"),

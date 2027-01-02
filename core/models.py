@@ -134,6 +134,7 @@ class RunConfig:
     investigate_acceptance: bool = False
     agent_language: dict[str, str] = field(default_factory=dict)
     active_limit_sec: int | None = None
+    slice_context: bool = False
     skill_policy: dict = field(default_factory=dict)
 
 
@@ -164,6 +165,8 @@ class AttemptRecord:
     cost: float | None = None
     reported_model: str = ""
     agent_duration_sec: float = 0.0
+    context_chars: int | None = None
+    context_mode: str | None = None
     validation_durations_sec: dict[str, float] = field(default_factory=dict)
     agent_exit_code: int | None = None
     phase: str = "implementation"

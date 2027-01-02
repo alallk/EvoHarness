@@ -1987,6 +1987,7 @@ class OrchestratorLoop:
                     duration_sec=round(time.perf_counter() - attempt_start, 3),
                     diff=diff_snapshot, diff_limit=diff_limit,
                     **details, reported_model=agent_res.reported_model,
+                    context_chars=len(prompt), context_mode="sliced" if self.config.slice_context else "standard",
                     agent_duration_sec=agent_res.duration_sec,
                     validation_durations_sec=durations, red_check_outcome=red_check_outcome,
                     agent_exit_code=agent_res.exit_code,

@@ -366,6 +366,8 @@ def _cmd_run(args: argparse.Namespace) -> int:
         raise ValueError(tr("--batch-size e --plan-only exigem --speckit.", "--batch-size and --plan-only require --speckit."))
     if args.plan_only and args.batch_size is None:
         raise ValueError(tr("--plan-only exige --batch-size.", "--plan-only requires --batch-size."))
+    if args.resume and args.slice_context:
+        raise ValueError("--resume preserva o contexto configurado.")
     if args.resume and args.active_limit is not None:
         raise ValueError("--resume preserva o orçamento original.")
     if args.continue_implementation and not args.resume:
@@ -449,6 +451,7 @@ def _run_tasks(args: argparse.Namespace, repo: Path, file_cfg: dict[str, Any]) -
     config = _build_run_config(args, repo, file_cfg)
     config.progressive_recovery = args.progressive_recovery
     config.related_context = args.related_context
+    config.slice_context = args.slice_context
     config.prompt_format = args.prompt_format
     config.reuse_candidate = args.reuse_candidate
     if config.isolated:
@@ -805,6 +808,7 @@ def build_parser() -> argparse.ArgumentParser:
     run_parser.add_argument("--question-hook", metavar="JSON", help="Lista de argumentos do notificador local. Recebe o evento v1 pela entrada padrão.")
 
     run_parser.add_argument("--progressive-recovery", action="store_true", help="Orienta diagnóstico, foco e revisão do plano nas falhas repetidas. Desativado por padrão.")
+    run_parser.add_argument("--slice-context", action="store_true", help="Prioriza janelas numeradas de arquivos da tarefa dentro do orçamento de contexto.")
     run_parser.add_argument("--related-context", action="store_true", help="Usa pistas locais de tarefas semelhantes com revisões compatíveis.")
     run_parser.add_argument("--prompt-format", choices=("standard","compact"), default="standard", help="Usa o modelo padrão ou compacto de prompt. Mantém critérios e validação.")
     audit_parser = subparsers.add_parser(

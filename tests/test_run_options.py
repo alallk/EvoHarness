@@ -74,3 +74,12 @@ def test_machine_lock_blocks_other_process_and_releases(tmp_path):
         assert harness.main(["run", "--repo", str(tmp_path), "--task", "T"]) != 0
     with machine_run_lock():
         pass
+
+
+def test_slice_flag_all_new_task_sources():
+    from core.run_options import catalog,resolve
+    contract=catalog(harness.build_parser())
+    for source in ("task","tasks-file","speckit"):
+        flags,rows=resolve(contract,source,{}, {}, {"slice":True})
+        assert "--slice-context" in flags
+        assert not "--slice-context" in resolve(contract,source,{}, {}, {})[0]

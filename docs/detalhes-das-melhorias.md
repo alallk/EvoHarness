@@ -311,11 +311,13 @@ No caso da T-032 do `bomber-remake`, duas chamadas atingiram 660 segundos e o di
 
 ### MEL-04.1 · Fatiar o contexto do agente de forma determinística
 
+**Parcial em `1.63.0`**. A opção `--slice-context` inclui cabeçalhos e janelas identificadas por linha e hash. A tentativa registra modo e tamanho do cartão. Passaram 71 testes selecionados da CLI e seis do compositor Web. Comparar rodadas equivalentes com o mesmo modelo e vincular as medições.
+
 **Dependências e referências.** O cartão inicial usa a montagem atual. MEL-01 e MEL-02 apoiam a avaliação. A leitura e a edição mediadas dependem de integração com a CLI do agente.
 
 **Objetivo.** Enviar ao agente os trechos pertinentes à tarefa e à falha observada, preservando os critérios de aceite e as restrições da etapa. Referência de origem disponível no arquivo local `especifica_o_montagem_de_contexto_em_3_camadas_v3_zero_depend_ncias.md`.
 
-Hoje o EvoHarness monta um prompt novo por chamada e inclui arquivos de contexto a partir do início, com truncamento por caracteres. A proposta usa os arquivos selecionados pela tarefa e, quando disponível, pela memória de MEL-04. [Montagem atual](../core/context.py)
+Sem a opção, o EvoHarness monta um prompt novo por chamada e inclui arquivos de contexto a partir do início, com truncamento por caracteres. A proposta usa os arquivos selecionados pela tarefa e, quando disponível, pela memória de MEL-04. [Montagem atual](../core/context.py)
 
 **Escopo inicial**
 

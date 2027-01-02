@@ -246,6 +246,7 @@ async function preview(p,source,options={}){
     validation:[t("Tempo de validação (s)","Validation timeout (s)"),t("Limite por comando de validação. Por padrão acompanha o total do agente.","Limit per check. Defaults to the total agent timeout.")],
     batch:[t("Tamanho do lote","Batch size"),t("Máximo de tarefas do Spec Kit, respeitando dependências.","Maximum Spec Kit tasks, respecting dependencies.")],
     progressive:[t("Recuperação progressiva","Progressive recovery"),t("Orienta novas abordagens após erros repetidos.","Suggest new approaches after repeated errors.")],
+    slice:[t("Contexto por linhas","Context windows"),t("Prioriza as linhas citadas pela tarefa ou falha sem remover obrigações.","Prioritize referenced lines while retaining requirements.")],
     related:[t("Contexto relacionado","Related context"),t("Consulta pistas compatíveis do histórico local.","Check compatible local history.")],
     compact:[t("Prompt compacto","Compact prompt"),t("Reduz instruções fixas e conserva os critérios.","Shorten fixed instructions while retaining criteria.")]
   };
