@@ -338,6 +338,7 @@ def create_app(database, origin, *, bind=None):
                 "plan_invalid",
                 "plan_empty",
                 "plan_changed",
+                "invalid_tasks_yaml",
                 "source_missing",
                 "machine_busy",
                 "dirty_worktree",

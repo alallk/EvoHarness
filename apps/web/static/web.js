@@ -57,6 +57,7 @@ async function api(route,body){
       dirty_worktree:t("Execução bloqueada. Use git status no projeto e revise as alterações. Faça um commit ou use uma cópia limpa.","Run blocked. Check git status, review and commit changes or use a clean checkout."),
       git_unavailable:t("Confira a raiz do projeto, a branch e o acesso ao Git no servidor.","Check the project root, branch and Git access on the server."),
       resume_unavailable:t("A CLI não admite retomar este estado. Preserve o trabalho e revise o diário local.","Recovery unavailable. Preserve changes and review the local journal."),
+      invalid_tasks_yaml:t("Confira o YAML e a lista tasks. Para checklists Markdown, use Spec Kit.","Check the YAML and tasks list. For Markdown checklists, use Spec Kit."),
       source_missing:t("Arquivo de tarefas indisponível. Confira o caminho cadastrado.","Task file unavailable. Check the registered path."),
       plan_empty:t("Nenhuma tarefa pendente nesta fonte.","No pending tasks in this source."),
       plan_invalid:t("Confira os IDs, o formato e as dependências do checklist.","Check the task IDs, formatting and dependencies."),

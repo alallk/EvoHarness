@@ -654,3 +654,7 @@ Em `test_context_block_before_agent`, um teto de 500 caracteres impediu a chamad
 ## 2027-01-01 · MEL-43 · Perda da retomada antes da primeira edição
 
 Em duas tarefas isoladas de teste, o limite após planejamento aprovado ou rejeitado produziu `blocked`. A condição de descarte considerava apenas arquivos modificados. O usuário perdia a possibilidade de retomar. Correção confirmada pelos dois casos de `test_resume_clean_budget_pause`, que falhavam antes e agora chegam à publicação sem duplicar o trabalho.
+
+## 2027-01-01 · Prévia de lote com YAML inválido
+
+Na validação da MEL-05, uma lista Markdown cadastrada como YAML gerou erro 500 e o analisador incluiu o conteúdo no log de exceção. A prévia não tratava o erro de leitura. Correção validada por `test_invalid_yaml_preview`, que antes falhava e agora recebe 409 sem o conteúdo. Passaram 15 testes da CLI e 18 da Web.

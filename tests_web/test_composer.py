@@ -106,3 +106,14 @@ def test_preview_delay(app, tmp_path):
     command = preview.json["command"]
     assert command[command.index("--task-delay")+1] == "0"
     assert post(client, "preview", project="ana", source="demo", options={"delay": -1}).status_code == 400
+
+
+def test_invalid_yaml_preview(app, tmp_path):
+    from apps.web.server import grant
+    root = tmp_path / "ana"
+    (root / "tasks.yaml").write_text("- [ ] T01 private-value")
+    grant(app, "ana", "ana", root, {"demo": ["tasks-file", "tasks.yaml"]})
+    response = post(login(app), "preview", project="ana", source="demo")
+    assert response.status_code == 409
+    assert response.json["error"] == "invalid_tasks_yaml"
+    assert "private-value" not in response.get_data(as_text=True)

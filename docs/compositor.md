@@ -58,3 +58,5 @@ Na execução isolada, mesmo sem arquivos modificados, uma pausa por `ACTIVE_LIM
 ## Pausa entre tarefas
 
 Com `--tasks-file` ou `--speckit`, confira **Pausa entre tarefas** na prévia. O padrão de 30 segundos reduz a sobreposição de chamadas. O YAML aceita `task_delay_sec`. Para esta execução, escolha de 0 a 999999 segundos com `--task-delay`. Zero desativa a espera. O EvoHarness espera somente antes da próxima tarefa executável. A prévia e as retentativas não aguardam. Na CLI, Ctrl+C durante a pausa encerra o lote antes da próxima chamada.
+
+Se a Web apresentar `invalid_tasks_yaml`, confira a sintaxe e a lista `tasks` em `--tasks-file`. Para um checklist Markdown, selecione a fonte Spec Kit.

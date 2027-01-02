@@ -589,7 +589,7 @@ Consulte a [recuperação por evidência](docs/recuperacao-por-evidencia.md) par
 
 Use `evoharness commands --simulate ID` para [simular a recuperação em um histórico](docs/diario-de-comandos.md).
 
-Lotes com `--tasks-file` ou `--speckit` aguardam 30 segundos entre tarefas. Use `--task-delay 0` para desativar ou defina `task_delay_sec` no YAML.
+Lotes com `--tasks-file` (YAML com a lista `tasks`) ou `--speckit` aguardam 30 segundos entre tarefas. Use `--task-delay 0` para desativar ou defina `task_delay_sec` no YAML.
 
 Use `run --active-limit SEGUNDOS` em execuções novas para [limitar o trabalho acumulado por tarefa](docs/compositor.md).
 

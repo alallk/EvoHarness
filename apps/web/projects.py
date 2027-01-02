@@ -146,7 +146,10 @@ def source_plan(app, row, source, options=None, token=""):
                 for t in planned
             ]
         else:
-            tasks = [t.id for t in from_yaml(file, strict=True)]
+            try:
+                tasks = [t.id for t in from_yaml(file, strict=True)]
+            except (ValueError, yaml.YAMLError):
+                abort(409, description="invalid_tasks_yaml")
         if not tasks or not all(ID.fullmatch(k) for k in tasks):
             abort(409)
     elif kind == "resume":
