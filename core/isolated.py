@@ -19,7 +19,7 @@ from adapters.protected_paths import PROTECTED_DIRECTORIES
 from adapters.verifier import Verifier
 from core.terminal import run_log
 from core.candidate_controls import check_sensitivity, unexpected_artifacts
-from core.candidates import previous_runs, restore_candidate
+from core.candidates import previous_runs, recover_budget_tests, restore_candidate
 from core.decomposition import planned_criteria
 from core.harness_files import write_snapshot
 from adapters.speckit_batch import SpecKitProgress
@@ -148,13 +148,14 @@ def _previous_attempt_feedback(journal: Path, current: dict) -> dict[tuple[str, 
 class IsolatedLoop(OrchestratorLoop):
     def __init__(
         self, repo: Path, config: RunConfig, *, prepare_source=None, publish_source=None, review=None,
-        selected_candidate: str | None = None,
+        budget_pause: bool = False, selected_candidate: str | None = None,
         source: str = "", recovered: tuple[str, dict] | None = None,
         implementation_history: list[AttemptRecord] | None = None, **kwargs,
     ):
         super().__init__(repo, config, **kwargs)
         self.prepare_source = prepare_source
         self.publish_source = publish_source
+        self.budget_pause = budget_pause
         self.selected_candidate = selected_candidate
         self.review = review
         self.original_branch, self.expected_head = original_state(repo, source=source)
@@ -361,6 +362,9 @@ class IsolatedLoop(OrchestratorLoop):
                 result = worker.execute_task(isolated_task, implementation_history=self.implementation_history)
             else:
                 candidate = None
+                if self.budget_pause:
+                    with guard_checkout():
+                        recover_budget_tests(worker, isolated_task, state)
                 if not self.recovered and self.config.reuse_candidate:
                     manual = {}
                     if self.selected_candidate:
@@ -811,7 +815,7 @@ def _resume_partial(
     if Verifier(worktree).snapshot_tree() != checkpoint:
         raise ValueError("Os arquivos da tarefa divergiram do checkpoint registrado.")
     loop = IsolatedLoop(
-        repo, config, source=source, recovered=(execution_id, state), progress=run_log, **options,
+        repo, config, source=source, recovered=(execution_id, state), progress=run_log, budget_pause=paused, **options,
     )
     results = loop.run_all([replace(task, dependencies=[])], stop_on_failure=True)
     if results[0].status == "INTERRUPTED":

@@ -637,6 +637,8 @@ Durante a validação da MEL-53, `test_speckit_blocks_when_one_criterion_has_no_
 
 ## 2027-01-01 · Retomada após pausa de orçamento (MEL-43.3)
 
+**02/01/2027 · Resolvido.** As pausas depois do primeiro teste, entre critérios e após o segundo teste geravam `INCONCLUSIVE_ACCEPTANCE`. O agente tentava recriar o teste já entregue porque a retomada não recuperava os comandos. Os três casos de `test_planned_units_preserve_source_and_require_all_acceptances` falharam antes e passaram após redescobrir comandos e verificar a falha original. Repetir a retomada não chamou o agente novamente.
+
 O teste `test_resume_guided_implementation_after_original_checkout_changed[budget]` registrou retorno à criação de testes e `AGENT_FORMAT_ERROR` após a pausa. A retomada genérica ignorava a implementação com falha de aceite. Em `test_paused_activity`, a Web somava o histórico inteiro e mostrava zero em vez de oito segundos restantes. Corrigidos o encaminhamento da implementação guiada e o início da contagem no diário.
 
 ## 01/01/2027 · Asserção na linha de abertura do teste Node

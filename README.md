@@ -595,7 +595,7 @@ Use `run --active-limit SEGUNDOS` em execuções novas para [limitar o trabalho 
 
 Antes de chamar o agente local, o EvoHarness verifica se encontra os executáveis simples configurados. Se aparecer `ENVIRONMENT_UNAVAILABLE`, revise o caminho do programa e o `PATH` do processo. Consulte o [fluxo de execução](docs/fluxo-de-execucao.md).
 
-Depois de uma pausa por `ACTIVE_LIMIT` no planejamento ou na implementação isolada por critério, [revise a candidata antes de retomar](docs/compositor.md). A retomada pode chamar o agente novamente.
+Depois de uma pausa por `ACTIVE_LIMIT` no planejamento, após criar o teste ou entre critérios na execução isolada, [revise a candidata antes de retomar](docs/compositor.md). A retomada pode chamar o agente novamente.
 
 O EvoHarness detecta [erros recorrentes na execução do teste de aceite](docs/fluxo-de-execucao.md#recuperar-uma-tentativa-sem-progresso) mesmo quando o agente modifica arquivos a cada tentativa. Consulte o diário para identificar a regra `inconclusive_repeated`.
 

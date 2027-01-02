@@ -182,3 +182,26 @@ def restore_candidate(worker, task, journal, state, *, selected=None, review=Non
     if selected:
         raise ValueError("Candidata incompatível ou indisponível. Confira o ID, a tarefa e a base.")
     return None
+
+
+def recover_budget_tests(worker, task, state):
+    """Confere o teste preservado e a falha original antes de pular a autoria."""
+    expected = {f"{task.id}-{c.id}" for c in task.criteria
+                if c.required and not c.human_review and not c.acceptance_cmd}
+    if not task.criteria and not task.acceptance_cmd:
+        expected.add(task.id)
+    tests = dict(state.get("reused_tests", {}))
+    for attempt in state.get("attempts", []):
+        if attempt.get("phase") == "test_first" and attempt.get("passed"):
+            tests[attempt["task_id"]] = attempt.get("tree")
+    if not tests:
+        return
+    if not set(tests) <= expected or not all(_tree(tree) for tree in tests.values()):
+        raise ValueError("Os testes preservados divergem do plano da tarefa.")
+    candidate = Candidate("", state["checkpoint"], task, state.get("decomposition"), tests, {})
+    if not _check_tests(worker, candidate, state["base"]):
+        raise ValueError("Não foi possível confirmar a falha original dos testes preservados.")
+    worker.reused_commands = candidate.commands
+    worker.reused_acceptance = {key: (state["base"], tree) for key, tree in tests.items()}
+    if task.id in candidate.commands:
+        task.acceptance_cmd = candidate.commands[task.id]

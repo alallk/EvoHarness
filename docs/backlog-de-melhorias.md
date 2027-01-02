@@ -1,6 +1,6 @@
 # Backlog de melhorias do EvoHarness
 
-Das **63 melhorias principais**, [50 estão implementadas](#implementadas), [11 estão parciais](#parciais), [1 é proposta](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
+Das **63 melhorias principais**, [51 estão implementadas](#implementadas), [10 estão parciais](#parciais), [1 é proposta](#propostas) e [1 aguarda avaliação](#a-avaliar). As melhorias com número decimal detalham a melhoria principal e ficam fora da contagem.
 
 **[Eventos de execução e ordem de entrega](eventos-de-execucao.md)**. A [recuperação por evidência](recuperacao-por-evidencia.md) já conta com a simulação da MEL-47 no histórico do Bomber pela MEL-48.
 
@@ -12,6 +12,7 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 
 | Melhoria | Estado | Objetivo | O que já funciona | O que falta |
 | --- | --- | --- | --- | --- |
+| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Implementada** | P0 · Controlar tempo ativo por tarefa | Versão `1.68.1`. [Evidências](detalhes-das-melhorias.md#mel-43). | — |
 | <a id="mel-05"></a>[`MEL-05`](detalhes-das-melhorias.md#mel-05) | **Implementada** | Configurar pausa entre tarefas em lote | Versão `1.65.0`. [Evidências](detalhes-das-melhorias.md#mel-05). | — |
 | <a id="mel-12"></a>[`MEL-12`](detalhes-das-melhorias.md#mel-12) | **Implementada** | Exibir as alterações feitas na migração da configuração | Versão `1.64.0`. [Evidências](detalhes-das-melhorias.md#mel-12). | — |
 | <a id="mel-042"></a>[`MEL-04.2`](detalhes-das-melhorias.md#mel-042) | **Implementada** | Explicar o bloqueio por limite de contexto | Versão `1.63.1`. [Evidências](detalhes-das-melhorias.md#mel-042). | — |
@@ -71,7 +72,6 @@ Clique no identificador para consultar critérios, dependências e evidências. 
 | --- | --- | --- | --- | --- |
 | <a id="mel-02"></a>[`MEL-02`](detalhes-das-melhorias.md#mel-02) | **Parcial** | Transformar o histórico em sugestões verificáveis | Versão `1.67.0`. [Evidências](detalhes-das-melhorias.md#mel-02). | Medir ganhos reais, ampliar a comparação para tarefas semelhantes e consolidar estatísticas por tipo de comando. |
 | <a id="mel-01"></a>[`MEL-01`](detalhes-das-melhorias.md#mel-01) | **Parcial** | Estruturar as métricas de execução | Versão `1.66.0`. [Evidências](detalhes-das-melhorias.md#mel-01). | Vincular comparações pareadas e consolidar início e fim por fase quando o diário estiver indisponível. |
-| <a id="mel-43"></a>[`MEL-43`](detalhes-das-melhorias.md#mel-43) | **Parcial** | P0 · Controlar tempo ativo por tarefa | Versão `1.63.2`. [Evidências](detalhes-das-melhorias.md#mel-43). | Validar pausas durante a criação de testes e entre critérios. |
 | <a id="mel-041"></a>[`MEL-04.1`](detalhes-das-melhorias.md#mel-041) | **Parcial** | Fatiar o contexto do agente de forma determinística | Versão `1.63.0`. [Evidências](detalhes-das-melhorias.md#mel-041). | Comparar rodadas equivalentes com o mesmo modelo e vincular as medições. |
 | <a id="mel-52"></a>[`MEL-52`](recuperacao-por-evidencia.md#mel-52) | **Parcial** | P1 · Comparar candidatas | Versão `1.68.0`. [Prévia, confirmação e revalidação na CLI](recuperacao-por-evidencia.md#mel-52). | Selecionar outras árvores da mesma rodada além do checkpoint preservado. |
 | <a id="mel-46"></a>[`MEL-46`](detalhes-das-melhorias.md#mel-46) | **Parcial** | P0 · Explicar e recomendar o comando e completar a migração funcional para a Web | [Compositor](compositor.md), recomendação, parada, reserva, perfis, diretórios, retenção e diagnóstico. Testes no Windows e Ubuntu via WSL. | Aceite remoto T017 e MEL-46.9 condicionada à MEL-02.1 e MEL-05. |

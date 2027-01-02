@@ -1089,9 +1089,11 @@ A validação não executou a T016 no Bomber nem atualizou a instalação local.
 
 ## MEL-43 · Controlar tempo ativo por tarefa
 
+**Implementada em `1.68.1`**. A retomada após o limite de tempo redescobre os comandos e comprova a falha original antes de reutilizar o teste. Três cenários de pausa chegaram à publicação com cinco chamadas cada e retomada idempotente. Outros 44 testes passaram.
+
 **Parcial em `1.63.2`**. A retomada conserva a árvore limpa e reaproveita o plano validado. Dez casos passaram, incluindo plano rejeitado, aprovado e retomada repetida. Validar pausas durante a criação de testes e entre critérios.
 
-**Parcial P0 · Após CT01.** A T016 acumulou quase duas horas em 12 chamadas após a revisão. O objetivo é oferecer ao operador um limite previsível sem confundir a espera pela decisão com trabalho do agente.
+**Histórico P0 · Após CT01.** A T016 acumulou quase duas horas em 12 chamadas após a revisão. O objetivo é oferecer ao operador um limite previsível sem confundir a espera pela decisão com trabalho do agente.
 
 | Tarefa | Depende de | Resultado e aceite |
 | --- | --- | --- |
@@ -1184,7 +1186,7 @@ A auditoria foi concluída em 31/12/2026. As tarefas sem registro de implementa�
 
 **MEL-43.2 · Implementada. MEL-43.3 · Parcial.** A CLI impede outra chamada após consumir o orçamento. A Web permite revisar a opção e acompanha o saldo estimado. Ainda falta demonstrar retomada de todas as fases após uma pausa por orçamento.
 
-**MEL-43.3 · Parcial.** O caso de implementação isolada por critério com falha de aceite agora cobre retomada com nova janela, preservação dos testes e repetição de `--resume` após conclusão. As demais fases ainda exigem validação específica.
+**MEL-43.3 · Parcial.** O caso de implementação isolada por critério com falha de aceite agora cobre retomada com nova janela, preservação dos testes e repetição de `--resume` após conclusão. Em 02/01/2027, os testes da retomada após a criação dos dois testes e entre critérios completaram a validação.
 
 <a id="mel-63"></a>
 

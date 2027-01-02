@@ -1688,8 +1688,21 @@ def test_isolated_timeout_keeps_implementation_for_independent_validation(tmp_pa
     assert (repo / "result.txt").read_text() == "new"
 
 
-@pytest.mark.parametrize("mode", ["success", "invalid", "scope", "resume", "regression"])
-def test_planned_units_preserve_source_and_require_all_acceptances(tmp_path, mode):
+@pytest.mark.parametrize("mode", ["success", "invalid", "scope", "resume", "regression", "after_test", "between", "after_second"])
+def test_planned_units_preserve_source_and_require_all_acceptances(tmp_path, mode, monkeypatch):
+    from adapters.runner import AgentRunner
+    pause = {"after_test": 2, "between": 3, "after_second": 4}.get(mode)
+    calls = []
+    original = AgentRunner.run
+
+    def timed(self, prompt):
+        calls.append(prompt)
+        result = original(self, prompt)
+        result.duration_sec = 120 if len(calls) == pause else 0
+        return result
+
+    if pause:
+        monkeypatch.setattr(AgentRunner, "run", timed)
     _git(tmp_path, "init")
     _git(tmp_path, "config", "user.email", "test@example.com")
     _git(tmp_path, "config", "user.name", "Evo Test")
@@ -1729,18 +1742,30 @@ print(json.dumps(dict(status_proposto="alteracao_aplicada", arquivos_alterados=f
 """, encoding="utf-8")
     _git(tmp_path, "add", ".")
     _git(tmp_path, "commit", "-qm", "base")
-    code = main(["run", "--repo", str(tmp_path), "--isolated", "--speckit", "tasks.md",
+    code = main(["run", "--repo", str(tmp_path), *(["--active-limit", "90"] if pause else []), "--isolated", "--speckit", "tasks.md",
                  "--non-interactive", "--max-retries", "1",
                  "--agent-cmd", f'"{sys.executable}" .agent.py "{{prompt_file}}"'])
     journal, = (tmp_path / ".harness/state").glob("*.json")
     state = json.loads(journal.read_text(encoding="utf-8"))
+    if pause:
+        assert code == 1 and state["reason"] == "ACTIVE_LIMIT"
+        assert len(calls) == pause
+        assert (tmp_path / "tasks.md").read_text() == source
+        resume = ["run", "--repo", str(tmp_path), "--resume", journal.stem]
+        code = main(resume)
+        assert code == 0 and main(resume) == 0
+        assert len(calls) == 5
+        state = json.loads(journal.read_text(encoding="utf-8"))
+        checks = [a for a in state["attempts"] if a["phase"] == "revalidation"]
+        assert len(checks) == (2 if pause == 4 else 1)
+        assert all(not a["agent_called"] for a in checks)
     if mode in ("invalid", "scope"):
         assert code == 1
         assert state["attempts"][0]["stage_failed"] == ("planning_scope" if mode == "scope" else "planning_format")
         assert not (Path(state["worktree"]) / "unexpected").exists()
         assert (tmp_path / "tasks.md").read_text() == source
         return
-    assert [a["phase"] for a in state["attempts"]] == ["planning", "test_first", "implementation", "test_first", "implementation"]
+    assert [a["phase"] for a in state["attempts"] if a["agent_called"]] == ["planning", "test_first", "implementation", "test_first", "implementation"]
     assert [step["obligations"] for step in state["execution_plan"]] == [["C01"], ["C02"]]
     if mode == "regression":
         assert code == 1 and not (tmp_path / "beta").exists()

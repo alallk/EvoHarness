@@ -68,3 +68,5 @@ Na CLI, acrescente `--auto-calibration` ou `--no-auto-calibration` para substitu
 O EvoHarness considera até dez rodadas do mesmo contrato. Exige pelo menos cinco rodadas com chamadas na fase, um único modelo identificado, quatro chamadas aprovadas sem timeout e duas rodadas com timeout na fase, tentativa aprovada e tarefa aprovada. Se o percentil 90 dessas durações atingir 90% do tempo base de pelo menos dez segundos, acrescenta até 10% sem acumular aumentos. Uma falha de ambiente identificada ou uma tarefa sem aprovação após ajuste faz voltar ao tempo base. Cada fase mantém seu próprio limite. O teste de aceite permanece obrigatório e os limites das verificações não mudam.
 
 Consulte `config.calibration` em `.harness/run_log.json` para ver os identificadores das rodadas, a mediana, o percentil 90 e o motivo. Nenhum ajuste reescreve o YAML.
+
+Após uma pausa entre critérios, a retomada descobre novamente os comandos e comprova a falha original dos testes preservados. O EvoHarness repete as verificações antes de chamar o agente para o próximo trabalho pendente. Se o teste mudou ou a falha original não puder ser confirmada, confira o diário e a árvore preservada.
